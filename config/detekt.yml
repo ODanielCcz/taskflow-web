@@ -1,0 +1,22 @@
+potential-bugs:
+  active: true
+  EqualsAlwaysReturnsTrueOrFalse:
+    active: true
+  EqualsWithHashCodeExist:
+    active: true
+  UnreachableCode:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+    ignoredExceptionTypes: ['InterruptedException', 'NumberFormatException', 'IllegalArgumentException', 'ParseException']
+style:
+  active: true
+  ForbiddenComment:
+    active: true
+    comments: ['FIXME:', 'STOPSHIP:']
+  WildcardImport:
+    active: false

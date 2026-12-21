@@ -1,0 +1,11 @@
+server:
+  address: 0.0.0.0
+  forward-headers-strategy: framework
+management:
+  server.port: 9091
+  endpoint.health.probes.add-additional-paths: true
+springdoc:
+  api-docs.enabled: false
+  swagger-ui.enabled: false
+logging:
+  structured.format.console: ecs

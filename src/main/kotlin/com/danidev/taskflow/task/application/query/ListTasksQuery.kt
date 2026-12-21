@@ -1,0 +1,24 @@
+package com.danidev.taskflow.task.application.query
+
+import com.danidev.taskflow.task.domain.TaskStatus
+
+class InvalidPageException : IllegalArgumentException(
+    "page >= 0, size entre 1 y 100 y desplazamiento válido"
+)
+
+data class ListTasksQuery(
+    val status: TaskStatus? = null,
+    val page: Int = 0,
+    val size: Int = 20,
+) {
+
+    init {
+        if (
+            page < 0 ||
+            size !in 1..100 ||
+            page.toLong() * size > Int.MAX_VALUE
+        ) {
+            throw InvalidPageException()
+        }
+    }
+}

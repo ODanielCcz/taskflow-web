@@ -1,0 +1,63 @@
+package com.danidev.taskflow.auth.infrastructure
+
+import com.danidev.taskflow.auth.application.*
+import org.springframework.http.HttpStatus.*
+import org.springframework.http.ProblemDetail
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.web.bind.annotation.*
+
+class LoginRequest(
+    val email: String,
+    val password: String
+)
+
+@RestController
+class LoginController(
+    private val login: LoginUseCase
+) {
+
+    class RefreshRequest(
+        val refreshToken: String
+    )
+
+    @PostMapping("/api/auth/login")
+    fun login(
+        @RequestBody body: LoginRequest
+    ) = login.execute(
+        LoginCommand(
+            body.email,
+            body.password
+        )
+    )
+
+    @PostMapping("/api/auth/refresh")
+    fun refresh(
+        @RequestBody body: RefreshRequest
+    ) = login.refresh(
+        body.refreshToken
+    )
+
+    @PostMapping("/api/auth/logout")
+    @ResponseStatus(NO_CONTENT)
+    fun logout(
+        @RequestBody body: RefreshRequest
+    ) = login.logout(
+        body.refreshToken
+    )
+
+    @ExceptionHandler(InvalidCredentials::class)
+    fun denied() =
+        ProblemDetail.forStatusAndDetail(
+            UNAUTHORIZED,
+            "Credenciales inválidas"
+        )
+
+    @ExceptionHandler(
+        HttpMessageNotReadableException::class
+    )
+    fun malformed() =
+        ProblemDetail.forStatusAndDetail(
+            BAD_REQUEST,
+            "Solicitud de login inválida"
+        )
+}

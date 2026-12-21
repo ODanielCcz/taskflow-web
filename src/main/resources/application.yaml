@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: taskflow
+
+  profiles:
+    default: local
+
+  mail:
+    host: ${SMTP_HOST:127.0.0.1}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp:
+        auth: ${SMTP_AUTH:false}
+        starttls.enable: ${SMTP_TLS:false}
+        starttls.required: ${SMTP_TLS:false}
+        connectiontimeout: 5000
+        timeout: 5000
+        writetimeout: 5000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+management:
+  health.mail.enabled: false
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+  metrics.tags.application: taskflow
+
+server:
+  address: 127.0.0.1
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:55432/taskflow
+    username: taskflow
+    password: ${TASKFLOW_DB_PASSWORD}
