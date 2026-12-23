@@ -43,6 +43,9 @@ jobs:
           docker compose --env-file .local/stack.env -f compose.stack.yaml --profile local up --no-build -d
           if ($LASTEXITCODE) { throw "No arrancó el entorno" }
           ./ops/Test-LocalStack.ps1
+      - name: Medir el dashboard con PostgreSQL temporal
+        shell: pwsh
+        run: ./ops/Test-Load.ps1
       - name: Conservar el JAR validado
         uses: actions/upload-artifact@v4
         with:
