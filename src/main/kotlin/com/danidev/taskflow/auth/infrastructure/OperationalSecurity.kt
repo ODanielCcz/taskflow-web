@@ -28,6 +28,10 @@ class OperationalSecurity(
         request.method != "POST" || !request.servletPath.startsWith("/api/auth/")
 
     override fun doFilterInternal(req: HttpServletRequest, res: HttpServletResponse, chain: FilterChain) {
+        if (req.getHeader("X-TaskFlow-Web") != null && req.getHeader("Sec-Fetch-Site") == "cross-site") {
+            res.sendError(403)
+            return
+        }
         val key = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(req.remoteAddr.toByteArray()))
         val count = db.queryForObject("""INSERT INTO auth_limits VALUES (?,1,now()+interval '1 minute')
             ON CONFLICT (bucket) DO UPDATE SET

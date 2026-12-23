@@ -127,6 +127,7 @@ class JdbcSessions(
                 .contentEquals(digest)
         ) {
 
+            db.update("INSERT INTO security_audit(event) VALUES (?)", "REFRESH_REUSE")
             db.update(
                 """
                 DELETE FROM refresh_sessions

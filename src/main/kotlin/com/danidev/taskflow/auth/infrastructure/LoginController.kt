@@ -20,7 +20,7 @@ class LoginController(
         val refreshToken: String
     )
 
-    @PostMapping("/api/auth/login")
+    @PostMapping("/api/auth/login", headers = ["!X-TaskFlow-Web"])
     fun login(
         @RequestBody body: LoginRequest
     ) = login.execute(
@@ -30,14 +30,14 @@ class LoginController(
         )
     )
 
-    @PostMapping("/api/auth/refresh")
+    @PostMapping("/api/auth/refresh", headers = ["!X-TaskFlow-Web"])
     fun refresh(
         @RequestBody body: RefreshRequest
     ) = login.refresh(
         body.refreshToken
     )
 
-    @PostMapping("/api/auth/logout")
+    @PostMapping("/api/auth/logout", headers = ["!X-TaskFlow-Web"])
     @ResponseStatus(NO_CONTENT)
     fun logout(
         @RequestBody body: RefreshRequest
