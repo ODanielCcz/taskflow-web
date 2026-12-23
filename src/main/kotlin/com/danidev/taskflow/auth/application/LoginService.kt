@@ -38,17 +38,19 @@ interface LoginUseCase {
     fun logout(raw: String)
 }
 
+data class VerifiedAccount(val id: UUID, val version: Long)
+
 fun interface CredentialVerifier {
 
     fun verify(
         email: String,
         password: String
-    ): UUID
+    ): VerifiedAccount
 }
 
 interface Sessions {
 
-    fun open(user: UUID): TokenPair
+    fun open(account: VerifiedAccount): TokenPair
 
     fun rotate(raw: String): TokenPair?
 

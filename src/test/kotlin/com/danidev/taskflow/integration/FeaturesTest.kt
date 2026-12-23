@@ -220,4 +220,64 @@ class FeaturesTest {
         assertEquals(401, web("refresh", next).statusCode())
         assertEquals(401, web("refresh").statusCode())
     }
+
+    @Autowired private lateinit var verifier: com.danidev.taskflow.auth.application.CredentialVerifier
+    @Autowired private lateinit var sessions: com.danidev.taskflow.auth.application.Sessions
+
+    @Test
+    fun `session refuses stale verification after credential change`() {
+        register()
+        val account = verifier.verify(email, password)
+        val next = UUID.randomUUID().toString()
+        call("PUT","api/users/me/password",204,
+            """{"currentPassword":"$password","newPassword":"$next"}""")
+        assertThrows(com.danidev.taskflow.auth.application.InvalidCredentials::class.java) { sessions.open(account) }
+    }
+
+    @Test
+    fun `account confirmations share an independent audited limit`() {
+        val id = register()
+        val wrong = """{"currentPassword":"wrong","newPassword":"$password","name":"Ana"}"""
+        call("DELETE","api/users/me",403,"""{"currentPassword":"wrong"}""")
+        db.update("update auth_limits set attempts=10 where bucket=?", "confirm:$id")
+        call("PUT","api/users/me/password",429,wrong)
+        call("PATCH","api/users/$id/name",429,wrong)
+        assertEquals(1, db.queryForObject(
+            "select count(*) from security_audit where actor=?::uuid and event='CONFIRM_DENIED'",Int::class.java,id))
+    }
+
+    @Test
+    fun `reused token is audited against its owner`() {
+        val id = register()
+        val raw = login()
+        val body = """{"refreshToken":"$raw"}"""
+        token = ""
+        call("POST","api/auth/refresh",200,body)
+        call("POST","api/auth/refresh",401,body)
+        for (event in listOf("LOGIN_OK","REFRESH_REUSE")) {
+            assertTrue(db.queryForList("select id from security_audit where actor=?::uuid and event=?",id,event).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `bad text and account requests return meaningful client errors`() {
+        register()
+        call("POST","api/tasks",400,"""{"title":"a\u0000b"}""")
+        call("GET","api/tasks/search?q=a%00b",400)
+        val url = "api/users/me/password"
+        assertTrue(call("PUT",url,400,"{").contains("usuario"))
+        assertTrue(call("PUT",url,400,"""{"currentPassword":"$password","newPassword":"x"}""").contains("detail"))
+        assertTrue(call("POST","api/auth/verify",400,"""{"code":"x"}""").contains("caducado"))
+    }
+
+    @Test
+    fun `development OpenAPI includes dashboard security`() {
+        val spec = json.readTree(call("GET","v3/api-docs",200))
+        val paths = spec.path("paths")
+        val params = paths.path("/api/tasks/page").path("get").path("parameters")
+        assertTrue(params.any { it.path("name").asString() == "size" })
+        assertFalse(paths.toString().contains("!X-TaskFlow-Web"))
+        assertTrue(spec.path("paths").path("/api/tasks/page").path("get").path("security").toString().contains("bearer"))
+    }
+
 }

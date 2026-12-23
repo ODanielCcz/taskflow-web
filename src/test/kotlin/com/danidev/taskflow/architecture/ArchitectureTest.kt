@@ -42,4 +42,13 @@ class ArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage("com.danidev.taskflow.user.infrastructure..")
             .check(production)
     }
+
+    @Test
+    fun `input adapters never access persistence directly`() {
+        noClasses().that().resideInAPackage("..adapter.input..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "..adapter.output.persistence..", "jakarta.persistence..", "org.hibernate..", "org.springframework.jdbc.."
+            ).check(production)
+    }
+
 }

@@ -22,9 +22,14 @@ class JdbcSessions(
             .digest(raw.toByteArray())
 
     override fun open(
-        user: UUID
+        account: VerifiedAccount
     ): TokenPair {
-
+        val user = account.id
+        val verified = db.queryForList(
+            "SELECT id FROM users WHERE id=? AND status='ACTIVE' AND credential_version=? FOR UPDATE",
+            user, account.version
+        )
+        if (verified.isEmpty()) throw InvalidCredentials()
         return issue(
             UUID.randomUUID(),
             user,
@@ -127,7 +132,7 @@ class JdbcSessions(
                 .contentEquals(digest)
         ) {
 
-            db.update("INSERT INTO security_audit(event) VALUES (?)", "REFRESH_REUSE")
+            db.update("INSERT INTO security_audit(actor,event) VALUES (?,?)", row["user_id"], "REFRESH_REUSE")
             db.update(
                 """
                 DELETE FROM refresh_sessions

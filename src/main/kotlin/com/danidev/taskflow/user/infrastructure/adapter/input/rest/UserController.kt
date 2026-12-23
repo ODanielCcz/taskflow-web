@@ -89,6 +89,7 @@ class UserController(
         return profiles.find(id)
     }
 
+    @ConfirmsPassword
     @PatchMapping("/api/users/{id}/name")
     @ResponseStatus(NO_CONTENT)
     fun rename(

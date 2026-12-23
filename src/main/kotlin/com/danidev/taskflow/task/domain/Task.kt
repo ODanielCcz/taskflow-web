@@ -24,6 +24,7 @@ class Task private constructor(
         private set
 
     init {
+        validateText(description)
         validateTitle(title)
     }
 
@@ -48,6 +49,7 @@ class Task private constructor(
     }
 
     fun changeDescription(newDescription: String?) {
+        validateText(newDescription)
         description = newDescription
     }
 
@@ -68,7 +70,12 @@ class Task private constructor(
 
     override fun hashCode(): Int = id.hashCode()
 
+    private fun validateText(value: String?) {
+        if (value?.contains('\u0000') == true) throw com.danidev.taskflow.task.domain.exception.InvalidTaskText()
+    }
+
     private fun validateTitle(title: String) {
+        validateText(title)
         if (title.isBlank()) {
             throw BlankTaskTitleException()
         }

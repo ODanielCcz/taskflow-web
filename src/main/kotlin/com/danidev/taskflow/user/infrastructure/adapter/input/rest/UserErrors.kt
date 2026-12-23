@@ -17,9 +17,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @Order(0)
 @RestControllerAdvice(
-    assignableTypes = [UserController::class],
+    assignableTypes = [UserController::class, AccountController::class],
 )
 class UserErrors {
+    @ExceptionHandler
+    fun status(error: org.springframework.web.server.ResponseStatusException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(error.statusCode, error.reason ?: "Operación de cuenta denegada")
 
     @ExceptionHandler(
         HttpMessageNotReadableException::class,

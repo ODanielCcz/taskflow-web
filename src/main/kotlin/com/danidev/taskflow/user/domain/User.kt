@@ -35,7 +35,7 @@ class User(
         fun validName(raw: String): String {
             val name = raw.trim()
 
-            if (name.length !in 1..80) {
+            if ('\u0000' in raw || name.length !in 1..80) {
                 throw InvalidUser("Nombre inválido")
             }
 

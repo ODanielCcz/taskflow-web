@@ -21,6 +21,7 @@ import io.micrometer.core.instrument.MeterRegistry
 @Order(-150)
 class OperationalSecurity(
     private val db: JdbcTemplate,
+    private val buckets: com.danidev.taskflow.infrastructure.AttemptBuckets,
     private val metrics: MeterRegistry,
     @Value("\${taskflow.auth.limit:30}") private val limit: Int,
 ) : OncePerRequestFilter() {
@@ -33,11 +34,7 @@ class OperationalSecurity(
             return
         }
         val key = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(req.remoteAddr.toByteArray()))
-        val count = db.queryForObject("""INSERT INTO auth_limits VALUES (?,1,now()+interval '1 minute')
-            ON CONFLICT (bucket) DO UPDATE SET
-            attempts=CASE WHEN auth_limits.expires_at<=now() THEN 1 ELSE auth_limits.attempts+1 END,
-            expires_at=CASE WHEN auth_limits.expires_at<=now() THEN excluded.expires_at ELSE auth_limits.expires_at END
-            RETURNING attempts""", Int::class.java, key) ?: 0
+        val count = buckets.attempts(key)
         if (count > limit) {
             metrics.counter("taskflow.auth.throttled").increment()
             res.setHeader("Retry-After", "60")
@@ -47,7 +44,7 @@ class OperationalSecurity(
         chain.doFilter(req, res)
         if (req.servletPath == "/api/auth/login") {
             val event = if (res.status == 200) "LOGIN_OK" else "LOGIN_DENIED"
-            db.update("INSERT INTO security_audit(event) VALUES (?)", event)
+            db.update("INSERT INTO security_audit(actor,event) VALUES (?,?)", req.getAttribute("loginActor"), event)
             metrics.counter("taskflow.auth.login", "result", event).increment()
         }
     }

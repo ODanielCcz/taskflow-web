@@ -2,7 +2,7 @@
 
 - **Fecha:** 21 de diciembre de 2026
 - **Versión revisada:** `a05ae88`
-- **Estado:** los cinco siguen sin corregir
+- **Estado:** informe histórico. Los cinco casos se corrigieron en los bloques C y D. Las pruebas de regresión están en FeaturesTest.kt.
 
 Los cinco se reprodujeron con una prueba temporal contra PostgreSQL 17 (Testcontainers), en una copia aparte del proyecto. La suite existente pasa completa (156 de 156), así que hoy ninguna prueba los detecta.
 

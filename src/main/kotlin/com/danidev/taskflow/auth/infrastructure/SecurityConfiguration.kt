@@ -93,7 +93,8 @@ class SecurityConfiguration {
 
     @Bean
     fun verifier(
-        manager: AuthenticationManager
+        manager: AuthenticationManager,
+        db: org.springframework.jdbc.core.JdbcTemplate,
     ) = CredentialVerifier { email, password ->
 
         val token =
@@ -104,9 +105,16 @@ class SecurityConfiguration {
                 )
 
         try {
-            UUID.fromString(
-                manager.authenticate(token).name
-            )
+            val account = db.queryForList(
+                "SELECT id, credential_version FROM users WHERE email=? AND status='ACTIVE'", email
+            ).singleOrNull()
+            val id = account?.get("id") as? UUID
+            val request = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+            if (id != null) request?.setAttribute("loginActor", id, 0)
+            if (UUID.fromString(manager.authenticate(token).name) != id) {
+                throw InvalidCredentials()
+            }
+            VerifiedAccount(id, account["credential_version"] as Long)
         } catch (_: BadCredentialsException) {
             throw InvalidCredentials()
         } finally {
