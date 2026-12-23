@@ -1,0 +1,230 @@
+<app-shell
+  [counts]="counts()"
+  [extras]="commands()"
+  [searchText]="query()"
+  (query)="query.set($event)"
+  [searchable]="view() !== 'estadisticas'"
+>
+  <div class="desk">
+    <section class="content">
+      <div class="desk-heading flex justify-between gap-2 items-center flex-wrap">
+        <div>
+          <h1>{{ titles[view()] }}</h1>
+          <p class="desk-date font-mono">
+            <svg lucideCalendarDays aria-hidden="true"></svg>
+            {{ date }}
+          </p>
+        </div>
+        <div class="flex items-center gap-3">
+          @if (view() !== 'tablero' && view() !== 'estadisticas') {
+            <select
+              class="priority-filter"
+              [class.filtered]="priority()"
+              [title]="priority() ? 'Prioridad: ' + priority() : 'Filtrar prioridad'"
+              aria-label="Filtrar prioridad"
+              #filter
+              (change)="priority.set(filter.value)"
+              [value]="priority()"
+            >
+              <option value="">Todas las prioridades</option>
+              @for (p of levels; track p) {
+                <option [value]="p">{{ priorities[p] }}</option>
+              }
+            </select>
+          }
+          @if (view() !== 'papelera' && view() !== 'estadisticas') {
+            <button class="btn" (click)="create()">＋ Nueva tarea</button>
+          }
+        </div>
+      </div>
+      @if (s.error()) {
+        <p role="alert">{{ s.error() }}</p>
+        <button class="btn" (click)="reload()">Reintentar</button>
+      } @else if (s.loading()) {
+        <app-loading-state
+          [kind]="
+            view() === 'tablero'
+              ? 'board'
+              : view() === 'calendario'
+                ? 'calendar'
+                : view() === 'estadisticas'
+                  ? 'stats'
+                  : 'list'
+          "
+        />
+      } @else if (
+        (view() === 'estadisticas' && !s.stats()?.total) || (view() === 'tablero' && !rows().length)
+      ) {
+        @if (!editing()) {
+          <app-empty-state [copy]="empty()" (activate)="emptyAction()" />
+        }
+      } @else if (view() === 'estadisticas') {
+        @if (s.stats(); as stats) {
+          <h2>{{ stats.completed }} de {{ stats.total }} completadas</h2>
+          <progress
+            aria-label="Completadas"
+            class="w-full accent-mint"
+            [value]="stats.completed"
+            [max]="stats.total || 1"
+          ></progress>
+          <p>{{ stats.pending }} pendientes · {{ stats.overdue }} vencidas</p>
+          <h2>Distribución por prioridad</h2>
+          @for (c of columns(); track c.level) {
+            <div>
+              {{ priorities[c.level] }} · {{ c.rows.length }}
+              <progress
+                class="w-full accent-mint"
+                [attr.aria-label]="priorities[c.level]"
+                [value]="c.rows.length"
+                [max]="stats.total || 1"
+              ></progress>
+            </div>
+          }
+        }
+      } @else if (view() === 'tablero') {
+        <p class="text-muted">Arrastra una tarea o edita su prioridad.</p>
+        <div class="board" cdkDropListGroup>
+          @for (c of columns(); track c.level) {
+            <section
+              cdkDropList
+              cdkDropListSortingDisabled
+              (cdkDropListDropped)="s.move($event.item.data, c.level)"
+            >
+              <h3>{{ priorities[c.level] }} ({{ c.rows.length }})</h3>
+              @for (t of c.rows; track t.id) {
+                <ng-template #actions>
+                  <app-task-menu
+                    [task]="t"
+                    [selected]="s.selected() === t.id"
+                    (action)="onAction(t, $event)"
+                  />
+                </ng-template>
+                <div
+                  class="card"
+                  cdkDrag
+                  [cdkDragData]="t"
+                  [cdkDragStartDelay]="{ touch: 220, mouse: 0 }"
+                  [cdkContextMenuTriggerFor]="actions"
+                  [cdkContextMenuDisabled]="s.busy()"
+                >
+                  <button class="flex-1 text-left min-w-0" (click)="pick(t.id)">
+                    {{ t.title }}<small class="block">{{ t.category }} {{ t.dueDate }}</small>
+                  </button>
+                  <app-menu-button
+                    [panel]="actions"
+                    [disabled]="s.busy()"
+                    [label]="'Acciones de ' + t.title"
+                  />
+                </div>
+              }
+            </section>
+          }
+        </div>
+      } @else {
+        @if (view() === 'calendario') {
+          <div class="flex items-center justify-between">
+            <button class="icon" aria-label="Mes anterior" (click)="shift(-1)">‹</button>
+            {{ month() }}
+            <button class="icon" aria-label="Mes siguiente" (click)="shift(1)">›</button>
+          </div>
+          <div class="calendar">
+            @for (d of ['L', 'M', 'X', 'J', 'V', 'S', 'D']; track d) {
+              <small>{{ d }}</small>
+            }
+            @for (d of days(); track d.id) {
+              <button
+                [style.grid-column-start]="d.start"
+                [class.active]="day() === d.id"
+                (click)="day.set(d.id)"
+              >
+                {{ d.n }}
+                @if (d.count) {
+                  <b class="text-mint">·{{ d.count }}</b>
+                }
+              </button>
+            }
+          </div>
+        }
+        @for (group of groups(); track group.name) {
+          <details open>
+            <summary>{{ group.name }} ({{ group.rows.length }})</summary>
+            @for (t of group.rows.slice(0, limit()); track t.id) {
+              <ng-template #actions>
+                <app-task-menu
+                  [task]="t"
+                  [selected]="s.selected() === t.id"
+                  (action)="onAction(t, $event)"
+                />
+              </ng-template>
+              <app-row
+                [menu]="actions"
+                [task]="t"
+                [selected]="s.selected() === t.id"
+                [busy]="s.busy()"
+                [trash]="view() === 'papelera'"
+                (pick)="pick(t.id)"
+                (restore)="s.change(t.id, 'restore')"
+                (complete)="s.change(t.id, 'complete')"
+              />
+            }
+            @if (group.rows.length > limit()) {
+              <button (click)="limit.set(limit() + 30)">Mostrar más</button>
+            }
+          </details>
+        } @empty {
+          @if (!editing()) {
+            <app-empty-state [copy]="empty()" (activate)="emptyAction()" />
+          }
+        }
+      }
+    </section>
+    @if (editing() || s.current()) {
+      <aside>
+        <button class="icon close-panel" aria-label="Cerrar panel" (click)="pick(null)">×</button>
+        @if (editing()) {
+          <app-editor
+            [task]="s.current()"
+            [busy]="s.busy()"
+            [date]="defaultDate()"
+            (cancelled)="editing.set(false)"
+            (save)="save($event)"
+          />
+        } @else if (s.current(); as t) {
+          <ng-template #actions>
+            <app-task-menu
+              [task]="t"
+              [selected]="s.selected() === t.id"
+              (action)="onAction(t, $event)"
+            />
+          </ng-template>
+          <app-menu-button
+            class="panel-menu"
+            [panel]="actions"
+            [disabled]="s.busy()"
+            label="Acciones del panel"
+          />
+          <app-detail
+            [task]="t"
+            [items]="s.items()"
+            [busy]="s.busy()"
+            [reading]="s.reading()"
+            (check)="s.subtask(t.id, 'check', $event)"
+            (remove)="s.subtask(t.id, 'remove', $event)"
+            (add)="add(t, $event)"
+          />
+        }
+      </aside>
+    }
+  </div>
+  <div class="removals" aria-live="polite">
+    @for (t of s.undo.pending(); track t.id) {
+      <app-undo-notice
+        [name]="t.title"
+        [busy]="s.busy()"
+        (undo)="s.change(t.id, 'restore')"
+        (pausedTimer)="s.undo.pause(t.id)"
+        (resumedTimer)="s.undo.resume(t.id)"
+        (dismiss)="s.undo.dismiss(t.id)"
+      />
+    }</div
+></app-shell>

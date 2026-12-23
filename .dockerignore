@@ -1,0 +1,8 @@
+*
+!src/**
+!public/**
+!package*.json
+!tsconfig*.json
+!angular.json
+!.postcssrc.json
+!nginx.conf

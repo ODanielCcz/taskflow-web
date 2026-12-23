@@ -1,0 +1,19 @@
+name: TaskFlow Web
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: node --test checks/layers.test.mjs
+      - run: npm test -- --watch=false
+      - run: npm run build
+      - run: docker build -t taskflow-web .

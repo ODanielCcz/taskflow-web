@@ -1,0 +1,177 @@
+app-command-palette {
+  display: contents;
+}
+.command-key,
+.palette-search button {
+  font: 13px var(--font-mono);
+  white-space: nowrap;
+  color: var(--color-paper);
+  border: 1px solid var(--color-control);
+  border-radius: 5px;
+  padding: 3px 7px;
+}
+.command-key:hover,
+.palette-search button:hover {
+  border-color: var(--color-mint);
+  color: var(--color-mint);
+}
+.palette {
+  margin: clamp(12px, 12dvh, 112px) auto 0;
+  width: min(580px, 94vw);
+  max-height: 76dvh;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  color: var(--color-paper);
+  background: var(--color-panel);
+  box-shadow: 0 24px 74px #0005;
+}
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+.palette::backdrop {
+  background: #070a1099;
+  backdrop-filter: blur(4px);
+}
+.palette-search,
+.palette [role='option'],
+.undo-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.palette-search {
+  padding: 18px;
+  border-bottom: 1px solid var(--color-line);
+}
+.palette-search input {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  outline: none;
+}
+.palette-search:focus-within {
+  border-color: var(--color-mint);
+}
+.palette svg,
+.undo-notice svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.palette [role='listbox'] {
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.palette [role='option'] {
+  padding: 12px;
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+}
+.palette [role='option'] span {
+  overflow-wrap: anywhere;
+}
+.palette [aria-selected='true'] {
+  background: color-mix(in srgb, var(--color-mint) 12%, transparent);
+  color: var(--color-mint);
+}
+.palette small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+.palette footer {
+  font-size: 13px;
+  color: var(--color-muted);
+  text-align: center;
+  border-top: 1px solid var(--color-line);
+  padding: 12px;
+}
+.frame .empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  margin: clamp(20px, 10dvh, 95px) auto;
+  max-width: 380px;
+}
+.frame .empty-state h2 {
+  font-size: 23px;
+  padding: 0;
+}
+.empty-state svg {
+  width: 46px;
+  height: 46px;
+  color: var(--color-mint);
+  stroke-width: 1.35;
+  margin-bottom: 6px;
+}
+.empty-state p {
+  color: var(--color-muted);
+  margin-bottom: 12px;
+}
+.removals {
+  position: fixed;
+  z-index: 12;
+  bottom: 16px;
+  right: 16px;
+  max-height: 36dvh;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  width: min(410px, calc(100vw - 32px));
+}
+.undo-notice {
+  border: 1px solid var(--color-control);
+  border-radius: 10px;
+  padding: 12px 6px 12px 16px;
+  background: var(--color-panel);
+  font-size: 15px;
+}
+.undo-notice > div {
+  flex: 1;
+}
+.undo-notice .icon {
+  width: 32px;
+}
+body:has(app-undo-notice) .toast {
+  top: 12px;
+  bottom: auto;
+}
+@media (max-width: 480px) {
+  .undo-notice > svg {
+    display: none;
+  }
+  .palette-search {
+    padding: 12px;
+    gap: 6px;
+  }
+  .palette-search input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .undo-notice,
+  .palette[open] {
+    animation: tf-fade 120ms ease-out;
+  }
+}
+
+/* Permite que el campo ceda espacio al atajo en pantallas estrechas. */
+app-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bar .finder {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .bar .finder {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .bar .finder input {
+    width: 0;
+  }
+}

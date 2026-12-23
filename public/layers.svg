@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 480" fill="none" stroke-linejoin="round">
+<defs>
+<linearGradient id="lit" x2=".95" y2=".5"><stop stop-color="#172222"/><stop offset="1" stop-color="#192023"/></linearGradient>
+<linearGradient id="wire"><stop stop-color="#89edbf" stop-opacity="0"/><stop offset=".5" stop-color="#89edbf"/><stop offset="1" stop-color="#89edbf" stop-opacity="0"/></linearGradient>
+</defs>
+<g stroke="#91eac0">
+<path stroke="url(#wire)" d="M9 130 242 7 358 70"/>
+<path stroke-dasharray="7 5" opacity=".8" d="M242 7V68M70 98V290M44 155V280M389 111V387L171 472 15 400V280M159 465V343M301 309V235"/>
+<g stroke="#abe9ce" fill="#152023" fill-opacity=".35">
+<path d="M44 155 278 58 389 111 149 208Z"/>
+<path d="M65 386 309 293 394 337 169 437Z"/>
+<path fill="none" d="m117 154 30-11 21 18-28 11zM169 138l103-43M185 146l60-25M195 155l99-41M144 382l30-10 22 18-30 11zM200 365l99-37M215 375l57-22M226 382l96-37"/>
+</g>
+<path fill="#101918" d="M12 273v21l111 54 287-113v-17Z"/>
+<path fill="url(#lit)" stroke-width="1.6" d="M12 273 294 165 410 218 125 331Z"/>
+<path d="M125 331l-2 17M105 265l44-17 26 33-45 17Z" stroke-width="1.6"/>
+<path d="M185 247l120-47M198 263l81-32" stroke-width="2.6"/>
+<path d="m126 269 15 10 22-41" stroke-width="7"/>
+</g></svg>
