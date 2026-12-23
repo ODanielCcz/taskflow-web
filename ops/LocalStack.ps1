@@ -15,9 +15,15 @@ foreach ($name in 'TASKFLOW_IMAGE','HTTPS_BIND','GRAFANA_PORT','MAIL_PORT','TLS_
     [void]$start.Environment.Remove($name)
 }
 $start.ArgumentList.Add('compose')
-foreach ($arg in '-p','taskflow-stack','--env-file',$envPath,'-f','compose.stack.yaml','-f','compose.dbeaver.yaml','--profile','local') {
+foreach ($arg in '-p','taskflow-stack','--env-file',$envPath,'-f','compose.stack.yaml','-f','compose.dbeaver.yaml') {
     $start.ArgumentList.Add($arg)
 }
+if (Test-Path (Join-Path $root '../taskflow-web/Dockerfile')) {
+    $start.ArgumentList.Add('-f')
+    $start.ArgumentList.Add('compose.web.yaml')
+}
+$start.ArgumentList.Add('--profile')
+$start.ArgumentList.Add('local')
 switch ($Action) {
     'up' { foreach ($arg in 'up','-d','--build') { $start.ArgumentList.Add($arg) } }
     'down' { $start.ArgumentList.Add('down') }
