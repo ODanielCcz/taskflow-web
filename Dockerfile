@@ -8,3 +8,5 @@ FROM nginx:1.28-alpine
 EXPOSE 8080
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /web/dist/taskflow-web/browser/ /usr/share/nginx/html/
+
+RUN nginx -t
