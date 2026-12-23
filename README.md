@@ -1,59 +1,36 @@
-# TaskflowWeb
+# TaskFlow Web
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.2.
+Aplicación de tareas con Angular, TypeScript y Tailwind CSS. Incluye agenda, calendario, tablero por prioridad, búsqueda y gestión de sesiones.
 
-## Development server
+## Desarrollo
 
-To start a local development server, run:
+Usa Node 24 y una API TaskFlow compatible con las consultas del dashboard y el encabezado X-TaskFlow-Web. Con la API en el puerto 8080 ejecuta en PowerShell
 
-```bash
-ng serve
+```powershell
+npm.cmd ci
+npm.cmd start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Con la API local de Docker en el puerto 8443 usa en su lugar
 
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```powershell
+npm.cmd ci
+npm.cmd start -- --proxy-config proxy.stack.local.json
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Abre http://localhost:4200/login. Consulta [WEB.md](WEB.md) para conocer la estructura, los módulos y las pruebas.
 
-```bash
-ng generate --help
+## Docker
+
+La imagen compila Angular y sirve archivos estáticos en el puerto interno 8080. Para desplegarla con la API, coloca taskflow-web junto al repositorio taskflow. Se requiere una versión del backend que incluya compose.web.yaml y ops/Start-TaskFlow.ps1.
+
+```powershell
+Set-Location ../taskflow
+.\ops\Start-TaskFlow.ps1
 ```
 
-## Building
+Abre https://localhost:8443/login con el certificado local. El proxy de entrada deriva /api/ a Spring Boot y las rutas de Angular al contenedor web. El contenedor estático por sí solo no proporciona autenticación ni datos.
 
-To build the project run:
+## Calidad
 
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+GitHub Actions valida el lint, la dirección de dependencias, las pruebas unitarias, la compilación, la imagen y las pruebas de navegador independientes del backend. El flujo de registro y sesión usa una API desechable en local.
