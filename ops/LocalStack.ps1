@@ -15,7 +15,7 @@ foreach ($name in 'TASKFLOW_IMAGE','HTTPS_BIND','GRAFANA_PORT','MAIL_PORT','TLS_
     [void]$start.Environment.Remove($name)
 }
 $start.ArgumentList.Add('compose')
-foreach ($arg in '-p','taskflow-stack','--env-file',$envPath,'-f','compose.stack.yaml','--profile','local') {
+foreach ($arg in '-p','taskflow-stack','--env-file',$envPath,'-f','compose.stack.yaml','-f','compose.dbeaver.yaml','--profile','local') {
     $start.ArgumentList.Add($arg)
 }
 switch ($Action) {
