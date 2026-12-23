@@ -151,4 +151,73 @@ class FeaturesTest {
         token = ""
         call("POST","api/auth/refresh",200,"""{"refreshToken":"$target"}""")
     }
+
+    @Test
+    fun `dashboard pagination filters aggregates and ownership`() {
+        register()
+        val day = "2026-12-31"
+        fun get(path: String) = json.readTree(call("GET", "api/tasks/$path", 200))
+        val ids = (1..3).map { n ->
+            val id = json.readTree(call("POST", "api/tasks", 201, """{"title":"Item $n"}""")).path("id").asString()
+            val due = if (n == 1) day else "2027-01-01"
+            call("PUT", "api/tasks/$id/plan", 204,
+                """{"priority":"HIGH","dueDate":"$due","category":"Curso","tags":["web"]}""")
+            id
+        }
+        val page = "page?q=web&priority=HIGH&size=2"
+        val first = get(page)
+        assertTrue(first.path("hasMore").asBoolean())
+        val last = get("$page&page=1")
+        assertFalse(last.path("hasMore").asBoolean())
+        assertEquals(3, (first.path("items").toList() + last.path("items").toList()).toSet().size)
+        assertEquals(1, get("page?agenda=$day").path("items").size())
+        assertEquals(2, get("page?status=PENDING&after=$day").path("items").size())
+        assertEquals(1, get("page?on=$day&q=curso").path("items").size())
+        assertEquals(1, get("month?day=$day").path(day).asInt())
+        assertEquals(0, get("month?day=$day&priority=LOW").size())
+        call("GET", "api/tasks/page?size=101", 400)
+        call("GET", "api/tasks/page?on=$day&after=$day", 400)
+        call("DELETE", "api/tasks/${ids.last()}", 204)
+        val counts = get("counters?day=$day")
+        assertEquals(2, counts.path("total").asInt())
+        assertEquals(1, counts.path("today").asInt())
+        assertEquals(1, counts.path("upcoming").asInt())
+        assertEquals(1, counts.path("trash").asInt())
+        assertEquals(2, counts.path("priorities").path("HIGH").asInt())
+        register("${UUID.randomUUID()}@example.org")
+        assertEquals(0, get("page").path("items").size())
+        assertEquals(0, get("month?day=$day").size())
+        assertEquals(0, get("counters?day=$day").path("total").asInt())
+        assertEquals(0, get("page?trash=true").path("items").size())
+    }
+
+    @Test
+    fun `browser rotates HttpOnly cookie and rejects cross site or revoked sessions`() {
+        register()
+        fun web(action: String, cookie: String = "", site: String = "same-origin"): HttpResponse<String> {
+            val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/auth/$action"))
+                .header("X-TaskFlow-Web", "1").header("Content-Type", "application/json")
+                .header("Sec-Fetch-Site", site)
+            if (cookie.isNotEmpty()) req.header("Cookie", cookie)
+            val body = if (action == "login") """{"email":"$email","password":"$password"}""" else "{}"
+            return client.send(req.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString())
+        }
+        val login = web("login")
+        assertEquals(200, login.statusCode())
+        assertFalse(login.body().contains("refreshToken"))
+        val header = login.headers().firstValue("Set-Cookie").orElseThrow()
+        for (flag in listOf("HttpOnly", "Secure", "SameSite=Strict", "Path=/")) assertTrue(header.contains(flag))
+        val old = header.substringBefore(";")
+        assertEquals(403, web("refresh", old, "cross-site").statusCode())
+        val rotated = web("refresh", old)
+        assertEquals(200, rotated.statusCode())
+        val next = rotated.headers().firstValue("Set-Cookie").orElseThrow().substringBefore(";")
+        assertNotEquals(old, next)
+        val logout = web("logout", next)
+        assertEquals(204, logout.statusCode())
+        assertTrue(logout.headers().firstValue("Set-Cookie").orElseThrow().contains("Max-Age=0"))
+        assertEquals(401, web("refresh", next).statusCode())
+        assertEquals(401, web("refresh").statusCode())
+    }
 }

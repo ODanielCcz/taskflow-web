@@ -8,7 +8,7 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/tasks")
-class PlanningController(private val plans: Planning) {
+class PlanningController(private val plans: Planning, private val dashboard: Dashboard) {
     class Item(val title: String)
     class Toggle(val done: Boolean)
 
@@ -43,12 +43,32 @@ class PlanningController(private val plans: Planning) {
     @ResponseStatus(NO_CONTENT)
     fun remove(@PathVariable id: UUID, @PathVariable item: UUID) = plans.change(id, item, null)
 
+    @GetMapping("/counters")
+    fun counters(@RequestParam day: java.time.LocalDate) = dashboard.counters(day)
+
+    @GetMapping("/month")
+    fun month(@RequestParam day: java.time.LocalDate, @ModelAttribute filter: Filter): Map<String, Long> {
+        validate(filter)
+        return dashboard.month(day, filter)
+    }
+
+    @GetMapping("/page")
+    fun page(@ModelAttribute filter: Filter, @RequestParam(defaultValue = "false") trash: Boolean): TaskPage {
+        validate(filter)
+        return dashboard.page(filter, trash)
+    }
+
+    private fun validate(filter: Filter) {
+        valid(filter.size in 1..100 && filter.page >= 0 && filter.q.length <= 250)
+        valid(listOfNotNull(filter.agenda, filter.after, filter.on).size <= 1)
+    }
+
     @GetMapping("/stats")
     fun stats() = plans.stats()
 
     @GetMapping("/search", "/trash")
     fun search(@ModelAttribute filter: Filter, request: jakarta.servlet.http.HttpServletRequest): List<Map<String, Any?>> {
-        valid(filter.size in 1..100 && filter.page >= 0 && filter.q.length <= 250)
+        validate(filter)
         return plans.search(filter, request.servletPath.endsWith("/trash"))
     }
 

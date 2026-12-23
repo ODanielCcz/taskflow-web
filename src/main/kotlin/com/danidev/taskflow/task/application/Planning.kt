@@ -21,6 +21,9 @@ data class Filter(
     val status: TaskStatus? = null,
     val page: Int = 0,
     val size: Int = 20,
+    val agenda: LocalDate? = null,
+    val after: LocalDate? = null,
+    val on: LocalDate? = null,
 )
 data class Subtask(val id: UUID, val title: String, val done: Boolean)
 data class Details(val plan: Plan, val subtasks: List<Subtask>)
