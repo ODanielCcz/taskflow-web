@@ -18,3 +18,18 @@ for (const name of readdirSync(base, { recursive: true })) {
       );
     });
 }
+
+const levels = ['atoms', 'molecules', 'organisms', 'templates'];
+for (const level of levels) {
+  for (const file of readdirSync(base + 'shared/' + level, { recursive: true })) {
+    if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
+    test(level + '/' + file + ' respeta el diseño atómico', () => {
+      const code = readFileSync(base + 'shared/' + level + '/' + file, 'utf8');
+      for (const [, path] of code.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+        const parts = path.split('/');
+        assert.ok(!parts.some((p) => ['tasks', 'account', 'auth', 'pages'].includes(p)), path);
+        assert.ok(!parts.some((p) => levels.indexOf(p) > levels.indexOf(level)), path);
+      }
+    });
+  }
+}

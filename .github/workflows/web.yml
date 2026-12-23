@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   checks:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,3 +18,9 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run build
       - run: docker build -t taskflow-web .
+      - name: Validar rutas de Angular en Nginx
+        run: |
+          docker run --rm -d -p 127.0.0.1:8088:8080 taskflow-web
+          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8088/hoy | grep -q app-root
+      - name: Pruebas de navegador con API simulada
+        run: npx playwright test --grep-invert 'registro, sesión, tareas y cuenta' --workers=2
