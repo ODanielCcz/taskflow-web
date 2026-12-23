@@ -19,7 +19,7 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
   let saved = '';
   await p.route('**/api/**', async (r) => {
     const path = new URL(r.request().url()).pathname;
-    if (path.endsWith('/search')) await pending;
+    if (path.endsWith('/page')) await pending;
     if (path.endsWith('/plan') && r.request().method() === 'PUT') {
       saved = r.request().postDataJSON().dueDate;
       return r.fulfill({ status: 204 });
@@ -29,13 +29,13 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
         ? { accessToken: 'test', refreshToken: 'test' }
         : path.endsWith('me')
           ? { id: '1', name: 'Daniel' }
-          : path.endsWith('/stats')
-            ? { total: 2, pending: 2, completed: 0, overdue: 0 }
+          : path.endsWith('/counters')
+            ? { today: 1, trash: 0, upcoming: 1, total: 2, pending: 2, completed: 0, overdue: 0 }
             : path.endsWith('/trash')
               ? []
               : path.endsWith('/tasks')
                 ? { id: '3' }
-                : [row, { ...row, id: '2', dueDate: tomorrow }],
+                : { items: [row, { ...row, id: '2', dueDate: tomorrow }], hasMore: false },
     });
   });
   await p.goto('/login');

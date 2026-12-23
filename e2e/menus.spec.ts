@@ -18,7 +18,11 @@ test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', asyn
     tags: [],
   }));
   await p.route('**/api/**', (r) => {
-    let path = new URL(r.request().url()).pathname;
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/1/plan') && r.request().method() === 'PUT') {
+      tasks[0].priority = r.request().postDataJSON().priority;
+      return r.fulfill({ status: 204 });
+    }
     return r.fulfill({
       json: path.endsWith('login')
         ? { accessToken: 'test', refreshToken: 'test' }
@@ -36,9 +40,9 @@ test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', asyn
               ? { email: 'demo@example.com', verified: true }
               : path.endsWith('sessions')
                 ? []
-                : path.endsWith('stats')
+                : path.endsWith('counters')
                   ? { total: 5, completed: 1, pending: 4, overdue: 1 }
-                  : tasks,
+                  : { items: tasks, hasMore: false },
     });
   });
 

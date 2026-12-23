@@ -38,19 +38,3 @@ export function sections(rows: Task[], view: View, today: string) {
     ];
   return [{ name: 'Resultados', rows: view === 'completadas' ? done : rows }];
 }
-export function matches(t: Task, text: string) {
-  return [t.title, t.description, t.category, ...t.tags]
-    .join(' ')
-    .toLowerCase()
-    .includes(text.trim().toLowerCase());
-}
-
-export function listCounts(rows: Task[], today: string) {
-  const count = (view: View) => sections(rows, view, today).reduce((n, g) => n + g.rows.length, 0);
-  return {
-    hoy: count('hoy'),
-    tareas: rows.length,
-    proximas: count('proximas'),
-    completadas: count('completadas'),
-  };
-}

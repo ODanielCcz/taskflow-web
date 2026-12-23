@@ -1,4 +1,5 @@
 <app-shell
+  (paletteQuery)="s.lookup($event)"
   [counts]="counts()"
   [extras]="commands()"
   [searchText]="query()"
@@ -71,11 +72,11 @@
           <h2>Distribución por prioridad</h2>
           @for (c of columns(); track c.level) {
             <div>
-              {{ priorities[c.level] }} · {{ c.rows.length }}
+              {{ priorities[c.level] }} · {{ stats.priorities[c.level] }}
               <progress
                 class="w-full accent-mint"
                 [attr.aria-label]="priorities[c.level]"
-                [value]="c.rows.length"
+                [value]="stats.priorities[c.level]"
                 [max]="stats.total || 1"
               ></progress>
             </div>
@@ -148,7 +149,7 @@
         @for (group of groups(); track group.name) {
           <details open>
             <summary>{{ group.name }} ({{ group.rows.length }})</summary>
-            @for (t of group.rows.slice(0, limit()); track t.id) {
+            @for (t of group.rows; track t.id) {
               <ng-template #actions>
                 <app-task-menu
                   [task]="t"
@@ -167,15 +168,17 @@
                 (complete)="s.change(t.id, 'complete')"
               />
             }
-            @if (group.rows.length > limit()) {
-              <button (click)="limit.set(limit() + 30)">Mostrar más</button>
-            }
           </details>
         } @empty {
           @if (!editing()) {
             <app-empty-state [copy]="empty()" (activate)="emptyAction()" />
           }
         }
+      }
+      @if (s.more()) {
+        <button class="btn btn-secondary self-center" (click)="s.next()" [disabled]="s.appending()">
+          {{ s.appending() ? 'Cargando…' : 'Mostrar más' }}
+        </button>
       }
     </section>
     @if (editing() || s.current()) {

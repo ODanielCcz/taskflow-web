@@ -1,6 +1,6 @@
 import { LoadingState } from '../../shared/molecules/loading-state';
 import { monthCells, monthName, monthsFrom } from '../../shared/calendar';
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, input, effect, untracked, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Command } from '../../shared/organisms/command-palette';
 import { EmptyState } from '../../shared/molecules/empty-state';
@@ -18,8 +18,8 @@ import { Detail } from '../organisms/detail';
 import { Row } from '../molecules/row';
 import { Store } from '../application/store';
 import { taskProviders } from '../providers';
-import { Draft, priorities, Priority, Task } from '../application/tasks';
-import { listCounts, key, matches, sections, titles, View } from './presentation';
+import { Listing, Draft, priorities, Priority, Task } from '../application/tasks';
+import { key, sections, titles, View } from './presentation';
 
 @Component({
   selector: 'app-desk',
@@ -42,7 +42,7 @@ import { listCounts, key, matches, sections, titles, View } from './presentation
   providers: taskProviders,
   templateUrl: './desk.html',
 })
-export class Desk implements OnInit {
+export class Desk {
   view = input.required<View>();
   s = inject(Store);
   titles = titles;
@@ -53,34 +53,61 @@ export class Desk implements OnInit {
   day = signal(this.today);
   query = signal('');
   priority = signal('');
-  limit = signal(30);
   editing = signal(false);
-  rows = computed(() =>
-    this.s
-      .rows()
-      .filter(
-        (t) => matches(t, this.query()) && (!this.priority() || t.priority === this.priority()),
-      ),
-  );
+  rows = this.s.rows;
+  private request = computed<Listing>(() => {
+    const view = this.view();
+    const calendar = view === 'calendario' ? this.day() : undefined;
+    return {
+      today: this.today,
+      summaryOnly: view === 'estadisticas',
+      calendar,
+      filter: {
+        q: this.query().trim(),
+        priority: this.priority(),
+        trash: view === 'papelera',
+        agenda: view === 'hoy' ? this.today : undefined,
+        after: view === 'proximas' ? this.today : undefined,
+        status: view === 'proximas' ? 'PENDING' : view === 'completadas' ? 'COMPLETED' : undefined,
+        on: calendar,
+      },
+    };
+  });
+  constructor() {
+    let last = '';
+    effect((cleanup) => {
+      const request = this.request();
+      const search = request.filter.q ?? '';
+      if (search && last !== search) {
+        const timer = setTimeout(() => {
+          last = search;
+          void this.s.load(request);
+        }, 250);
+        cleanup(() => clearTimeout(timer));
+      } else {
+        last = search;
+        untracked(() => void this.s.load(request));
+      }
+    });
+  }
   columns = computed(() =>
     this.levels.map((level) => ({ level, rows: this.rows().filter((t) => t.priority === level) })),
   );
   counts = computed<Record<string, number | undefined>>(() => {
-    if (this.s.loading() || this.s.error()) return {};
-    const trash = this.view() === 'papelera';
-    const active = trash ? this.s.otherRows() : this.s.rows();
+    const stats = this.s.stats();
+    if (!stats) return {};
     return {
-      ...(active ? listCounts(active, this.today) : {}),
-      papelera: (trash ? this.s.rows() : this.s.otherRows())?.length,
+      hoy: stats.today,
+      tareas: stats.total,
+      proximas: stats.upcoming,
+      completadas: stats.completed,
+      papelera: stats.trash,
     };
   });
   month = computed(() => monthName(this.day()));
-  days = computed(() => {
-    const totals = new Map<string, number>();
-    for (const t of this.rows())
-      if (t.dueDate) totals.set(t.dueDate, (totals.get(t.dueDate) ?? 0) + 1);
-    return monthCells(this.day()).map((cell) => ({ ...cell, count: totals.get(cell.id) ?? 0 }));
-  });
+  days = computed(() =>
+    monthCells(this.day()).map((cell) => ({ ...cell, count: this.s.calendar()[cell.id] ?? 0 })),
+  );
   groups = computed(() =>
     sections(
       this.rows().filter((t) => this.view() !== 'calendario' || t.dueDate === this.day()),
@@ -110,12 +137,12 @@ export class Desk implements OnInit {
         group: 'Acción',
         run: () => this.create(),
       });
-      for (const t of this.s.rows())
+      for (const t of this.s.options())
         actions.push({
           label: t.title,
           group: 'Tarea',
-          keywords: [t.category, ...t.tags].join(' '),
-          run: () => this.pick(t.id),
+          keywords: [t.description, t.category, ...t.tags].join(' '),
+          run: () => void this.s.select(t.id, t),
         });
     }
     return actions;
@@ -123,7 +150,6 @@ export class Desk implements OnInit {
   resetFilters() {
     this.query.set('');
     this.priority.set('');
-    this.limit.set(30);
   }
   emptyAction() {
     if (this.filtered()) this.resetFilters();
@@ -131,11 +157,8 @@ export class Desk implements OnInit {
       void this.router.navigateByUrl('/tareas');
     else this.create();
   }
-  ngOnInit() {
-    this.reload();
-  }
   reload() {
-    void this.s.load(this.view() === 'papelera');
+    void this.s.load(this.request());
   }
   shift(delta: number) {
     this.day.set(monthsFrom(this.day().slice(0, 8) + '01', delta));

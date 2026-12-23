@@ -29,11 +29,16 @@ test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
           ? { id: '1', name: 'Daniel' }
           : path.endsWith('/plan')
             ? { subtasks: [] }
-            : path.endsWith('/stats')
+            : path.endsWith('/counters')
               ? { total: removed ? 0 : 1, completed: 0, pending: 1, overdue: 0 }
-              : removed === path.endsWith('/trash')
-                ? [t]
-                : [],
+              : {
+                  items:
+                    removed === new URL(request.url()).searchParams.has('trash') &&
+                    new URL(request.url()).searchParams.get('q') !== 'nada'
+                      ? [t]
+                      : [],
+                  hasMore: false,
+                },
     });
   });
   await page.goto('/login');
@@ -46,6 +51,7 @@ test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
   await field.fill('nada');
   await page.getByText('Limpiar filtros').click();
   await expect(field).toHaveValue('');
+  await expect(row).toBeVisible();
   await page.keyboard.press('Control+k');
   const command = page.getByRole('combobox', { name: 'Buscar comandos' });
   await expect(command).toBeFocused();

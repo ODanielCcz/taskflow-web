@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, input, signal, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { LucideSearch, LucideArrowUpRight } from '@lucide/angular';
 export interface Command {
   label: string;
@@ -21,7 +21,7 @@ function fold(text: string) {
     class="palette"
     aria-label="Paleta de comandos"
     closedby="any"
-    (close)="opened.set(modal.open)"
+    (close)="opened.set(modal.open); termChange.emit('')"
   >
     <div class="palette-search">
       <svg lucideSearch></svg>
@@ -64,6 +64,7 @@ function fold(text: string) {
   </dialog>`,
 })
 export class CommandPalette {
+  termChange = output<string>();
   commands = input.required<Command[]>();
   private dialog = viewChild.required<ElementRef<HTMLDialogElement>>('modal');
   private field = viewChild.required<ElementRef<HTMLInputElement>>('field');
@@ -88,6 +89,7 @@ export class CommandPalette {
     this.field().nativeElement.focus();
   }
   filter(value: string) {
+    this.termChange.emit(value);
     this.term.set(value);
     this.index.set(0);
     this.list().nativeElement.scrollTop = 0;

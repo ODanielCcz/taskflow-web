@@ -56,6 +56,7 @@ import {
             #search
             [value]="searchText()"
             type="search"
+            maxlength="250"
             aria-label="Buscar en esta vista"
             placeholder="Buscar tareas, etiquetas o categorías…"
             (input)="query.emit(search.value)"
@@ -73,7 +74,11 @@ import {
           Ctrl K
         </button>
       }
-      <app-command-palette #palette [commands]="commands()" />
+      <app-command-palette
+        #palette
+        (termChange)="paletteQuery.emit($event)"
+        [commands]="commands()"
+      />
       <button
         [cdkMenuTriggerFor]="profile"
         class="profile flex items-center gap-2"
@@ -151,6 +156,7 @@ export class Shell {
   private palette = viewChild.required(CommandPalette);
   searchText = input('');
   extras = input<Command[]>([]);
+  paletteQuery = output<string>();
   commands = computed<Command[]>(() => [
     ...this.extras().filter((c) => c.group !== 'Tarea'),
     ...(this.searchable()

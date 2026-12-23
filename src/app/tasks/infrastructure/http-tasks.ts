@@ -1,22 +1,52 @@
+import { QueryCache } from '../../core/query-cache';
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Details, Draft, Item, Plan, planOf, Stats, Task, Tasks } from '../application/tasks';
+import {
+  Search,
+  TaskPage,
+  Details,
+  Draft,
+  Item,
+  Plan,
+  planOf,
+  Stats,
+  Tasks,
+} from '../application/tasks';
 
 @Injectable()
 export class HttpTasks extends Tasks {
   private http = inject(HttpClient);
+  private cache = inject(QueryCache);
   private request<T = void>(method: string, path: string, body?: unknown) {
-    return firstValueFrom(this.http.request<T>(method, '/api/tasks' + path, { body }));
+    const url = '/api/tasks' + path;
+    const send = () => firstValueFrom(this.http.request<T>(method, url, { body }));
+    if (method === 'GET') return this.cache.read(url, send);
+    return send().then((response) => {
+      this.cache.invalidate();
+      return response;
+    });
   }
-  page(trash: boolean, page: number) {
-    return this.request<Task[]>('GET', (trash ? '/trash' : '/search') + '?size=100&page=' + page);
+  private params(filter: Search) {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(filter)) if (value) params.set(name, String(value));
+    params.sort();
+    return params;
+  }
+  page(filter: Search, page: number) {
+    return this.request<TaskPage>('GET', '/page?page=' + page + '&size=30&' + this.params(filter));
+  }
+  month(day: string, { q, priority }: Search) {
+    return this.request<Record<string, number>>(
+      'GET',
+      '/month?day=' + day.slice(0, 8) + '01&' + this.params({ q, priority }),
+    );
   }
   details(id: string) {
     return this.request<Details>('GET', '/' + id + '/plan');
   }
-  stats() {
-    return this.request<Stats>('GET', '/stats');
+  stats(today: string) {
+    return this.request<Stats>('GET', '/counters?day=' + today);
   }
   create({ title, description }: Draft) {
     return this.request<{ id: string }>('POST', '', { title, description });

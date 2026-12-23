@@ -19,7 +19,30 @@ export interface Item {
   title: string;
   done: boolean;
 }
+export interface Search {
+  q?: string;
+  priority?: string;
+  status?: string;
+  on?: string;
+  agenda?: string;
+  after?: string;
+  trash?: boolean;
+}
+export interface Listing {
+  filter: Search;
+  today: string;
+  calendar?: string;
+  summaryOnly?: boolean;
+}
+export interface TaskPage {
+  items: Task[];
+  hasMore: boolean;
+}
 export interface Stats {
+  today: number;
+  upcoming: number;
+  trash: number;
+  priorities: Record<Priority, number>;
   total: number;
   completed: number;
   pending: number;
@@ -30,8 +53,9 @@ export interface Details {
   subtasks: Item[];
 }
 export abstract class Tasks {
-  abstract page(trash: boolean, page: number): Promise<Task[]>;
-  abstract stats(): Promise<Stats>;
+  abstract page(filter: Search, page: number): Promise<TaskPage>;
+  abstract month(day: string, filter: Search): Promise<Record<string, number>>;
+  abstract stats(today: string): Promise<Stats>;
   abstract details(id: string): Promise<Details>;
   abstract create(data: Draft): Promise<{ id: string }>;
   abstract plan(id: string, data: Plan): Promise<void>;

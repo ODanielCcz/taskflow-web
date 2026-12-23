@@ -1,6 +1,6 @@
-import { computed, inject, Injectable, signal, effect, DestroyRef } from '@angular/core';
+import { computed, inject, Injectable, signal, DestroyRef } from '@angular/core';
 import { UndoQueue } from './undo';
-import { Draft, Item, planOf, Priority, Stats, Task, Tasks } from './tasks';
+import { Draft, Listing, Item, planOf, Priority, Stats, Task, Tasks } from './tasks';
 import { message, Ui } from '../../core/ui';
 
 @Injectable()
@@ -10,67 +10,95 @@ export class Store {
   readonly undo = inject(UndoQueue);
   private revision = 0;
   private selection = 0;
-  private trash = false;
   private destroyed = inject(DestroyRef);
-  readonly otherRows = signal<Task[] | null>(null);
-  constructor() {
-    effect((cleanup) => {
-      if (!this.ui.expanded() || this.loading() || this.error()) return;
-      let cancelled = false;
-      cleanup(() => {
-        cancelled = true;
-      });
-      void this.fetchRows(!this.trash, () => cancelled || this.destroyed.destroyed)
-        .then((rows) => {
-          if (!cancelled && rows) this.otherRows.set(rows);
-        })
-        .catch(() => {
-          if (!cancelled) this.otherRows.set(null);
-        });
-    });
-  }
-  private async fetchRows(trash: boolean, cancelled: () => boolean) {
-    const tasks = new Map<string, Task>();
-    for (let page = 0; ; page++) {
-      const batch = await this.api.page(trash, page);
-      if (cancelled()) return null;
-      batch.forEach((t) => tasks.set(t.id, t));
-      if (batch.length < 100) return [...tasks.values()];
-    }
-  }
+  private listing!: Listing;
+  private index = 0;
+  readonly more = signal(false);
+  readonly appending = signal(false);
+  readonly calendar = signal<Record<string, number>>({});
   readonly rows = signal<Task[]>([]);
   readonly stats = signal<Stats | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly selected = signal<string | null>(null);
-  readonly current = computed(() => this.rows().find((t) => t.id === this.selected()));
+  private preview = signal<Task | undefined>(undefined);
+  private suggestions = signal<Task[]>([]);
+  private lookupRevision = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+  readonly options = computed(() => [
+    ...new Map([...this.suggestions(), ...this.rows()].map((t) => [t.id, t])).values(),
+  ]);
+  readonly current = computed(
+    () => this.rows().find((t) => t.id === this.selected()) ?? this.preview(),
+  );
+  lookup(value: string) {
+    clearTimeout(this.timer);
+    const revision = ++this.lookupRevision;
+    this.suggestions.set([]);
+    const q = value.trim().slice(0, 250);
+    if (!q || this.listing?.filter.trash) return;
+    this.timer = setTimeout(async () => {
+      if (this.destroyed.destroyed) return;
+      try {
+        const result = await this.api.page({ q }, 0);
+        if (revision === this.lookupRevision && !this.destroyed.destroyed)
+          this.suggestions.set(result.items);
+      } catch (e) {
+        if (revision === this.lookupRevision && !this.destroyed.destroyed)
+          this.ui.toast(message(e));
+      }
+    }, 250);
+  }
   readonly items = signal<Item[]>([]);
   readonly reading = signal(false);
-  async load(trash = false) {
+  async load(listing: Listing = this.listing) {
+    if (this.destroyed.destroyed) return;
+    this.listing = listing;
     const revision = ++this.revision;
-    this.trash = trash;
     this.loading.set(true);
+    this.appending.set(false);
+    this.more.set(false);
     this.error.set('');
     try {
-      this.otherRows.set(null);
-      const tasks = await this.fetchRows(
-        trash,
-        () => revision !== this.revision || this.destroyed.destroyed,
-      );
-      if (!tasks) return;
-      const stats = await this.api.stats();
-      if (revision !== this.revision) return;
-      this.rows.set(tasks);
+      const [batch, stats, calendar] = await Promise.all([
+        listing.summaryOnly ? { items: [], hasMore: false } : this.api.page(listing.filter, 0),
+        this.api.stats(listing.today),
+        listing.calendar ? this.api.month(listing.calendar, listing.filter) : {},
+      ]);
+      if (revision !== this.revision || this.destroyed.destroyed) return;
+      this.preview.set(undefined);
+      this.rows.set(batch.items);
+      this.more.set(batch.hasMore);
+      this.index = 0;
       this.stats.set(stats);
-      if (!this.current()) this.select(null);
+      this.calendar.set(calendar);
+      if (!this.current()) void this.select(null);
     } catch (e) {
       if (revision === this.revision) this.error.set(message(e));
     } finally {
       if (revision === this.revision) this.loading.set(false);
     }
   }
-  async select(id: string | null) {
+  async next() {
+    if (!this.more() || this.appending() || this.loading()) return;
+    const revision = this.revision;
+    this.appending.set(true);
+    try {
+      const batch = await this.api.page(this.listing.filter, this.index + 1);
+      if (revision !== this.revision || this.destroyed.destroyed) return;
+      const merged = new Map([...this.rows(), ...batch.items].map((t) => [t.id, t]));
+      this.rows.set([...merged.values()]);
+      this.index++;
+      this.more.set(batch.hasMore);
+    } catch (e) {
+      if (revision === this.revision) this.ui.toast(message(e));
+    } finally {
+      if (revision === this.revision) this.appending.set(false);
+    }
+  }
+  async select(id: string | null, preview?: Task) {
+    if (id !== this.selected() || !id || preview) this.preview.set(preview);
     const n = ++this.selection;
     this.selected.set(id);
     this.items.set([]);
@@ -119,7 +147,7 @@ export class Store {
       if (id && (!old || JSON.stringify(planOf(old)) !== JSON.stringify(planOf(draft))))
         await this.api.plan(id, draft);
     }, 'Tarea guardada');
-    if (ok || partial) await this.load(this.trash);
+    if (ok || partial) await this.load();
     if (partial && !ok)
       this.ui.toast('Cambios parciales. Revisa la tarea antes de volver a guardar.');
     return ok || partial;
@@ -130,9 +158,12 @@ export class Store {
     this.rows.update((rows) => rows.map((x) => (x.id === t.id ? { ...x, priority } : x)));
     if (!(await this.run(() => this.api.plan(t.id, { ...t, priority }), 'Prioridad actualizada')))
       this.rows.set(before);
+    else await this.load();
   }
   async change(id: string, action: 'complete' | 'trash' | 'restore') {
-    const task = this.rows().find((row) => row.id === id);
+    const task =
+      this.rows().find((row) => row.id === id) ??
+      (this.selected() === id ? this.current() : undefined);
     const feedback = {
       complete: 'Tarea completada',
       trash: task ? '' : 'En la papelera',
@@ -141,7 +172,7 @@ export class Store {
     if (!(await this.run(() => this.api[action](id), feedback[action]))) return;
     if (action === 'trash' && task) this.undo.add(task);
     if (action === 'restore') this.undo.dismiss(id);
-    await this.load(this.trash);
+    await this.load();
   }
   async subtask(id: string, action: 'add' | 'remove' | 'check', data: Item) {
     const ok = await this.run(
