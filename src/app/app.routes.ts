@@ -2,8 +2,12 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { Session } from './core/session';
 
-const privatePage: CanActivateFn = () =>
-  !!inject(Session).profile() || inject(Router).parseUrl('/login');
+const privatePage: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(Session)
+    .restore()
+    .then((active) => active || router.parseUrl('/login'));
+};
 export const routes: Routes = [
   { path: 'diseno', loadComponent: () => import('./design/design-page').then((m) => m.DesignPage) },
   {

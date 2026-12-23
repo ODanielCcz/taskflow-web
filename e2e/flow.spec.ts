@@ -16,6 +16,13 @@ test('registro, sesión, tareas y cuenta', async ({ page }) => {
     await button(action);
     await page.waitForURL(action === 'Entrar' ? '**/hoy' : '**/login', { timeout: 8000 });
   }
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === '__Host-taskflow');
+  const initial = await cookie();
+  expect(initial).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
+  expect((await cookie())?.value !== initial?.value).toBeTruthy();
   await page.getByRole('button', { name: /Nueva tarea/ }).click();
   await page.getByLabel('Título').fill('Revisar API');
   await page.getByLabel('Categoría', { exact: true }).fill('Trabajo');
@@ -52,6 +59,9 @@ test('registro, sesión, tareas y cuenta', async ({ page }) => {
   await button('Menú de cuenta');
   await page.getByRole('menuitem', { name: 'Salir' }).click();
   await page.waitForURL('**/login');
+  await expect.poll(async () => !!(await cookie())).toBeFalsy();
+  await page.goto('/tareas');
+  await expect(page).toHaveURL(/login$/);
 });
 test('acceso móvil', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
