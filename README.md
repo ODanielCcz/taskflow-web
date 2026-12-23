@@ -34,3 +34,7 @@ Abre https://localhost:8443/login con el certificado local. El proxy de entrada 
 ## Calidad
 
 GitHub Actions valida el lint, la dirección de dependencias, las pruebas unitarias, la compilación, la imagen y las pruebas de navegador independientes del backend. El flujo de registro y sesión usa una API desechable en local.
+
+## Licencia
+
+TaskFlow Web se distribuye bajo la licencia [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). La sección 2 detalla las exclusiones aplicables.
