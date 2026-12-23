@@ -33,8 +33,11 @@ import { daysFrom, monthsFrom, key, monthCells, monthName, fullDate, localDay } 
     </button>
     <dialog #picker aria-label="Elegir vencimiento" closedby="any">
       <header>
-        <strong>{{ label() }}</strong
-        ><button type="button" aria-label="Cerrar calendario" (click)="picker.close()">
+        <strong>{{ label() }}</strong><button
+          type="button"
+          aria-label="Cerrar calendario"
+          (click)="picker.close()"
+        >
           <svg lucideX></svg>
         </button>
       </header>
@@ -112,6 +115,11 @@ export class DatePicker {
   }
   navigate(event: KeyboardEvent) {
     const value = this.cursor();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.choose(value);
+      return;
+    }
     const offset = (localDay(value).getDay() + 6) % 7;
     const moves: Record<string, number> = {
       ArrowLeft: -1,
