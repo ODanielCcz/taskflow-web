@@ -1,0 +1,77 @@
+<app-modal-dialog [title]="title()" [busy]="busy()" (closed)="cancelled.emit()">
+  @let controls = form().controls;
+  <form class="stack" [formGroup]="form()" (ngSubmit)="submit()" ngNativeValidate>
+    <label>
+      {{ fields().nameLabel }}
+      <input
+        class="field"
+        formControlName="name"
+        required
+        [maxlength]="fields().maxLength"
+        [pattern]="fields().pattern"
+        [title]="fields().nameHint"
+        [readOnly]="busy()"
+        autocomplete="off"
+      />
+    </label>
+    @if (fields().showIcon) {
+      <fieldset [disabled]="busy()">
+        <legend>Icono</legend>
+        <div class="flex flex-wrap gap-2">
+          @for (icon of icons; track icon.name) {
+            <button
+              type="button"
+              [attr.aria-label]="icon.label"
+              [title]="icon.label"
+              [attr.aria-pressed]="controls.icon.value === icon.name"
+              (click)="controls.icon.setValue(icon.name)"
+            >
+              <app-catalog-mark [icon]="icon.name" [color]="controls.color.value" />
+            </button>
+          }
+        </div>
+      </fieldset>
+    }
+    <fieldset [disabled]="busy()">
+      <legend>Color</legend>
+      <div class="flex flex-wrap gap-2">
+        @for (choice of colors; track choice[0]) {
+          <button
+            type="button"
+            [attr.aria-label]="choice[1]"
+            [title]="choice[1]"
+            [attr.aria-pressed]="controls.color.value.toUpperCase() === choice[0]"
+            (click)="controls.color.setValue(choice[0])"
+          >
+            <span class="sample" [style.background]="choice[0]"></span>
+          </button>
+        }
+      </div>
+      <label class="flex items-center gap-3 text-sm">
+        <input
+          type="color"
+          class="field"
+          formControlName="color"
+          aria-label="Color personalizado"
+        />
+        Color personalizado <span class="font-mono text-muted">{{ controls.color.value }}</span>
+      </label>
+    </fieldset>
+    @if (error()) {
+      <p role="alert" class="text-danger">{{ error() }}</p>
+    }
+    <div class="flex flex-wrap gap-2 actions">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [disabled]="busy()"
+        (click)="cancelled.emit()"
+      >
+        Cancelar
+      </button>
+      <button class="btn" [disabled]="busy()">
+        {{ busy() ? 'Guardando…' : original() ? 'Guardar cambios' : fields().createAction }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>

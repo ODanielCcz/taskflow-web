@@ -1,0 +1,97 @@
+<app-shell [searchable]="false">
+  <section class="content max-w-xl mx-auto">
+    <h1>Mi cuenta</h1>
+    @if (account.settings(); as settings) {
+      <p>{{ settings.email }} · {{ settings.role }}</p>
+      @if (!settings.verified) {
+        <button class="btn btn-secondary" [disabled]="account.busy()" (click)="account.verify()">
+          Verificar correo
+        </button>
+      }
+      <app-preference-form
+        [values]="preferences.value()"
+        [saving]="preferences.saving()"
+        [unavailable]="preferences.unavailable()"
+        [failure]="saveFailed()"
+        (retried)="preferences.load(true)"
+        (saved)="savePreferences($event)"
+      />
+      <form class="stack" (submit)="$event.preventDefault(); rename(name.value)">
+        <label
+          >Nombre<input
+            class="field"
+            required
+            maxlength="80"
+            #name
+            [value]="account.profile()?.name"
+        /></label>
+        <app-password-field
+          label="Contraseña actual"
+          fieldId="confirm-name"
+          [control]="confirmName"
+        />
+        <button class="btn" [disabled]="account.busy()">Guardar nombre</button>
+      </form>
+      <details>
+        <summary>Cambiar contraseña</summary>
+        <form class="stack" (submit)="$event.preventDefault(); change()">
+          <app-password-field label="Contraseña actual" fieldId="current" [control]="current" />
+          <app-password-field
+            label="Nueva contraseña"
+            fieldId="replacement"
+            [control]="replacement"
+            autocomplete="new-password"
+            [errorText]="passwordHint"
+          />
+          @if (!replacement.touched || replacement.valid) {
+            <small>{{ passwordHint }}</small>
+          }
+          <button class="btn" [disabled]="account.busy()">Actualizar contraseña</button>
+        </form>
+      </details>
+      <h2>Sesiones</h2>
+      @if (account.devices(); as devices) {
+        @for (device of devices; track device.id) {
+          <div class="flex justify-between">
+            Expira {{ calendar.instant(device.expiresAt) }}
+            <button
+              class="text-mint"
+              [disabled]="account.busy()"
+              (click)="account.revoke(device.id)"
+            >
+              Revocar
+            </button>
+          </div>
+        } @empty {
+          <p>No hay sesiones activas.</p>
+        }
+      } @else {
+        <button
+          class="btn btn-secondary"
+          [disabled]="account.busy()"
+          (click)="account.retrySessions()"
+        >
+          Reintentar carga de sesiones
+        </button>
+      }
+      <button class="btn btn-secondary" [disabled]="account.busy()" (click)="account.revoke()">
+        Cerrar todas las sesiones
+      </button>
+      <details>
+        <summary class="text-danger">Eliminar cuenta</summary>
+        <form class="stack" (submit)="$event.preventDefault(); erase()">
+          <app-password-field
+            label="Contraseña actual"
+            fieldId="confirm-deletion"
+            [control]="confirmDeletion"
+          />
+          <button class="text-danger" [disabled]="account.busy()">Eliminar definitivamente</button>
+        </form>
+      </details>
+    } @else if (account.busy()) {
+      <app-loading-state kind="form" label="Cargando cuenta…" />
+    } @else {
+      <button class="btn" (click)="account.load()">Reintentar</button>
+    }
+  </section>
+</app-shell>

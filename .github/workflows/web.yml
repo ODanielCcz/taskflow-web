@@ -1,33 +1,35 @@
 name: TaskFlow Web
-on: [push, pull_request]
+on: workflow_call
 permissions:
   contents: read
 jobs:
   checks:
     timeout-minutes: 20
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/taskflow-web
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: frontend/taskflow-web/package-lock.json
       - run: npm ci
-      - run: npm run lint
-      - run: node --test checks/layers.test.mjs
-      - run: npm test -- --watch=false
-      - run: npm run build
+      - run: npm run check
       - run: docker build -t taskflow-web .
-      - name: Validar rutas de Angular en Nginx
+      - name: Validar Angular y los recursos de la PWA en Nginx
         run: |
           docker run --name web -d -p 127.0.0.1:8088:8080 taskflow-web
           for attempt in {1..20}; do
             if curl -fsS --max-time 3 http://127.0.0.1:8088/hoy -o /tmp/hoy.html && grep -q '<app-root' /tmp/hoy.html; then
+              for asset in sw.js offline.js offline.html drafts.js manifest.webmanifest icons/taskflow-{192,512}.png; do
+                curl -fsS --max-time 3 "http://127.0.0.1:8088/$asset" -o /dev/null || exit 1
+              done
               exit 0
             fi
             sleep 1
           done
           docker logs web
           exit 1
-      - name: Pruebas de navegador con API simulada
-        run: npx playwright test --grep-invert 'registro, sesión, tareas y cuenta' --workers=1

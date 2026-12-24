@@ -1,0 +1,13 @@
+services:
+  web:
+    build: ./frontend/taskflow-web
+    image: taskflow-web:local
+    restart: unless-stopped
+    networks: [edge]
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run]
+    security_opt: ["no-new-privileges:true"]
+  proxy:
+    depends_on: [api, web]
+    volumes:
+      - ./infrastructure/ops/web.conf:/etc/nginx/taskflow/web.conf:ro

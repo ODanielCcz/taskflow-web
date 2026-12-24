@@ -1,0 +1,68 @@
+.projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+.tabs {
+  display: flex;
+  gap: clamp(0.9rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--color-line);
+}
+.tabs button {
+  min-height: 2.8rem;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: var(--color-muted);
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--color-mint);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.tabs span {
+  background: var(--color-panel);
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.4rem;
+  font: small var(--font-mono);
+}
+.invitations {
+  padding: 1rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-panel);
+  border-radius: 0.8rem;
+}
+.invitations h2 {
+  font-size: 1.15rem;
+  margin-bottom: 0.75rem;
+}
+article {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+article + article {
+  margin-top: 0.8rem;
+  border-top: 1px solid var(--color-line);
+  padding-top: 0.8rem;
+}
+@media (max-width: 420px) {
+  header {
+    gap: 0.35rem;
+  }
+  header .btn {
+    padding-inline: 0.65rem;
+    font-size: 0.9rem;
+  }
+  header .btn svg {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .invitations .btn {
+    flex: 1;
+    padding-inline: 0.6rem;
+  }
+}

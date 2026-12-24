@@ -1,0 +1,23 @@
+import { computed, inject, Injectable } from '@angular/core';
+import { LabelCatalog } from '@features/labels/state/label-catalog';
+import { ProjectCatalog } from '@features/projects/state/project-catalog';
+
+@Injectable()
+export class TaskCatalog {
+  private readonly projectCatalog = inject(ProjectCatalog);
+  private readonly labelCatalog = inject(LabelCatalog);
+  readonly projects = this.projectCatalog.projects;
+  readonly labels = this.labelCatalog.labels;
+  readonly labelsForFilter = this.labelCatalog.labelsForFilter;
+  readonly catalogError = computed(
+    () => this.projectCatalog.catalogError() || this.labelCatalog.catalogError(),
+  );
+
+  project(id?: string | null) {
+    return this.projectCatalog.project(id);
+  }
+
+  loadCatalog() {
+    return Promise.all([this.projectCatalog.loadProjects(), this.labelCatalog.loadLabels()]);
+  }
+}

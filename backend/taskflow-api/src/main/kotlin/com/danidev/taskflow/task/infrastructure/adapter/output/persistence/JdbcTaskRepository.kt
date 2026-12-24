@@ -1,0 +1,154 @@
+package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
+
+import com.danidev.taskflow.task.application.exception.TaskNotFoundException
+import com.danidev.taskflow.task.application.exception.TaskAccessDenied
+import com.danidev.taskflow.task.application.exception.RequestKeyConflict
+import java.security.MessageDigest
+import tools.jackson.databind.json.JsonMapper
+import com.danidev.taskflow.task.application.port.output.Completion
+import com.danidev.taskflow.task.application.port.output.TaskRepository
+import com.danidev.taskflow.task.domain.Task
+import com.danidev.taskflow.task.domain.TaskStatus
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.RowMapper
+import org.springframework.jdbc.support.SqlArrayValue
+import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import java.sql.Timestamp
+import java.util.UUID
+
+@Repository
+class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
+    private companion object {
+        val json = JsonMapper()
+        const val ACTIVE = """
+            SELECT id, owner_id, title, description, status, priority, due_date, category, tags, created_at,
+                   project_id, recurrence, recurrence_anchor, version
+            FROM tasks WHERE $VISIBLE AND deleted_at IS NULL"""
+        const val ORDER = " ORDER BY created_at DESC, id"
+        val mapper = RowMapper<Task> { row, _ ->
+            Task.restore(
+                id = row.getObject("id", UUID::class.java),
+                ownerId = row.getObject("owner_id", UUID::class.java),
+                title = row.getString("title"),
+                description = row.getString("description"),
+                createdAt = row.getTimestamp("created_at").toInstant(),
+                status = TaskStatus.valueOf(row.getString("status")),
+                plan = row.readPlan(),
+                version = row.getLong("version"),
+                anchor = row.getInt("recurrence_anchor").takeUnless { row.wasNull() },
+            )
+        }
+    }
+
+    override fun findById(id: UUID, ownerId: UUID): Task? =
+        db.query("$ACTIVE AND id=?", mapper, ownerId, ownerId, id).singleOrNull()
+
+    override fun search(ownerId: UUID, status: TaskStatus?, page: Int, size: Int): List<Task> {
+        val offset = page.toLong() * size
+        val pageSql = "$ORDER LIMIT ? OFFSET ?"
+        return if (status == null) {
+            db.query(ACTIVE + pageSql, mapper, ownerId, ownerId, size, offset)
+        } else {
+            db.query("$ACTIVE AND status=?$pageSql", mapper, ownerId, ownerId, status.name, size, offset)
+        }
+    }
+
+    @Transactional
+    override fun create(actor: UUID, projectId: UUID?, key: UUID?, build: (UUID) -> Task): UUID {
+        val owner = projectId?.let { db.projectOwner(it, actor) } ?: actor
+        val task = build(owner)
+        check(task.ownerId == owner && task.plan.projectId == projectId)
+        if (key != null) reserve(actor, key, task)?.let { return it }
+        db.recordActor(actor)
+        persist(task)
+        return task.id
+    }
+
+    // The unique key serializes retries. The deferred FK rolls the reservation back if insertion fails.
+    private fun reserve(actor: UUID, key: UUID, task: Task): UUID? {
+        val plan = task.plan
+        val fields = listOf(task.title, task.description, plan.priority.name, plan.dueDate?.toString(),
+            plan.category, plan.tags.sorted(), plan.projectId?.toString(), plan.recurrence?.name)
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(fields))
+        val claimed = db.update(
+            """INSERT INTO task_creations(actor_id,request_key,task_id,fingerprint)
+               VALUES (?,?,?,?) ON CONFLICT (actor_id,request_key) DO NOTHING""",
+            actor, key, task.id, fingerprint,
+        )
+        if (claimed == 1) return null
+        return db.query(
+            """SELECT task_id FROM task_creations JOIN tasks ON task_id=tasks.id
+               WHERE actor_id=? AND request_key=? AND fingerprint=? AND $VISIBLE""",
+            { row, _ -> row.getObject("task_id", UUID::class.java) }, actor, key, fingerprint, actor, actor,
+        ).singleOrNull() ?: throw RequestKeyConflict()
+    }
+
+    @Transactional
+    override fun save(task: Task) {
+        db.recordActor(task.ownerId)
+        persist(task)
+    }
+
+    private fun persist(task: Task, previous: UUID? = null) {
+        val plan = task.plan
+        // An upsert may update an active row of the same owner only. Restoration is a separate use case.
+        val saved = db.update(
+            """INSERT INTO tasks (id, owner_id, created_at, title, description, status, priority, due_date, category, tags,
+                   project_id, recurrence, recurrence_anchor, occurrence_of, version)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET
+                   title=EXCLUDED.title, description=EXCLUDED.description, status=EXCLUDED.status,
+                   priority=EXCLUDED.priority, due_date=EXCLUDED.due_date,
+                   category=EXCLUDED.category, tags=EXCLUDED.tags, project_id=EXCLUDED.project_id,
+                   recurrence=EXCLUDED.recurrence, recurrence_anchor=EXCLUDED.recurrence_anchor
+               WHERE tasks.owner_id=EXCLUDED.owner_id AND tasks.deleted_at IS NULL AND tasks.version=EXCLUDED.version""",
+            task.id, task.ownerId, Timestamp.from(task.createdAt), task.title, task.description, task.status.name,
+            plan.priority.name, plan.dueDate, plan.category, SqlArrayValue("text", *plan.tags.toTypedArray()),
+            plan.projectId, plan.recurrence?.name, task.monthlyAnchor, previous, task.version,
+        )
+        if (saved != 1) throw DuplicateKeyException("Task ID is already in use")
+    }
+
+    @Transactional
+    override fun update(id: UUID, ownerId: UUID, change: (Task) -> Unit) {
+        val task = lock(id, ownerId)
+        val original = task.plan.projectId
+        change(task)
+        val target = task.plan.projectId
+        if (target != original) {
+            if (task.ownerId != ownerId) throw TaskAccessDenied()
+            if (target != null && db.projectOwner(target, ownerId) != ownerId) throw TaskAccessDenied()
+        }
+        persist(task)
+    }
+
+    @Transactional
+    override fun complete(id: UUID, actor: UUID, transition: (Task) -> Completion) {
+        val task = lock(id, actor)
+        val (event, next) = transition(task)
+        check(event.taskId == task.id && task.status == TaskStatus.COMPLETED)
+        persist(task)
+        if (next != null) persist(next, task.id)
+        db.update("INSERT INTO task_event_outbox(kind,task_id) VALUES ('TASK_COMPLETED',?)", event.taskId)
+    }
+
+    private fun lock(id: UUID, actor: UUID): Task {
+        val task = db.query("$ACTIVE AND id=? FOR UPDATE", mapper, actor, actor, id).singleOrNull()
+            ?: throw TaskNotFoundException(id)
+        db.checkMembership(actor, task.ownerId, task.plan.projectId, id)
+        db.recordActor(actor)
+        return task
+    }
+
+    @Transactional
+    override fun deleteById(id: UUID, ownerId: UUID): Boolean {
+        try {
+            db.lockVisibleTask(ownerId, id)
+        } catch (_: TaskNotFoundException) {
+            return false
+        }
+        return db.update("UPDATE tasks SET deleted_at=now() WHERE id=?", id) == 1
+    }
+}

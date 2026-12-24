@@ -1,0 +1,73 @@
+<details #panel (toggle)="opened.set(panel.open)">
+  <summary>Preferencias</summary>
+  @if (opened()) {
+    @if (unavailable()) {
+      <p>No se han podido cargar tus preferencias. Puedes seguir usando TaskFlow.</p>
+      <button type="button" class="btn btn-secondary" (click)="retried.emit()">
+        Reintentar preferencias
+      </button>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <fieldset class="stack min-w-0" [disabled]="saving()">
+          <legend class="sr-only">Preferencias de cuenta</legend>
+          <label
+            >Zona horaria
+            <select class="field min-w-0" formControlName="timeZone">
+              <option [ngValue]="null">Dispositivo ({{ device }})</option>
+              @for (zone of zones(); track zone) {
+                <option [ngValue]="zone">{{ zone }}</option>
+              }
+            </select>
+          </label>
+          <small
+            >La zona elegida determina cuándo cambia Hoy. Los vencimientos conservan su
+            fecha.</small
+          >
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label
+              >Primer día de la semana
+              <select class="field" formControlName="firstDayOfWeek">
+                <option [ngValue]="1">Lunes</option>
+                <option [ngValue]="0">Domingo</option>
+              </select>
+            </label>
+            <label
+              >Vista inicial
+              <select class="field" formControlName="initialView">
+                @for (view of views; track view) {
+                  <option [value]="view">{{ titles[view] }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <label
+            >Tema
+            <select class="field" formControlName="theme">
+              <option value="dark">Oscuro</option>
+              <option value="light">Claro</option>
+              <option value="system">Sistema</option>
+            </select>
+          </label>
+          <fieldset class="grid gap-2">
+            <legend class="font-semibold mb-2">Recordatorios</legend>
+            <label class="flex items-center gap-3">
+              <input type="checkbox" class="check" formControlName="inAppNotifications" />
+              En la aplicación
+            </label>
+            <label class="flex items-center gap-3">
+              <input type="checkbox" class="check" formControlName="emailNotifications" />
+              Por correo electrónico
+            </label>
+            <small>Los avisos por correo requieren una dirección verificada.</small>
+          </fieldset>
+          @if (failure()) {
+            <p role="alert" class="text-danger">
+              No se pudieron guardar las preferencias. Inténtalo de nuevo.
+            </p>
+          }
+          <button type="submit" class="btn">Guardar preferencias</button>
+        </fieldset>
+      </form>
+    }
+  }
+</details>

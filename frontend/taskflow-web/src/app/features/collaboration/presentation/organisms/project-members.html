@@ -1,0 +1,125 @@
+@let owner = project().role === 'OWNER';
+<app-modal-dialog
+  [title]="'Miembros de ' + project().name"
+  [busy]="busy()"
+  (closed)="closed.emit()"
+>
+  @if (error()) {
+    <p class="text-danger" role="alert">{{ error() }}</p>
+    <button type="button" class="btn btn-secondary mt-3" (click)="retry.emit()">Reintentar</button>
+  } @else if (loading()) {
+    <app-loading-state kind="detail" label="Consultando miembros…" />
+  } @else {
+    <div class="stack">
+      @if (owner && !project().archived) {
+        <form class="stack" (submit)="$event.preventDefault(); submit(email.value, role.value)">
+          <label
+            >Correo electrónico
+            <input
+              class="field"
+              type="email"
+              #email
+              required
+              maxlength="254"
+              [disabled]="busy()"
+              autocomplete="off"
+            />
+          </label>
+          <div class="flex gap-2 items-center">
+            <select class="field" #role aria-label="Permiso de la invitación" [disabled]="busy()">
+              <option value="VIEWER">Solo lectura</option>
+              <option value="EDITOR">Edición</option>
+            </select>
+            <button class="btn" [disabled]="busy()">Invitar</button>
+          </div>
+          <p class="text-sm text-muted">
+            La invitación aparecerá en Proyectos cuando la persona verifique su correo. Caduca en 14
+            días.
+          </p>
+        </form>
+      } @else if (project().archived) {
+        <p class="text-sm text-muted">
+          Las invitaciones quedan en pausa mientras el proyecto esté archivado.
+        </p>
+      }
+      @if (writeError()) {
+        <p class="text-danger" role="alert">{{ writeError() }}</p>
+      }
+      <section>
+        <h3>Personas con acceso</h3>
+        <ul>
+          @for (member of members(); track member.id) {
+            <li class="person">
+              <div>
+                {{ member.name }}{{ member.id === userId() ? ' (tú)' : ''
+                }}<small>{{ roles[member.role] }}</small>
+              </div>
+              @if (member.role !== 'OWNER') {
+                @if (owner) {
+                  @let allowEdit = member.role === 'VIEWER';
+                  <button
+                    class="btn btn-secondary"
+                    type="button"
+                    [disabled]="busy()"
+                    [attr.aria-label]="
+                      (allowEdit ? 'Permitir editar a ' : 'Dejar en solo lectura a ') + member.name
+                    "
+                    (click)="
+                      changeRole.emit({ id: member.id, role: allowEdit ? 'EDITOR' : 'VIEWER' })
+                    "
+                  >
+                    {{ allowEdit ? 'Dar edición' : 'Solo lectura' }}
+                  </button>
+                  <button
+                    class="text-danger"
+                    type="button"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Retirar acceso a ' + member.name"
+                    (click)="remove.emit(member)"
+                  >
+                    Retirar
+                  </button>
+                } @else if (member.id === userId()) {
+                  <button
+                    class="text-danger"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="remove.emit(member)"
+                  >
+                    Salir del proyecto
+                  </button>
+                }
+              }
+            </li>
+          }
+        </ul>
+      </section>
+      @if (owner && invited().length) {
+        <section>
+          <h3>Invitaciones pendientes</h3>
+          <ul>
+            @for (invitation of invited(); track invitation.id) {
+              <li class="person">
+                <div>
+                  <span>{{ invitation.email }}</span><small
+                    >{{ roles[invitation.role] }} · Caduca
+                    {{ calendar.instant(invitation.expiresAt) }}</small
+                  >
+                </div>
+                <button
+                  class="text-danger"
+                  type="button"
+                  [disabled]="busy()"
+                  [attr.aria-label]="'Cancelar invitación a ' + invitation.email"
+                  (click)="cancelInvite.emit(invitation.id)"
+                >
+                  Cancelar
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  }
+</app-modal-dialog>

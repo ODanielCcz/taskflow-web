@@ -1,0 +1,55 @@
+<app-shell [searchable]="false">
+  <div class="content max-w-4xl mx-auto">
+    <header class="flex flex-wrap justify-between items-center gap-3">
+      <h1>Etiquetas</h1>
+      <button type="button" class="btn" [disabled]="editor.busy()" (click)="edit(null)">
+        <svg lucidePlus class="size-5"></svg>Nueva etiqueta
+      </button>
+    </header>
+    <p class="text-muted">
+      Al cambiar el nombre o color, se actualizan todas tus tareas con esa etiqueta. Selecciona un
+      nombre para ver sus tareas.
+    </p>
+    @if (catalog.catalogError()) {
+      <p class="text-danger" role="alert">{{ catalog.catalogError() }}</p>
+      <button type="button" class="btn btn-secondary self-start" (click)="catalog.loadLabels()">
+        Reintentar
+      </button>
+    } @else if (catalog.loading()) {
+      <app-loading-state kind="list" label="Cargando etiquetas…" />
+    } @else if (mine().length) {
+      <ul aria-label="Mis etiquetas">
+        @for (label of mine(); track label.id) {
+          <li>
+            <a routerLink="/tareas" [queryParams]="{ tag: label.name }">
+              <span class="dot" [style.--hue]="label.color"></span>
+              <span>#{{ label.name }}</span>
+            </a>
+            <small class="font-mono">{{ label.color }}</small>
+            <button
+              class="icon"
+              title="Editar etiqueta"
+              [attr.aria-label]="'Editar ' + label.name"
+              (click)="edit(label)"
+              [disabled]="editor.busy()"
+            >
+              <svg lucidePencil></svg>
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>Todavía no tienes etiquetas. Puedes crearlas aquí o escribirlas al editar una tarea.</p>
+    }
+  </div>
+  @if (editing() !== undefined) {
+    <app-catalog-editor
+      [fields]="fields"
+      [original]="editing() ?? undefined"
+      [busy]="editor.busy()"
+      [error]="editor.writeError()"
+      (cancelled)="editing.set(undefined)"
+      (saved)="save($event)"
+    />
+  }
+</app-shell>
