@@ -1,0 +1,58 @@
+package com.danidev.taskflow.task.application.organization.activity
+
+import com.danidev.taskflow.shared.application.port.output.CurrentUser
+import com.danidev.taskflow.task.application.query.InvalidPageException
+import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ActivityHistoryTest {
+    private val actor = UUID.randomUUID()
+    private val project = UUID.randomUUID()
+    private val task = UUID.randomUUID()
+
+    private fun entry(id: Long) = ActivityEntry(
+        id, project, task, actor, "Ana", "TASK_CREATED", "Revisar", null, Instant.EPOCH,
+    )
+
+    @Test
+    fun `passes both filters and the current identity and requests one extra entry`() {
+        val calls = mutableListOf<Pair<Long, Int>>()
+        val history = ActivityHistory(CurrentUser { actor }) { user, projectId, taskId, offset, limit ->
+            assertEquals(actor, user)
+            assertEquals(project, projectId)
+            assertEquals(task, taskId)
+            calls.add(offset to limit)
+            listOf(entry(9), entry(8), entry(7))
+        }
+        val page = history.page(project, task, 3, 2)
+        assertEquals(listOf(6L to 3), calls)
+        assertEquals(listOf(9L, 8L), page.items.map { it.id })
+        assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun `an exact last page stays complete and each query resolves the current identity`() {
+        var current = actor
+        val history = ActivityHistory(CurrentUser { current }) { viewer, _, _, _, _ ->
+            if (viewer == actor) listOf(entry(1)) else emptyList()
+        }
+        val page = history.page(null, null, 0, 1)
+        assertEquals(listOf(entry(1)), page.items)
+        assertFalse(page.hasMore)
+        current = UUID.randomUUID()
+        assertEquals(ActivityPage(emptyList(), false), history.page(null, null, 0, 1))
+    }
+
+    @Test
+    fun `rejects invalid pagination and overflowing offsets before reading`() {
+        val history = ActivityHistory(CurrentUser { actor }) { _, _, _, _, _ -> error("Unexpected query") }
+        for ((page, size) in listOf(-1 to 30, 0 to 0, 0 to 101, Int.MAX_VALUE to 100)) {
+            assertFailsWith<InvalidPageException> { history.page(project, null, page, size) }
+        }
+    }
+}

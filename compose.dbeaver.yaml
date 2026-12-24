@@ -1,0 +1,9 @@
+# Solo para el entorno local de ops/LocalStack.ps1.
+services:
+  db:
+    ports:
+      - "127.0.0.1:55433:5432"
+    networks:
+      - dbeaver
+networks:
+  dbeaver:
