@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([Parameter(Mandatory)][ValidateSet('up','down','status')][string]$Action)
+param([Parameter(Mandatory)][ValidateSet('up','down','status')][string]$Action, [switch]$RefreshTransport)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/StackTools.ps1"
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -17,7 +17,8 @@ if ($Action -ne 'up') {
     # Compose also interpolates new secrets on ps and down for a V12 stack.
     $unused = @{
         TASKFLOW_NOTIFICATIONS_DB_PASSWORD = 'unused'
-        TASKFLOW_RABBIT_PASSWORD = 'unused'
+        TASKFLOW_RABBIT_PUBLISHER_PASSWORD = 'unused'
+        TASKFLOW_RABBIT_CONSUMER_PASSWORD = 'unused'
         TASKFLOW_SERVICE_KEY = 'unused'
     }
     $command = if ($Action -eq 'down') { 'down' } else { 'ps' }
@@ -30,11 +31,16 @@ if (!(Test-Path (Join-Path $root '.local/blackbox.yaml') -PathType Leaf)) {
 }
 # The observability services read their configuration as unprivileged users.
 if (!$IsWindows) {
-    chmod -R a+rX "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml" "$PSScriptRoot/alerts" "$PSScriptRoot/observability"
+    chmod -R a+rX "$PSScriptRoot/broker" "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml" "$PSScriptRoot/alerts" "$PSScriptRoot/observability"
     if ($LASTEXITCODE) { throw 'No se pudo preparar la configuración de métricas.' }
 }
 Invoke-StackCommand -Arguments ($compose + @('up','-d','--wait','db','notifications-db'))
 Invoke-StackCommand -Program node -Arguments @('infrastructure/dev/transfer.mjs','--stack',$envPath) -Environment @{
     COMPOSE_PROJECT_NAME = $project
+}
+if ($RefreshTransport) {
+    # Individual file bind mounts refer to the previous inode until the container is recreated.
+    Invoke-StackCommand -Arguments ($compose + @('up','-d','--no-deps','--force-recreate','--wait','broker'))
+    Invoke-StackCommand -Arguments ($compose + @('up','-d','--build','--force-recreate','--wait','--wait-timeout','300','api','notifications','proxy'))
 }
 Invoke-StackCommand -Arguments ($compose + @('up','-d','--build','--wait','--wait-timeout','300'))

@@ -3,8 +3,10 @@ package com.danidev.taskflow.notification.infrastructure.adapter.input.messaging
 import com.danidev.taskflow.notification.application.ScheduleNotifications
 import com.danidev.taskflow.notification.domain.TaskMessage
 import com.danidev.taskflow.transport.amqp.TaskTopology
+import com.danidev.taskflow.transport.amqp.declareLocalTopology
 import com.danidev.taskflow.transport.amqp.rabbitConnectionFactory
 import com.danidev.taskflow.transport.telemetry.Telemetry
+import com.danidev.taskflow.transport.tls.InternalTls
 import com.rabbitmq.client.*
 import io.micrometer.core.instrument.MeterRegistry
 import io.opentelemetry.api.trace.SpanKind
@@ -25,9 +27,10 @@ class RabbitTaskListener(
     private val metrics: MeterRegistry,
     private val schedule: ScheduleNotifications,
     private val telemetry: Telemetry = Telemetry.disabled,
+    tls: InternalTls,
 ) : AutoCloseable {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val factory = rabbitConnectionFactory(host, port, username, password)
+    private val factory = rabbitConnectionFactory(host, port, username, password, tls)
     @Volatile private var current: Subscription? = null
     private var closed = false
     private var unavailable = false
@@ -46,7 +49,7 @@ class RabbitTaskListener(
             val connection = factory.newConnection("taskflow-notifications")
             try {
                 val channel = connection.createChannel()
-                TaskTopology.declare(channel)
+                factory.declareLocalTopology(channel)
                 val subscription = Subscription(connection, channel)
                 channel.basicQos(1)
                 channel.basicConsume(

@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 4, bloque 4.2 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.3 · 24 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -434,6 +434,8 @@ docker start taskflow-stack-mail-1
 ### Observabilidad entre servicios
 
 El [bloque 4.1](fase-4-1.md) incorpora trazas y registros de operación con OpenTelemetry. La API crea el contexto de la solicitud. V16 en Tareas y V3 en Notificaciones conservan el identificador técnico a través de los cambios de trabajador, incluida la entrega diferida. La autorización de envíos sigue comprobando la clave de servicio. El esquema JSON de eventos mantiene la versión 1.
+
+El [bloque 4.3](fase-4-3.md) exige HTTPS hacia la API y AMQPS en la pila, con dos cuentas de RabbitMQ de permisos distintos. Permite rotar la clave interna mientras Notificaciones sigue usando la anterior. Los procesos que se ejecutan con `npm start` conservan la configuración de desarrollo.
 
 Prometheus observa ocho objetivos y evalúa once [alertas de diagnóstico](operations/metricas-alertas.md) y ocho [de disponibilidad y puntualidad](operations/objetivos-servicio.md). Grafana permite pasar de un registro de Loki a una traza de Tempo y volver a los registros del servicio. La [guía de diagnóstico](operations/telemetria.md) muestra cómo localizar un envío y cómo distinguir un problema de telemetría de un problema de entrega.
 

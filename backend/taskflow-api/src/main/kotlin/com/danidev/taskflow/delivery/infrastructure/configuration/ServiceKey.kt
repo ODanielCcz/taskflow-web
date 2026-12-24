@@ -4,21 +4,31 @@ import jakarta.servlet.DispatcherType
 import jakarta.servlet.http.HttpServletRequest
 import java.security.MessageDigest
 
-internal class ServiceKey(secret: String) {
+internal class ServiceKey(secret: String, previous: String? = null) {
     private companion object {
         const val UUID_PATH = "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
         val route = Regex("/internal/v1/reminders/$UUID_PATH/(authorize|receipt)")
     }
 
-    init {
-        require(secret.length >= 32 && secret.all { it.code in 33..126 }) {
-            "TASKFLOW_SERVICE_KEY requires at least 32 visible ASCII characters"
+    private val current = configured(secret)
+    private val fallback = previous?.let(::configured)?.also {
+        require(!MessageDigest.isEqual(current, it)) { "The previous service key must differ from the current key" }
+    } ?: current
+
+    private fun configured(value: String): ByteArray {
+        require(value.length >= 32 && value.all { it.code in 33..126 }) {
+            "Service keys require at least 32 visible ASCII characters"
         }
+        return digest(value)
     }
 
-    private val expected = secret.toByteArray(Charsets.US_ASCII)
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
 
-    fun matches(candidate: String) = MessageDigest.isEqual(expected, candidate.toByteArray(Charsets.UTF_8))
+    fun matches(candidate: String): Boolean {
+        val supplied = digest(candidate)
+        // Check both fixed-length digests even when the first one matches.
+        return MessageDigest.isEqual(current, supplied) or MessageDigest.isEqual(fallback, supplied)
+    }
 
     fun authorizes(request: HttpServletRequest): Boolean {
         if (request.dispatcherType != DispatcherType.REQUEST || request.getHeader("Authorization") != null) return false

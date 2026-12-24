@@ -23,13 +23,15 @@ spring:
         writetimeout: 5000
 
 taskflow:
+  internal.ca: ${TASKFLOW_INTERNAL_CA:}
   otlp.endpoint: ${TASKFLOW_OTLP_ENDPOINT:}
   trace.sample-rate: ${TASKFLOW_TRACE_SAMPLE_RATE:1.0}
   service.key: ${TASKFLOW_SERVICE_KEY}
   rabbit:
     host: ${TASKFLOW_RABBIT_HOST:127.0.0.1}
-    port: ${TASKFLOW_RABBIT_PORT:5672}
-    username: ${TASKFLOW_RABBIT_USER:taskflow}
+    # Use the client's protocol default (AMQP 5672, AMQPS 5671).
+    port: ${TASKFLOW_RABBIT_PORT:-1}
+    username: ${TASKFLOW_RABBIT_USER:}
     password: ${TASKFLOW_RABBIT_PASSWORD}
 
 management:

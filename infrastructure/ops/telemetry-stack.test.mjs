@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 const credentials = {
   TASKFLOW_DB_PASSWORD: 'test-db',
   TASKFLOW_NOTIFICATIONS_DB_PASSWORD: 'test-notifications-db',
-  TASKFLOW_RABBIT_PASSWORD: 'test-broker',
+  TASKFLOW_RABBIT_PUBLISHER_PASSWORD: 'test-publisher',
+  TASKFLOW_RABBIT_CONSUMER_PASSWORD: 'test-consumer',
   TASKFLOW_SERVICE_KEY: 'test-service',
   TASKFLOW_JWT_SECRET: 'test-jwt',
   GRAFANA_PASSWORD: 'test-grafana',

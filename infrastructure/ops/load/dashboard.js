@@ -20,7 +20,7 @@ export default function () {
     'month?day=' + day,
   ];
   const route = (__ITER + __VU) % routes.length;
-  const res = http.get('http://api:8080/api/tasks/' + routes[route], {
+  const res = http.get('https://api:8080/api/tasks/' + routes[route], {
     headers: { Authorization: 'Bearer ' + __ENV.BENCH_ACCESS },
   });
   check(res, { 'respuesta válida': r => r.status === 200 && (

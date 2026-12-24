@@ -4,6 +4,7 @@ import com.danidev.taskflow.notification.application.ReceiptOutcome
 import com.danidev.taskflow.notification.application.port.output.*
 import com.danidev.taskflow.notification.domain.Reservation
 import com.danidev.taskflow.transport.telemetry.Telemetry
+import com.danidev.taskflow.transport.tls.InternalTls
 import io.opentelemetry.api.trace.SpanKind
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -18,27 +19,31 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.UUID
+import javax.net.ssl.SSLParameters
 
 @Component
 class ReminderHttpClient(
     @Value("\${taskflow.api.url}") url: String,
     @Value("\${taskflow.service.key}") private val key: String,
     private val telemetry: Telemetry = Telemetry.disabled,
+    tls: InternalTls,
 ) : CurrentReminder, ReceiptSender, AutoCloseable {
     private val base = URI.create(url).apply {
-        require(scheme in setOf("http", "https") && host != null && userInfo == null)
-        require(path in setOf("", "/") && query == null && fragment == null)
+        if (tls.context != null) {
+            require(url == "https://api:8080" || url == "https://api:8080/") {
+                "TASKFLOW_API_URL must be https://api:8080 for internal TLS"
+            }
+        } else {
+            require(scheme == "http" && host in setOf("127.0.0.1", "localhost", "[::1]"))
+            require(userInfo == null && rawPath in setOf("", "/") && query == null && fragment == null)
+        }
         require(key.length >= 32 && key.all { it.code in 33..126 })
     }
     private val json = JsonMapper.builder()
         .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .build()
-    private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(2))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .version(HttpClient.Version.HTTP_1_1)
-        .build()
+    private val client = privateHttpClient(tls)
 
     override fun authorize(reservation: Reservation): Authorization =
         telemetry.span("taskflow.reminders.authorize", SpanKind.CLIENT) {
@@ -118,3 +123,16 @@ class ReminderHttpClient(
 
     override fun close() = client.close()
 }
+
+internal fun privateHttpClient(tls: InternalTls): HttpClient = HttpClient.newBuilder()
+    .connectTimeout(Duration.ofSeconds(2))
+    .proxy(HttpClient.Builder.NO_PROXY)
+    .followRedirects(HttpClient.Redirect.NEVER)
+    .apply {
+        tls.context?.let { context ->
+            sslContext(context)
+            sslParameters(SSLParameters().apply { endpointIdentificationAlgorithm = "HTTPS" })
+        }
+    }
+    .version(HttpClient.Version.HTTP_1_1)
+    .build()

@@ -6,10 +6,10 @@ import com.danidev.taskflow.delivery.application.ReminderDelivery
 import com.danidev.taskflow.delivery.application.port.output.RecipientAddress
 import com.danidev.taskflow.task.api.ReminderLookup
 import com.danidev.taskflow.task.api.ReminderReceipts
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
+import org.springframework.core.env.Environment
 import org.springframework.security.authorization.AuthorizationDecision
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
@@ -22,7 +22,10 @@ class DeliveryConfiguration {
         ReminderDelivery(reminders, receipts, recipients)
 
     @Bean
-    internal fun serviceKey(@Value("\${taskflow.service.key}") secret: String) = ServiceKey(secret)
+    internal fun serviceKey(environment: Environment) = ServiceKey(
+        environment.getRequiredProperty("taskflow.service.key"),
+        environment.getProperty("TASKFLOW_PREVIOUS_SERVICE_KEY"),
+    )
 
     @Bean
     internal fun httpTelemetryFilter(telemetry: Telemetry, key: ServiceKey) =

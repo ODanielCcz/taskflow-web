@@ -25,7 +25,33 @@ export function validateProduction({ api, notifications, grafana }, env) {
     if (service.environment.SMTP_TLS !== 'true') throw new Error('Producción requiere STARTTLS.');
   }
   const config = api.environment;
+  for (const [service, role] of [
+    [api, 'publisher'],
+    [notifications, 'consumer'],
+  ]) {
+    const transport = service.environment;
+    if (
+      transport.TASKFLOW_INTERNAL_CA !== '/run/tls/ca.pem' ||
+      transport.TASKFLOW_RABBIT_PORT !== '5671' ||
+      transport.TASKFLOW_RABBIT_HOST !== 'broker' ||
+      transport.TASKFLOW_RABBIT_USER !== 'taskflow-' + role ||
+      !/^[!-~]{32,}$/.test(transport.TASKFLOW_RABBIT_PASSWORD)
+    ) {
+      throw new Error('Comprueba la identidad, la CA y las claves de AMQPS.');
+    }
+  }
+  if (
+    config.SERVER_SSL_ENABLED !== 'true' ||
+    notifications.environment.TASKFLOW_API_URL !== 'https://api:8080'
+  ) {
+    throw new Error('La comunicación con la API requiere HTTPS interno.');
+  }
+  const previous = config.TASKFLOW_PREVIOUS_SERVICE_KEY;
+  if (previous != null && !/^[!-~]{32,}$/.test(previous))
+    throw new Error('Clave de transición inválida.');
   const keys = [
+    ...(previous == null ? [] : [previous]),
+    notifications.environment.TASKFLOW_RABBIT_PASSWORD,
     config.TASKFLOW_SERVICE_KEY,
     config.TASKFLOW_JWT_SECRET,
     grafana.environment.GF_SECURITY_ADMIN_PASSWORD,
@@ -54,7 +80,9 @@ export function validateProduction({ api, notifications, grafana }, env) {
     health.hash ||
     health.port === '0' ||
     !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/actuator\/health$/i.test(env.TASKFLOW_HEALTH_URL) ||
-    !health.hostname.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+    !health.hostname
+      .split('.')
+      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
   ) {
     throw new Error('Configura TASKFLOW_HEALTH_URL con la URL HTTPS de /actuator/health.');
   }

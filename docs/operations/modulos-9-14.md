@@ -29,7 +29,7 @@ El archivo ignorado `.local/stack.env` contiene claves independientes para las b
 | DBeaver con `notifications` | `127.0.0.1:55435` y `TASKFLOW_NOTIFICATIONS_DB_PASSWORD` |
 | Prometheus | `prometheus:9090` en la red de métricas |
 | Métricas de las dos JVM | `api:9091` y `notifications:9091` en la red de métricas |
-| RabbitMQ | AMQP en `broker:5672` y métricas en `broker:15692`, sin puertos publicados |
+| RabbitMQ | [AMQPS](seguridad-rabbitmq.md) en `broker:5671` y métricas en `broker:15692`, sin puertos publicados |
 
 Para apagar la pila local usa `.\infrastructure\ops\LocalStack.ps1 down`. Se conservan las dos bases, RabbitMQ, Grafana, Prometheus y los volúmenes de Loki y Tempo. Estos dos últimos tienen una retención configurada de siete días. Tras cambiar el código usa `Start-TaskFlow.ps1` para volver a compilar las dos aplicaciones. Conserva los secretos junto a sus respaldos. Cambiar solo las variables del entorno no cambia las contraseñas almacenadas en volúmenes existentes.
 
@@ -119,7 +119,7 @@ En Linux o macOS usa `bash backend/gradlew -p backend check jacocoTestReport boo
 
 ## Módulos 12 a 14 · Despliegue y mantenimiento
 
-En el perfil `prod`, Nginx termina TLS, sobrescribe las cabeceras de reenvío y publica la API y su comprobación de disponibilidad. Las aplicaciones escuchan en el puerto interno 8080 y sirven métricas en el 9091. La comunicación privada de `notifications` hacia `http://api:8080/internal/` requiere `TASKFLOW_SERVICE_KEY`. Nginx devuelve 404 para `/internal` y sus subrutas. Solo la API recibe la clave JWT. Las conexiones de PostgreSQL usan redes y credenciales independientes. Mantén cerrados los puertos de Spring, las bases y RabbitMQ.
+En el perfil `prod`, Nginx termina TLS, sobrescribe las cabeceras de reenvío y publica la API y su comprobación de disponibilidad. Las aplicaciones escuchan en el puerto interno 8080 y sirven métricas en el 9091. La comunicación privada de `notifications` hacia `https://api:8080/internal/` requiere `TASKFLOW_SERVICE_KEY`. [La CA interna](../fase-4-3.md) autentica a la API para Nginx y Notificaciones y al broker para ambos procesos. Nginx devuelve 404 para `/internal` y sus subrutas. Solo la API recibe la clave JWT. Las conexiones de PostgreSQL usan redes y credenciales independientes. Mantén cerrados los puertos de Spring, las bases y RabbitMQ.
 
 ### Integración y publicación
 
@@ -131,8 +131,8 @@ Antes de habilitar el despliegue prepara los siguientes elementos.
 
 1. Configura permisos de escritura de paquetes para `publish`. Protege el entorno `production` con aprobación y limita el runner privado Linux etiquetado `taskflow-production` a trabajos de confianza.
 2. Instala Node.js 24, Docker Compose, Bash y curl en ese runner. Habilita acceso a `/opt/taskflow` y define la URL pública de estado en `TASKFLOW_HEALTH_URL` con el formato `https://dominio/actuator/health`.
-3. Prepara `/etc/taskflow/production.env` con permisos restringidos siguiendo `.env.example`. Usa secretos aleatorios distintos para `TASKFLOW_DB_PASSWORD`, `TASKFLOW_NOTIFICATIONS_DB_PASSWORD`, `TASKFLOW_RABBIT_PASSWORD`, `TASKFLOW_JWT_SECRET`, `TASKFLOW_SERVICE_KEY` y `GRAFANA_PASSWORD`. La clave JWT requiere 32 bytes en Base64 y la clave interna al menos 32 caracteres. Configura un directorio TLS absoluto con `cert.pem`, su cadena completa y `key.pem`. Requiere STARTTLS con `SMTP_TLS=true` y usa un proveedor y remitente autorizados. Mailpit queda fuera de producción.
-4. Comprueba los respaldos y las migraciones antes de aprobar el trabajo. El nombre `taskflow-stack` pertenece a una única instalación. Para la primera separación de bases aplica el [procedimiento de V12](#actualizar-desde-v12).
+3. Prepara `/etc/taskflow/production.env` con permisos restringidos siguiendo `.env.example`. Usa secretos aleatorios distintos para `TASKFLOW_DB_PASSWORD`, `TASKFLOW_NOTIFICATIONS_DB_PASSWORD`, `TASKFLOW_RABBIT_PUBLISHER_PASSWORD`, `TASKFLOW_RABBIT_CONSUMER_PASSWORD`, `TASKFLOW_JWT_SECRET`, `TASKFLOW_SERVICE_KEY` y `GRAFANA_PASSWORD`. La clave JWT requiere 32 bytes en Base64 y la clave interna al menos 32 caracteres. Configura un directorio TLS absoluto con `cert.pem`, su cadena completa y `key.pem`. Requiere STARTTLS con `SMTP_TLS=true` y usa un proveedor y remitente autorizados. Mailpit queda fuera de producción.
+4. Prepara [las claves y los certificados internos](../fase-4-3.md#material-de-una-instalación-real) antes de iniciar la instalación. Comprueba los respaldos y las migraciones antes de aprobar el trabajo. El nombre `taskflow-stack` pertenece a una única instalación. Para la primera separación de bases aplica el [procedimiento de V12](#actualizar-desde-v12).
 
 El script `infrastructure/ops/deploy.sh` valida la configuración, los nombres de los dos paquetes GHCR y sus digest completos. Descarga las dos imágenes y los auxiliares ausentes antes de preparar las bases. Actualiza las JVM respetando el orden de disponibilidad de PostgreSQL, la API y el broker. Después recrea el proxy y los servicios de observabilidad para que lean las configuraciones montadas. Solo registra la pareja en `/opt/taskflow/deployed-image.txt` al obtener un estado `UP` por HTTPS. Ante un fallo, revisa los servicios y los datos antes de intentar una reversión manual.
 

@@ -79,6 +79,24 @@ class HttpTelemetryFilterTest {
     }
 
     @Test
+    fun `an old key can continue private traces only during the rotation window`() {
+        val old = UUID.randomUUID().toString()
+        TraceRecorder().use { recorder ->
+            for (configured in listOf(ServiceKey(secret, old), service)) {
+                val request = MockHttpServletRequest("PUT", "/internal/v1/reminders/$task/receipt").apply {
+                    addHeader("X-TaskFlow-Service-Key", old)
+                    addHeader("traceparent", external)
+                }
+                HttpTelemetryFilter(recorder.telemetry, configured::authorizes)
+                    .doFilter(request, MockHttpServletResponse()) { _, _ -> }
+            }
+            assertEquals("5188a77b8e49302f", recorder.spans.first().parentSpanId)
+            assertFalse(recorder.spans.last().parentSpanContext.isValid)
+            assertFalse(old in recorder.spans.toString() + recorder.logs)
+        }
+    }
+
+    @Test
     fun `recognizes private receipts and failed HTTP calls without copying dynamic paths`() {
         TraceRecorder().use { recorder ->
             val filter = HttpTelemetryFilter(recorder.telemetry, service::authorizes)

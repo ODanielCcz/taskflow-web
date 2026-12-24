@@ -3,6 +3,7 @@ package com.danidev.taskflow.task.infrastructure.adapter.output.messaging
 import com.danidev.taskflow.task.api.event.*
 import com.danidev.taskflow.testing.RabbitBroker
 import com.danidev.taskflow.testing.TraceRecorder
+import com.danidev.taskflow.transport.tls.InternalTls
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.SpanKind
@@ -34,7 +35,7 @@ class RabbitTaskPublisherTest {
     fun `startup is lazy and a disconnected broker signals failure to the outbox`() {
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val message = TaskMessage(id, occurred, TaskCompleted(task), 1, 9)
-        RabbitTaskPublisher("127.0.0.1", port, "tester", "secret", metrics, recorder.telemetry).use { publisher ->
+        RabbitTaskPublisher("127.0.0.1", port, "tester", "secret", metrics, recorder.telemetry, InternalTls("")).use { publisher ->
             repeat(2) { assertThrows<IllegalStateException> { publisher.publish(message) } }
         }
         assertEquals(2.0, metrics.get("taskflow.rabbit.publish").tag("result", "failed").counter().count())
@@ -47,7 +48,8 @@ class RabbitTaskPublisherTest {
             rabbit.start()
             val json = JsonMapper()
             val queue = "taskflow.notifications"
-            RabbitTaskPublisher(rabbit.host, rabbit.port, rabbit.username, rabbit.password, metrics, recorder.telemetry).use { publisher ->
+            RabbitTaskPublisher(rabbit.host, rabbit.port, rabbit.username, rabbit.password,
+                metrics, recorder.telemetry, InternalTls("")).use { publisher ->
                 val scheduled = TaskMessage(id, occurred, ReminderScheduled(task, reminder, due), 1, Long.MAX_VALUE, traceParent)
                 val cancelled = TaskMessage(UUID.randomUUID(), occurred, ReminderCancelled(task, reminder), 1, 27)
                 val completed = TaskMessage(UUID.randomUUID(), occurred, TaskCompleted(task), 1, 28)
@@ -82,7 +84,8 @@ class RabbitTaskPublisherTest {
                             assertEquals(json.readTree(expected), json.readTree(received.body))
                         }
                         assertNull(channel.basicGet(queue, true))
-                        RabbitTaskPublisher(rabbit.host, rabbit.port, rabbit.username, rabbit.password, SimpleMeterRegistry()).use {
+                        RabbitTaskPublisher(rabbit.host, rabbit.port, rabbit.username, rabbit.password,
+                            SimpleMeterRegistry(), tls = InternalTls("")).use {
                             it.publish(scheduled)
                         }
                         assertTrue(requireNotNull(channel.basicGet(queue, true)).props.headers.isNullOrEmpty())

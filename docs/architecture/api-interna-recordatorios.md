@@ -6,7 +6,7 @@ Notificaciones pide permiso a la API de TaskFlow antes de cada intento SMTP y co
 
 Configura el mismo secreto aleatorio `TASKFLOW_SERVICE_KEY` en ambos procesos. Usa al menos 32 caracteres ASCII visibles, sin espacios. Guárdalo en el gestor de secretos del despliegue. La API comprueba una sola cabecera `X-TaskFlow-Service-Key` y rechaza las peticiones con `Authorization`, incluso si contienen un JWT válido de usuario. La clave del servicio tampoco autentica a un usuario.
 
-Envía JSON por la red privada, sin seguir redirecciones ni publicar estas rutas en el proxy del navegador. Protege el tráfico entre máquinas con TLS. Las respuestas llevan `Cache-Control` con `no-store`. Evita registrar cabeceras, cuerpos, direcciones y títulos.
+Envía JSON por la red privada, sin seguir redirecciones ni publicar estas rutas en el proxy del navegador. En la pila HTTPS, el [bloque 4.3](../fase-4-3.md) exige `https://api:8080` y un certificado para `api` firmado por la CA interna. Solo durante la [rotación](../fase-4-3.md#rotar-la-clave-de-servicio), la API admite también `TASKFLOW_PREVIOUS_SERVICE_KEY`. Las respuestas llevan `Cache-Control` con `no-store`. Evita registrar cabeceras, cuerpos, direcciones y títulos.
 
 Ambas operaciones aceptan opcionalmente una única cabecera `traceparent` de la llamada HTTP de Notificaciones. Solo continúa una [traza](trazas-adaptadores.md) tras validar la identidad del servicio. Su ausencia, duplicidad o formato inválido da lugar a otra raíz y no cambia la decisión de negocio. El enlace de diagnóstico es independiente de la clave de acceso y de los identificadores del recibo.
 

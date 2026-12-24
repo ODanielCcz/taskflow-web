@@ -11,9 +11,13 @@ unset COMPOSE_PROFILES COMPOSE_FILE COMPOSE_ENV_FILES
 # Use production.env even when the runner shell has local development settings.
 unset TASKFLOW_DB_PASSWORD TASKFLOW_NOTIFICATIONS_DB_PASSWORD TASKFLOW_JWT_SECRET TASKFLOW_MAIL_FROM
 unset TASKFLOW_RABBIT_PASSWORD TASKFLOW_SERVICE_KEY GRAFANA_PASSWORD GRAFANA_PORT HTTPS_BIND TLS_DIR
+unset TASKFLOW_RABBIT_PUBLISHER_PASSWORD TASKFLOW_RABBIT_CONSUMER_PASSWORD
+unset TASKFLOW_PREVIOUS_SERVICE_KEY
+export TASKFLOW_SECURITY_DIR=/opt/taskflow/.local/security
 unset TASKFLOW_OTLP_ENDPOINT TASKFLOW_TRACE_SAMPLE_RATE
 unset SMTP_HOST SMTP_PORT SMTP_AUTH SMTP_TLS SMTP_USER SMTP_PASSWORD
 settings=/etc/taskflow/production.env
+node infrastructure/ops/internal-tls.mjs --check /etc/taskflow/internal
 stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$settings" -f compose.stack.yaml)
 probe_host=$("${stack[@]}" config --format json | node infrastructure/ops/validate-production.mjs --probe-host)
 "${stack[@]}" pull api notifications
@@ -29,12 +33,15 @@ cp -R infrastructure/ops/. /opt/taskflow/infrastructure/ops/
 cd /opt/taskflow
 # Only the validated DNS name is used for SNI and Host. Trust the exporter's system roots.
 install -d -m 700 .local
+"${stack[@]}" config --format json | node infrastructure/ops/internal-tls.mjs --compose /etc/taskflow/internal .local/security
 sed "s/\"localhost\"/\"$probe_host\"/g" infrastructure/ops/observability/blackbox.yaml |
     install -m 644 /dev/stdin .local/blackbox.yaml
-chmod -R a+rX infrastructure/ops/grafana infrastructure/ops/dashboards infrastructure/ops/prometheus.yml \
+chmod -R a+rX infrastructure/ops/broker infrastructure/ops/grafana infrastructure/ops/dashboards infrastructure/ops/prometheus.yml \
     infrastructure/ops/alerts infrastructure/ops/observability
+# Reopen individual bind mounts on a coordinated change of credentials or certificates.
+"${stack[@]}" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 broker
 # Compose starts notifications only once its API, database and broker are ready.
-"${stack[@]}" up -d --no-build --wait --wait-timeout 300 api notifications
+"${stack[@]}" up -d --no-build --wait --wait-timeout 300 --force-recreate api notifications
 # Reload files mounted from the checkout even when the supporting images did not change.
 "${stack[@]}" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 proxy
 "${stack[@]}" up -d --no-build --force-recreate --wait --wait-timeout 120 \

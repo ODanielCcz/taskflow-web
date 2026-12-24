@@ -3,8 +3,10 @@ package com.danidev.taskflow.task.infrastructure.adapter.output.messaging
 import com.danidev.taskflow.task.api.event.*
 import com.danidev.taskflow.task.application.port.output.TaskEventPublisher
 import com.danidev.taskflow.transport.amqp.TaskTopology
+import com.danidev.taskflow.transport.amqp.declareLocalTopology
 import com.danidev.taskflow.transport.amqp.rabbitConnectionFactory
 import com.danidev.taskflow.transport.telemetry.Telemetry
+import com.danidev.taskflow.transport.tls.InternalTls
 import com.rabbitmq.client.AMQP
 import com.rabbitmq.client.Channel
 import com.rabbitmq.client.Connection
@@ -26,10 +28,11 @@ class RabbitTaskPublisher(
     @Value("\${taskflow.rabbit.password}") password: String,
     private val metrics: MeterRegistry,
     private val telemetry: Telemetry = Telemetry.disabled,
+    tls: InternalTls,
 ) : TaskEventPublisher, AutoCloseable {
     private val log = LoggerFactory.getLogger(javaClass)
     private val json = JsonMapper()
-    private val factory = rabbitConnectionFactory(host, port, username, password)
+    private val factory = rabbitConnectionFactory(host, port, username, password, tls)
     private var session: Session? = null
     private var failedAt: Long? = null
     private var closed = false
@@ -87,7 +90,7 @@ class RabbitTaskPublisher(
         val connection = factory.newConnection("taskflow-api")
         try {
             val channel = connection.createChannel()
-            TaskTopology.declare(channel)
+            factory.declareLocalTopology(channel)
             channel.confirmSelect()
             val active = Session(connection, channel)
             channel.addReturnListener(ReturnCallback { active.returned.set(true) })

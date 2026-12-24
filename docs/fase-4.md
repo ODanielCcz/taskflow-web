@@ -6,7 +6,7 @@ La [fase 3](fase-3.md) separó Notificaciones de la API. Esta fase comprueba si 
 | --- | --- | --- |
 | [4.1 · Observabilidad](fase-4-1.md) | Verificado en laboratorio | Seguir un aviso por las dos JVM, RabbitMQ y SMTP con métricas, registros y trazas. |
 | [4.2 · Disponibilidad y puntualidad](fase-4-2.md) | Verificado en laboratorio | Probar el acceso por HTTPS, medir desde la hora elegida, identificar retrasos, alertar y comprobar la recuperación. |
-| 4.3 · Seguridad entre servicios | Previsto | Cifrar conexiones, separar permisos y probar la rotación de credenciales sin confiar en el navegador. |
+| [4.3 · Seguridad entre servicios](fase-4-3.md) | Verificado en laboratorio | Cifrar conexiones, separar permisos y probar la rotación de credenciales sin confiar en el navegador. |
 | 4.4 · Copias y recuperación | Previsto | Restaurar las dos bases y la mensajería en un entorno aislado, conciliar envíos y comprobar los datos recuperados. |
 | 4.5 · Correo de producción | Previsto | Comprobar el transporte autenticado, el tratamiento de errores y la preparación del proveedor con un servidor de laboratorio. |
 | 4.6 · Despliegue y reversión | Previsto | Desplegar versiones identificables de ambos servicios y ensayar la vuelta a una versión compatible tras un fallo. |

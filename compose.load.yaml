@@ -30,8 +30,15 @@ services:
     networks: [services]
   load:
     image: grafana/k6:1.2.3
+    volumes:
+      - type: bind
+        source: ${TASKFLOW_SECURITY_DIR:-./.local/security}/ca.pem
+        target: /run/tls/ca.pem
+        read_only: true
+        bind: { create_host_path: false }
     networks: [edge]
     environment:
+      SSL_CERT_FILE: /run/tls/ca.pem
       BENCH_ACCESS: ${BENCH_ACCESS:-}
       NO_PROXY: api
       no_proxy: api

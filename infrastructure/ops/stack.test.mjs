@@ -2,7 +2,14 @@ import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
-  chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +27,8 @@ const settings = {
   TASKFLOW_DB_PASSWORD: secret(),
   TASKFLOW_NOTIFICATIONS_DB_PASSWORD: secret(),
   TASKFLOW_JWT_SECRET: secret(),
-  TASKFLOW_RABBIT_PASSWORD: secret(),
+  TASKFLOW_RABBIT_PUBLISHER_PASSWORD: secret(),
+  TASKFLOW_RABBIT_CONSUMER_PASSWORD: secret(),
   TASKFLOW_SERVICE_KEY: secret(),
   GRAFANA_PASSWORD: secret(),
   TASKFLOW_MAIL_FROM: 'mail@example.org',
@@ -53,6 +61,24 @@ function config(files, extra = []) {
   ).services;
 }
 
+function copyTools(scripts) {
+  mkdirSync(join(scripts, 'observability'), { recursive: true });
+  mkdirSync(join(scripts, 'broker'), { recursive: true });
+  copyFileSync(join(root, 'compose.stack.yaml'), join(scripts, '../..', 'compose.stack.yaml'));
+  for (const name of [
+    'New-LocalStack.ps1',
+    'StackTools.ps1',
+    'New-InternalTls.ps1',
+    'internal-tls.mjs',
+    'broker/definitions.mjs',
+    'broker/enabled_plugins',
+    'broker/99-taskflow.conf',
+    'observability/blackbox.yaml',
+  ]) {
+    copyFileSync(join(root, 'infrastructure', 'ops', name), join(scripts, name));
+  }
+}
+
 function assertIsolation(services) {
   const { api, notifications, db, broker } = services;
   const privateDb = services['notifications-db'];
@@ -68,15 +94,39 @@ function assertIsolation(services) {
     assert.ok(
       app.environment.SPRING_DATASOURCE_PASSWORD === database.environment.POSTGRES_PASSWORD,
     );
+    const publisher = app === api;
+    assert.equal(app.environment.TASKFLOW_RABBIT_PORT, '5671');
+    assert.equal(
+      app.environment.TASKFLOW_RABBIT_USER,
+      publisher ? 'taskflow-publisher' : 'taskflow-consumer',
+    );
+    const user = publisher ? 'PUBLISHER' : 'CONSUMER';
     assert.ok(
-      app.environment.TASKFLOW_RABBIT_PASSWORD === broker.environment.RABBITMQ_DEFAULT_PASS,
+      app.environment.TASKFLOW_RABBIT_PASSWORD ===
+        settings['TASKFLOW_RABBIT_' + user + '_PASSWORD'],
+    );
+    assert.equal(app.environment.TASKFLOW_INTERNAL_CA, '/run/tls/ca.pem');
+    assert.ok(app.volumes.some((v) => v.read_only && v.target === '/run/tls/ca.pem'));
+    assert.ok(
+      !app.volumes.some(
+        (v) => v.source.endsWith('definitions.json') || v.source.endsWith('broker-key.pem'),
+      ),
     );
     assert.equal(app.environment.TASKFLOW_RABBIT_HOST, 'broker');
     assert.ok(app.environment.TASKFLOW_SERVICE_KEY === settings.TASKFLOW_SERVICE_KEY);
     assert.ok(networks(app).some((name) => networks(broker).includes(name)));
   }
   assert.ok(!Object.values(notifications.environment).includes(settings.TASKFLOW_JWT_SECRET));
-  assert.equal(notifications.environment.TASKFLOW_API_URL, 'http://api:8080');
+  assert.equal(notifications.environment.TASKFLOW_API_URL, 'https://api:8080');
+  assert.ok(!('TASKFLOW_PREVIOUS_SERVICE_KEY' in notifications.environment));
+  assert.equal(api.environment.SERVER_SSL_ENABLED, 'true');
+  assert.equal(api.environment.MANAGEMENT_SERVER_SSL_ENABLED, 'false');
+  assert.ok(api.healthcheck.test.includes('https://127.0.0.1:8080/readyz'));
+  assert.ok(api.volumes.some((v) => v.read_only && v.target === '/run/tls/api-key.pem'));
+  assert.ok(!notifications.volumes.some((v) => v.target.endsWith('-key.pem')));
+  assert.ok(!broker.environment?.RABBITMQ_DEFAULT_PASS);
+  assert.ok(broker.volumes.some((v) => v.read_only && v.target === '/run/tls/definitions.json'));
+  assert.ok(!broker.volumes.some((v) => v.target === '/run/tls/api-key.pem'));
   assert.ok(!api.depends_on.broker && !api.depends_on.notifications);
   assert.ok(!broker.ports && broker.healthcheck && broker.hostname);
 }
@@ -115,10 +165,26 @@ test('Prometheus solicita una única sonda por la ruta HTTPS fija cada diez segu
   const { prometheus } = config(['stack']);
   const file = prometheus.volumes.find((v) => v.target === '/etc/prometheus/prometheus.yml');
   const targets = JSON.parse(
-    execFileSync('docker', [
-      'run', '--rm', '-i', '--read-only', '--network', 'none', '--entrypoint', '/bin/promtool',
-      prometheus.image, 'check', 'service-discovery', '--timeout=1s', '/dev/stdin', 'taskflow-https',
-    ], { input: readFileSync(file.source), encoding: 'utf8' }),
+    execFileSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-i',
+        '--read-only',
+        '--network',
+        'none',
+        '--entrypoint',
+        '/bin/promtool',
+        prometheus.image,
+        'check',
+        'service-discovery',
+        '--timeout=1s',
+        '/dev/stdin',
+        'taskflow-https',
+      ],
+      { input: readFileSync(file.source), encoding: 'utf8' },
+    ),
   );
   assert.equal(targets.length, 1);
   const { labels } = targets[0];
@@ -132,11 +198,7 @@ test('Prometheus solicita una única sonda por la ruta HTTPS fija cada diez segu
 test('la sonda de laboratorio recupera solo la confianza pública al restaurar claves privadas', () => {
   const folder = join(temp, 'probe');
   const scripts = join(folder, 'infrastructure', 'ops');
-  mkdirSync(join(scripts, 'observability'), { recursive: true });
-  for (const name of ['New-LocalStack.ps1', 'StackTools.ps1', 'observability/blackbox.yaml']) {
-    const source = join(root, 'infrastructure', 'ops', name);
-    copyFileSync(source, join(scripts, name));
-  }
+  copyTools(scripts);
   const prepare = () =>
     execFileSync('pwsh', ['-NoProfile', '-File', join(scripts, 'New-LocalStack.ps1')], {
       cwd: folder,
@@ -165,11 +227,24 @@ test('la sonda de laboratorio recupera solo la confianza pública al restaurar c
     assert.ok(statSync(file).mode & 0o004);
   }
   const { blackbox } = config(['stack']);
-  execFileSync('docker', [
-    'run', '--rm', '--network', 'none', '--read-only', '--user', blackbox.user,
-    '-v', file + ':' + blackbox.volumes[0].target + ':ro',
-    blackbox.image, ...blackbox.command, '--config.check',
-  ], { stdio: 'pipe' });
+  execFileSync(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--network',
+      'none',
+      '--read-only',
+      '--user',
+      blackbox.user,
+      '-v',
+      file + ':' + blackbox.volumes[0].target + ':ro',
+      blackbox.image,
+      ...blackbox.command,
+      '--config.check',
+    ],
+    { stdio: 'pipe' },
+  );
 });
 
 test('la variante local conecta ambas bases a DBeaver solo por loopback', () => {
@@ -204,6 +279,8 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
   mkdirSync(local);
   const file = join(local, 'stack.env');
   const old = {
+    TASKFLOW_MAIL_FROM: 'example@example.org',
+    SMTP_HOST: 'mail',
     TASKFLOW_DB_PASSWORD: secret(),
     TASKFLOW_JWT_SECRET: secret(),
     GRAFANA_PASSWORD: secret(),
@@ -212,10 +289,7 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
     .map(([key, value]) => key + '=' + value)
     .join('\n');
   writeFileSync(file, original);
-  for (const name of ['New-LocalStack.ps1', 'StackTools.ps1']) {
-    const source = join(root, 'infrastructure', 'ops', name);
-    copyFileSync(source, join(scripts, name));
-  }
+  copyTools(scripts);
   const prepare = () =>
     execFileSync('pwsh', ['-NoProfile', '-File', join(scripts, 'New-LocalStack.ps1')], {
       cwd: folder,
@@ -227,14 +301,39 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
   for (const [key, value] of Object.entries(old)) assert.ok(env[key] === value);
   const keys = [
     env.TASKFLOW_NOTIFICATIONS_DB_PASSWORD,
-    env.TASKFLOW_RABBIT_PASSWORD,
+    env.TASKFLOW_RABBIT_PUBLISHER_PASSWORD,
+    env.TASKFLOW_RABBIT_CONSUMER_PASSWORD,
     env.TASKFLOW_SERVICE_KEY,
   ];
   assert.ok(keys.every((value) => value?.length >= 32));
-  assert.equal(new Set(keys).size, 3);
+  assert.equal(new Set(keys).size, 4);
   prepare();
   assert.ok(first === readFileSync(file, 'utf8'));
-  const partial = original + '\nTASKFLOW_RABBIT_PASSWORD=' + secret();
+  const legacy =
+    original +
+    '\nTASKFLOW_SERVICE_KEY=' +
+    secret() +
+    '\nTASKFLOW_NOTIFICATIONS_DB_PASSWORD=' +
+    secret() +
+    '\nTASKFLOW_RABBIT_PASSWORD=' +
+    secret();
+  writeFileSync(file, legacy);
+  prepare();
+  const migrated = readFileSync(file, 'utf8');
+  assert.ok(migrated.startsWith(legacy));
+  const next = parseEnv(migrated);
+  assert.ok(next.TASKFLOW_RABBIT_PUBLISHER_PASSWORD && next.TASKFLOW_RABBIT_CONSUMER_PASSWORD);
+  assert.equal(
+    new Set([
+      next.TASKFLOW_RABBIT_PUBLISHER_PASSWORD,
+      next.TASKFLOW_RABBIT_CONSUMER_PASSWORD,
+      next.TASKFLOW_RABBIT_PASSWORD,
+    ]).size,
+    3,
+  );
+  prepare();
+  assert.ok(migrated === readFileSync(file, 'utf8'));
+  const partial = original + '\nTASKFLOW_RABBIT_PUBLISHER_PASSWORD=' + secret();
   writeFileSync(file, partial);
   assert.throws(prepare);
   assert.ok(partial === readFileSync(file, 'utf8'));
@@ -253,7 +352,10 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   services.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
   assert.equal(validateProduction(services, env), 'tasks.example.org');
   assert.equal(
-    validateProduction(services, { ...env, TASKFLOW_HEALTH_URL: 'https://OPS.example.org:8443/actuator/health' }),
+    validateProduction(services, {
+      ...env,
+      TASKFLOW_HEALTH_URL: 'https://OPS.example.org:8443/actuator/health',
+    }),
     'ops.example.org',
   );
   for (const url of [
@@ -277,6 +379,33 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
     const broken = structuredClone(services);
     broken.api.environment.TASKFLOW_OTLP_ENDPOINT = endpoint;
     assert.throws(() => validateProduction(broken, env), /OTLP_ENDPOINT/);
+  }
+  for (const edit of [
+    ({ api }) => {
+      api.environment.SERVER_SSL_ENABLED = 'false';
+    },
+    ({ notifications }) => {
+      notifications.environment.TASKFLOW_API_URL = 'http://api:8080';
+    },
+    ({ api, notifications }) => {
+      api.environment.TASKFLOW_RABBIT_PASSWORD = notifications.environment.TASKFLOW_RABBIT_PASSWORD;
+    },
+    ({ api }) => {
+      api.environment.TASKFLOW_PREVIOUS_SERVICE_KEY = api.environment.TASKFLOW_SERVICE_KEY;
+    },
+    ({ api }) => {
+      api.environment.TASKFLOW_RABBIT_PORT = '5672';
+    },
+    ({ notifications }) => {
+      notifications.environment.TASKFLOW_RABBIT_USER = 'taskflow';
+    },
+    ({ notifications }) => {
+      notifications.environment.TASKFLOW_INTERNAL_CA = '';
+    },
+  ]) {
+    const altered = structuredClone(services);
+    edit(altered);
+    assert.throws(() => validateProduction(altered, env));
   }
   const disabled = structuredClone(services);
   for (const name of ['api', 'notifications'])

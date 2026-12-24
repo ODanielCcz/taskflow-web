@@ -5,7 +5,23 @@ $root = Join-Path $PSScriptRoot '../..'
 $folder = Join-Path $root '.local'
 $tls = Join-Path $folder 'tls'
 $config = Join-Path $folder 'stack.env'
-$required = @('TASKFLOW_NOTIFICATIONS_DB_PASSWORD', 'TASKFLOW_RABBIT_PASSWORD', 'TASKFLOW_SERVICE_KEY')
+$serviceKeys = @('TASKFLOW_NOTIFICATIONS_DB_PASSWORD', 'TASKFLOW_SERVICE_KEY')
+$brokerKeys = @('TASKFLOW_RABBIT_PUBLISHER_PASSWORD', 'TASKFLOW_RABBIT_CONSUMER_PASSWORD')
+$required = $serviceKeys + $brokerKeys
+
+function Initialize-LocalTransport {
+    Write-LocalProbeConfig
+    $internal = Join-Path $folder 'internal'
+    $runtime = Join-Path $folder 'security'
+    & "$PSScriptRoot/New-InternalTls.ps1" -Directory $internal
+    Invoke-StackCommand -Program node -Arguments @(
+        'infrastructure/ops/internal-tls.mjs','--local',$internal,$runtime
+    )
+    if (!$IsWindows) {
+        chmod a+r "$PSScriptRoot/broker/99-taskflow.conf" "$PSScriptRoot/broker/enabled_plugins"
+        if ($LASTEXITCODE) { throw 'No se pudo preparar la configuración de RabbitMQ.' }
+    }
+}
 
 function Write-LocalProbeConfig {
     $certificatePath = Join-Path $tls 'cert.pem'
@@ -32,22 +48,30 @@ if (Test-Path $config) {
         $tls = $settings.TLS_DIR.Trim('"', "'")
         if (![IO.Path]::IsPathRooted($tls)) { $tls = Join-Path $root $tls }
     }
-    Write-LocalProbeConfig
+    # Extend only a complete V12 or 4.1 installation. Never reconstruct half a credential pair.
     $missing = @($required | Where-Object { !$settings.ContainsKey($_) })
-    if ($missing.Count -eq 0) {
-        if (!$settings.TASKFLOW_NOTIFICATIONS_DB_PASSWORD -or !$settings.TASKFLOW_RABBIT_PASSWORD -or
-            $settings.TASKFLOW_SERVICE_KEY -cnotmatch '^[!-~]{32,}$') {
-            throw 'Revisa las claves de notificaciones en .local/stack.env. No se han modificado.'
-        }
-        return
+    $v12 = $missing.Count -eq $required.Count -and !$settings.ContainsKey('TASKFLOW_RABBIT_PASSWORD')
+    $legacy = $missing.Count -eq 2 -and $settings.TASKFLOW_RABBIT_PASSWORD -and
+        $settings.TASKFLOW_NOTIFICATIONS_DB_PASSWORD -and $settings.TASKFLOW_SERVICE_KEY
+    if (!$settings.TASKFLOW_DB_PASSWORD -or !$settings.TASKFLOW_JWT_SECRET -or !$settings.GRAFANA_PASSWORD -or
+        ($missing.Count -and !$v12 -and !$legacy)) {
+        throw 'El archivo de claves está incompleto. Restáuralo desde una copia antes de arrancar.'
     }
-    if ($missing.Count -ne $required.Count -or !$settings.TASKFLOW_DB_PASSWORD -or !$settings.TASKFLOW_JWT_SECRET) {
-        throw 'El archivo de claves está incompleto. Restáuralo desde la copia de seguridad antes de arrancar.'
+    if (!$v12 -and (!$settings.TASKFLOW_NOTIFICATIONS_DB_PASSWORD -or
+        $settings.TASKFLOW_SERVICE_KEY -cnotmatch '^[!-~]{32,}$')) {
+        throw 'Revisa las claves de notificaciones en .local/stack.env.'
     }
-    # A V12 installation already owns its JWT, database password and certificate.
-    $extra = $required | ForEach-Object { "$_=$(New-TaskFlowSecret)" }
-    Add-Content -Path $config -Value (@('') + $extra) -Encoding utf8
-    Write-Host 'Se han añadido las tres claves de notificaciones a .local/stack.env. Actualiza el respaldo.'
+    if (!$IsWindows) {
+        chmod 700 $folder
+        chmod 600 $config
+        if ($LASTEXITCODE) { throw 'No se pudieron proteger las claves locales.' }
+    }
+    if ($missing.Count) {
+        $extra = $missing | ForEach-Object { "$_=$(New-TaskFlowSecret)" }
+        Add-Content -Path $config -Value (@('') + $extra) -Encoding utf8
+        Write-Host 'Se han añadido las claves nuevas de la pila local. Actualiza el respaldo.'
+    }
+    Initialize-LocalTransport
     return
 }
 
@@ -72,7 +96,6 @@ try {
     $rsa.ExportPkcs8PrivateKeyPem() | Set-Content "$tls/key.pem" -Encoding ascii
 } finally { $rsa.Dispose() }
 
-Write-LocalProbeConfig
 @(
     "TASKFLOW_DB_PASSWORD=$(New-TaskFlowSecret)"
     "TASKFLOW_JWT_SECRET=$(New-TaskFlowSecret)"
@@ -89,4 +112,5 @@ if (!$IsWindows) {
     chmod 600 $config "$tls/key.pem"
     if ($LASTEXITCODE) { throw 'No se pudieron proteger las claves.' }
 }
+Initialize-LocalTransport
 Write-Host 'Entorno local creado en .local. No compartas estos archivos.'

@@ -8,6 +8,8 @@ El [bloque 4.1](docs/fase-4-1.md) permite seguir un recordatorio desde su progra
 
 La [fase 4](docs/fase-4.md) reúne las comprobaciones de operación. El [bloque 4.2](docs/fase-4-2.md) mide la disponibilidad por HTTPS y la puntualidad de los recordatorios.
 
+El [bloque 4.3](docs/fase-4-3.md) protege las llamadas a la API y las conexiones de RabbitMQ en Docker. Si actualizas una pila anterior, sigue la [guía de actualización](docs/fase-4-3.md#preparar-o-actualizar-la-pila-local).
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
@@ -45,7 +47,7 @@ En VS Code, abre la raíz y ejecuta la tarea **TaskFlow · Preparar** una vez. L
 | [frontend/taskflow-web](frontend/taskflow-web/README.md) | Angular 22, funcionalidades con carga diferida, diseño atómico y PWA. |
 | [backend/taskflow-api](backend/taskflow-api/README.md) | API modular, usuarios, sesiones, tareas, proyectos, actividad y autorización de envíos. |
 | [backend/taskflow-notifications](backend/taskflow-notifications/README.md) | Consumidor de eventos, entregas por SMTP y recibos. |
-| [backend/transport](backend/transport) | Conexión AMQP, declaración de colas e instrumentación OpenTelemetry de los adaptadores. |
+| [backend/transport](backend/transport) | Conexiones AMQP y AMQPS, confianza TLS, declaración de colas en desarrollo e instrumentación OpenTelemetry de los adaptadores. |
 | [infrastructure/dev](infrastructure/dev) | Arranque, traslado de datos y pruebas aisladas. |
 | [infrastructure/ops](infrastructure/ops) | HTTPS, Nginx, paneles de Grafana, reglas de Prometheus, Collector, Loki, Tempo y pruebas de carga. |
 | [docs](docs/TaskFlow.md) | Memoria del proyecto, decisiones y contratos. |

@@ -4,6 +4,7 @@ import com.danidev.taskflow.notification.application.ReceiptOutcome
 import com.danidev.taskflow.notification.application.port.output.*
 import com.danidev.taskflow.notification.domain.Reservation
 import com.danidev.taskflow.testing.TraceRecorder
+import com.danidev.taskflow.transport.tls.InternalTls
 import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpServer
 import io.opentelemetry.api.common.AttributeKey
@@ -24,7 +25,8 @@ class ReminderHttpClientTest {
     private val receipt = Receipt(item.id, item.deliveryId, ReceiptResult.SENT)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     private val url = "http://127.0.0.1:${server.address.port}"
-    private val client = ReminderHttpClient(url, key)
+    private val local = InternalTls("")
+    private val client = ReminderHttpClient(url, key, tls = local)
     private val calls = ConcurrentLinkedQueue<Call>()
     @Volatile private var status = 200
     @Volatile private var reply = ""
@@ -75,7 +77,7 @@ class ReminderHttpClientTest {
     @Test
     fun `authorization and receipt each propagate their own client span without private data`() = TraceRecorder().use { recorder ->
         val saved = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-        ReminderHttpClient(url, key, recorder.telemetry).use { traced ->
+        ReminderHttpClient(url, key, recorder.telemetry, local).use { traced ->
             recorder.telemetry.span("test", SpanKind.INTERNAL) {
                 reply = """{"decision":"READY","address":"ana@example.org","title":"Jardín"}"""
                 assertTrue(traced.authorize(item) is Authorization.Ready)
@@ -111,7 +113,7 @@ class ReminderHttpClientTest {
 
     @Test
     fun `records only known decisions and maps unexpected inputs to existing outcomes`() = TraceRecorder().use { recorder ->
-        ReminderHttpClient(url, key, recorder.telemetry).use { traced ->
+        ReminderHttpClient(url, key, recorder.telemetry, local).use { traced ->
             for (decision in listOf("DEFER", "STOP", "private-value")) {
                 reply = """{"decision":"$decision"}"""
                 traced.authorize(item)
@@ -159,8 +161,8 @@ class ReminderHttpClientTest {
     @Test
     fun `foreign schemes embedded credentials query strings and weak keys are rejected`() {
         for (invalid in listOf("file:///test", "http://login@host", "$url/path", "$url?q=1", "$url#anchor")) {
-            assertThrows<IllegalArgumentException> { ReminderHttpClient(invalid, key) }
+            assertThrows<IllegalArgumentException> { ReminderHttpClient(invalid, key, tls = local) }
         }
-        assertThrows<IllegalArgumentException> { ReminderHttpClient(url, "short") }
+        assertThrows<IllegalArgumentException> { ReminderHttpClient(url, "short", tls = local) }
     }
 }

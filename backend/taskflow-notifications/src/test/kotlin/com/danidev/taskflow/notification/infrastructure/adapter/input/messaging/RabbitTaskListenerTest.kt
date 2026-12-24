@@ -6,6 +6,7 @@ import com.danidev.taskflow.notification.domain.TaskMessage
 import com.danidev.taskflow.testing.RabbitBroker
 import com.danidev.taskflow.testing.TraceRecorder
 import com.danidev.taskflow.transport.telemetry.Telemetry
+import com.danidev.taskflow.transport.tls.InternalTls
 import com.rabbitmq.client.Channel
 import com.rabbitmq.client.MessageProperties
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -33,7 +34,7 @@ class RabbitTaskListenerTest {
     @Test
     fun `an unreachable broker does not prevent service startup`() {
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
-        RabbitTaskListener("127.0.0.1", port, "tester", "secret", metrics, ScheduleNotifications(store)).use {
+        RabbitTaskListener("127.0.0.1", port, "tester", "secret", metrics, ScheduleNotifications(store), tls = InternalTls("")).use {
             it.connect()
             assertEquals(0.0, connected())
         }
@@ -44,7 +45,7 @@ class RabbitTaskListenerTest {
         RabbitBroker().use { rabbit ->
             rabbit.start()
             val listener = RabbitTaskListener(rabbit.host, rabbit.port, rabbit.username, rabbit.password,
-                metrics, ScheduleNotifications(store), recorder.telemetry)
+                metrics, ScheduleNotifications(store), recorder.telemetry, InternalTls(""))
             rabbit.client().use { client ->
                 client.createChannel().use { channel ->
                     listener.use {
