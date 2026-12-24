@@ -85,7 +85,7 @@ Un `RESERVED` de V12 sin intentos vuelve a `PENDING`. Si ya tenía intentos vuel
 
 ### Comprobación y recuperación
 
-Ejecuta las siguientes consultas en cada base por separado. En esta revisión se esperan las versiones 15 en `taskflow` y 2 en `notifications`. El UUID debe coincidir y `ready` debe ser verdadero en ambos lados.
+Ejecuta las siguientes consultas en cada base por separado. La fase 3 terminó en V15 de `taskflow` y V2 de `notifications`. En el [bloque 4.1](fase-4-1.md#actualizar-desde-la-fase-3) las versiones actuales son V16 y V3, respectivamente. El UUID debe coincidir y `ready` debe ser verdadero en ambos lados.
 
 ```sql
 SELECT max(version::integer) FROM flyway_schema_history WHERE success;
@@ -144,4 +144,4 @@ Para repetir el conjunto principal usa `npm test`. Las pruebas de recuperación 
 
 La [hoja de ruta](fase-2.md#hoja-de-ruta) reserva la cuarta fase para operar en producción. Antes de exponer los servicios en redes distintas hay que proteger los enlaces HTTP y AMQP, separar permisos del intermediario y ensayar rotaciones de secretos. Un único nodo RabbitMQ permite probar reinicios y persistencia, pero no tolera la pérdida permanente de ese nodo.
 
-Quedan por definir objetivos de disponibilidad y demora, alertas por acumulación y mensajes en la cola de errores, retención de incidencias, restauraciones coordinadas y despliegues reversibles. Los ensayos usaron Mailpit y un servidor de prueba. La aceptación SMTP y los rebotes del proveedor elegido requieren validación específica antes de producción.
+El [bloque 4.1](fase-4-1.md) incorpora métricas, alertas locales por acumulación y mensajes en la cola de errores, registros y trazas. Quedan por acordar objetivos de disponibilidad y demora, atención de incidencias, restauraciones coordinadas y despliegues reversibles. Los ensayos usaron Mailpit y un servidor de prueba. La aceptación SMTP y los rebotes del proveedor elegido requieren validación específica antes de producción.

@@ -7,6 +7,9 @@ x-app-environment: &app-environment
   TASKFLOW_RABBIT_USER: taskflow
   TASKFLOW_RABBIT_PASSWORD: ${TASKFLOW_RABBIT_PASSWORD:?missing broker password}
   TASKFLOW_SERVICE_KEY: ${TASKFLOW_SERVICE_KEY:?missing internal service key}
+  # An explicitly empty endpoint disables exports in both JVMs.
+  TASKFLOW_OTLP_ENDPOINT: ${TASKFLOW_OTLP_ENDPOINT-http://otel-collector:4318}
+  TASKFLOW_TRACE_SAMPLE_RATE: ${TASKFLOW_TRACE_SAMPLE_RATE:-1.0}
   TASKFLOW_MAIL_FROM: ${TASKFLOW_MAIL_FROM:?missing sender}
   SMTP_HOST: ${SMTP_HOST:?missing SMTP host}
   SMTP_PORT: ${SMTP_PORT:-587}
@@ -26,6 +29,13 @@ x-app: &app
     start_period: 90s
     timeout: 5s
     retries: 6
+
+x-telemetry: &telemetry
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
 
 services:
   db:
@@ -87,7 +97,7 @@ services:
       SPRING_DATASOURCE_USERNAME: taskflow
       SPRING_DATASOURCE_PASSWORD: ${TASKFLOW_DB_PASSWORD:?missing database password}
       TASKFLOW_JWT_SECRET: ${TASKFLOW_JWT_SECRET:?missing signing key}
-    networks: [database, edge, services, metrics]
+    networks: [database, edge, services, metrics, telemetry-ingest]
 
   notifications:
     <<: *app
@@ -106,7 +116,7 @@ services:
       SPRING_DATASOURCE_USERNAME: notifications
       SPRING_DATASOURCE_PASSWORD: ${TASKFLOW_NOTIFICATIONS_DB_PASSWORD:?missing notifications database password}
       TASKFLOW_API_URL: http://api:8080
-    networks: [notifications-database, services, metrics]
+    networks: [notifications-database, services, metrics, telemetry-ingest]
 
   proxy:
     image: nginx:1.28-alpine
@@ -118,13 +128,41 @@ services:
       - ${TLS_DIR:-./.local/tls}:/etc/nginx/tls:ro
     networks: [edge]
 
+  otel-collector:
+    <<: *telemetry
+    image: otel/opentelemetry-collector:0.155.0
+    environment:
+      NO_PROXY: loki,tempo
+    volumes:
+      - ./infrastructure/ops/observability/collector.yaml:/etc/otelcol/config.yaml:ro
+    networks: [telemetry-ingest, telemetry]
+
+  loki:
+    <<: *telemetry
+    image: grafana/loki:3.6.8
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./infrastructure/ops/observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    networks: [telemetry]
+
+  tempo:
+    <<: *telemetry
+    image: grafana/tempo:2.10.4
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    volumes:
+      - ./infrastructure/ops/observability/tempo.yaml:/etc/tempo/config.yaml:ro
+      - tempo-data:/var/tempo
+    networks: [telemetry]
+
   prometheus:
     image: prom/prometheus:v3.5.0
     restart: unless-stopped
     volumes:
       - ./infrastructure/ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/ops/alerts:/etc/prometheus/alerts:ro
       - metrics-data:/prometheus
-    networks: [metrics]
+    networks: [metrics, telemetry]
 
   grafana:
     image: grafana/grafana:12.3.1
@@ -135,11 +173,13 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      NO_PROXY: prometheus,loki,tempo
     volumes:
-      - ./infrastructure/ops/grafana:/etc/grafana/provisioning:ro
+      - ./infrastructure/ops/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infrastructure/ops/grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./infrastructure/ops/dashboards:/var/lib/taskflow-dashboards:ro
       - dashboards:/var/lib/grafana
-    networks: [metrics]
+    networks: [metrics, telemetry]
 
   mail:
     profiles: [local]
@@ -153,6 +193,10 @@ networks:
   edge:
   services:
   metrics:
+  telemetry-ingest:
+    internal: true
+  telemetry:
+    internal: true
   database:
     internal: true
   notifications-database:
@@ -163,3 +207,5 @@ volumes:
   rabbit-data:
   dashboards:
   metrics-data:
+  loki-data:
+  tempo-data:

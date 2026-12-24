@@ -1,0 +1,152 @@
+groups:
+  - name: taskflow
+    rules:
+      # Compose checks the application port independently of the management port.
+      - record: taskflow:readiness:success2m
+        expr: |
+          (sum by (job) (increase(http_server_requests_seconds_count{
+            job=~"taskflow|notifications",uri="/readyz",status=~"2.."
+          }[2m])) > bool 0) or 0 * max by (job) (up{job=~"taskflow|notifications"})
+
+      # Only mapped application routes count. Probes run even when nobody is using TaskFlow.
+      - record: taskflow:http_requests:increase5m
+        expr: |
+          sum by (job) (increase(http_server_requests_seconds_count{
+            job=~"taskflow|notifications",uri=~"/(api|internal)/.*"
+          }[5m]))
+      - record: taskflow:http_5xx:ratio5m
+        expr: |
+          (
+            sum by (job) (increase(http_server_requests_seconds_count{
+              job=~"taskflow|notifications",uri=~"/(api|internal)/.*",status=~"5.."
+            }[5m])) or 0 * taskflow:http_requests:increase5m
+          ) / (taskflow:http_requests:increase5m > 0)
+      - record: taskflow:http_duration_seconds:p95_5m
+        expr: |
+          histogram_quantile(0.95, sum by (job, le) (rate(http_server_requests_seconds_bucket{
+            job=~"taskflow|notifications",uri=~"/(api|internal)/.*"
+          }[5m]))) and (taskflow:http_requests:increase5m > 0)
+
+      - record: taskflow:smtp_attempts:increase5m
+        expr: |
+          sum by (job) (increase(taskflow_notification_smtp_seconds_count{job="notifications"}[5m]))
+      - record: taskflow:smtp_failures:ratio5m
+        expr: |
+          (
+            sum by (job) (increase(taskflow_notification_smtp_seconds_count{
+              job="notifications",outcome=~"retryable|rejected|unknown"
+            }[5m])) or 0 * taskflow:smtp_attempts:increase5m
+          ) / (taskflow:smtp_attempts:increase5m > 0)
+      - record: taskflow:smtp_duration_seconds:p95_5m
+        expr: |
+          histogram_quantile(0.95, sum by (job, le) (rate(taskflow_notification_smtp_seconds_bucket{
+            job="notifications"
+          }[5m]))) and (taskflow:smtp_attempts:increase5m > 0)
+
+      # Exporters only create their error counters on the first failure.
+      - record: taskflow:exporter_failures:total
+        expr: |
+          sum by (job, exporter) ({job="otel-collector",__name__=~"otelcol_exporter_send_failed_(log_records|spans)"})
+          or 0 * max by (job, exporter) (otelcol_exporter_queue_capacity{job="otel-collector"})
+      - record: taskflow:telemetry_failures:increase5m
+        expr: |
+          sum by (job, signal) (increase(taskflow_observations_dropped_total{job=~"taskflow|notifications"}[5m]))
+          or increase(taskflow:exporter_failures:total[5m])
+
+      - alert: TaskFlowTargetDown
+        expr: up{job=~"taskflow|notifications|broker|broker-queues|otel-collector|loki|tempo"} == 0
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Prometheus no puede consultar {{ $labels.job }} ({{ $labels.instance }}).'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#disponibilidad
+      - alert: TaskFlowNotReady
+        expr: |
+          taskflow:readiness:success2m == 0
+          and (max by (job) (up{job=~"taskflow|notifications"}) == 1)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Se leen las métricas de {{ $labels.job }} pero faltan respuestas 2xx de /readyz.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#disponibilidad
+
+      - alert: TaskFlowHttpErrors
+        expr: taskflow:http_5xx:ratio5m > 0.05 and taskflow:http_requests:increase5m >= 100
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Más del 5 % de las peticiones a {{ $labels.job }} devuelven 5xx.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#http
+      - alert: TaskFlowHttpSlow
+        expr: taskflow:http_duration_seconds:p95_5m > 1 and taskflow:http_requests:increase5m >= 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'El p95 HTTP de {{ $labels.job }} supera un segundo.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#http
+
+      - alert: TaskFlowSmtpErrors
+        expr: taskflow:smtp_failures:ratio5m > 0.20 and taskflow:smtp_attempts:increase5m >= 10
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Más del 20 % de los intentos SMTP carecen de aceptación.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#smtp
+      - alert: TaskFlowSmtpSlow
+        expr: taskflow:smtp_duration_seconds:p95_5m > 5 and taskflow:smtp_attempts:increase5m >= 20
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'El p95 de los intentos SMTP supera cinco segundos.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#smtp
+
+      - alert: TaskFlowConsumerDisconnected
+        expr: |
+          (max(taskflow_rabbit_connected{job="notifications"}) == 0
+            or max(rabbitmq_detailed_queue_consumers{job="broker-queues",queue="taskflow.notifications"}) == 0)
+          and (max(up{job="notifications"}) == 1)
+        for: 1m
+        labels: { severity: warning, job: notifications }
+        annotations:
+          summary: 'Notificaciones está accesible pero carece de suscripción a RabbitMQ.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#rabbitmq
+      - alert: TaskFlowDeadLetters
+        expr: |
+          max by (job, queue) (rabbitmq_detailed_queue_messages{
+            job="broker-queues",queue="taskflow.notifications.dead"
+          }) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: 'Hay mensajes en la cola de errores {{ $labels.queue }}.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#rabbitmq
+
+      - alert: TaskFlowQueueBacklog
+        expr: |
+          max by (job, queue) (taskflow_queue_items{job=~"taskflow|notifications",state="ready"}) > 50
+          or max by (job, queue) (rabbitmq_detailed_queue_messages_ready{
+            job="broker-queues",queue="taskflow.notifications"
+          }) > 50
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Más de 50 elementos disponibles en {{ $labels.queue }} de {{ $labels.job }}.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#colas
+      - alert: TaskFlowQueueFailures
+        expr: |
+          max by (job, queue, state) (delta(taskflow_queue_items{
+            job=~"taskflow|notifications",state=~"failed|unknown"
+          }[5m])) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Aumentan los elementos en estado {{ $labels.state }} de {{ $labels.queue }}.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#colas
+
+      - alert: TaskFlowTelemetryFailures
+        expr: taskflow:telemetry_failures:increase5m > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: 'Se pierden datos de observabilidad en {{ $labels.job }}.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#telemetría

@@ -1,5 +1,6 @@
 package com.danidev.taskflow.notification.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.transport.telemetry.Telemetry
 import com.danidev.taskflow.notification.application.port.output.NotificationSchedule
 import com.danidev.taskflow.notification.domain.*
 import org.springframework.jdbc.core.JdbcTemplate
@@ -26,15 +27,15 @@ class JdbcNotificationSchedule(private val db: JdbcTemplate) : NotificationSched
 
     override fun schedule(taskId: UUID, reminderId: UUID, dueAt: Instant, sequence: Long) {
         db.update(
-            """INSERT INTO notification_delivery(task_id,reminder_id,due_at,next_attempt_at,event_sequence)
-               SELECT ?,?,?,?,? WHERE NOT EXISTS (
+            """INSERT INTO notification_delivery(task_id,reminder_id,due_at,next_attempt_at,event_sequence,trace_parent)
+               SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
                  SELECT 1 FROM notification_inbox WHERE cancelled_reminder=? OR completed_task=?
                )
                ON CONFLICT (reminder_id) DO UPDATE SET due_at=excluded.due_at, event_sequence=excluded.event_sequence,
-                 next_attempt_at=excluded.next_attempt_at, updated_at=clock_timestamp()
+                 next_attempt_at=excluded.next_attempt_at, trace_parent=excluded.trace_parent, updated_at=clock_timestamp()
                WHERE notification_delivery.state='PENDING' AND notification_delivery.task_id=excluded.task_id
                  AND notification_delivery.event_sequence<excluded.event_sequence""",
-            taskId, reminderId, Timestamp.from(dueAt), Timestamp.from(dueAt), sequence, reminderId, taskId,
+            taskId, reminderId, Timestamp.from(dueAt), Timestamp.from(dueAt), sequence, Telemetry.currentParent(), reminderId, taskId,
         )
     }
 

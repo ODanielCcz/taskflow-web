@@ -1,0 +1,797 @@
+{
+  "uid": "taskflow-ops",
+  "title": "TaskFlow · Diagnóstico y alertas",
+  "description": "Estado de los servicios, solicitudes, entregas SMTP, colas y telemetría en la red privada de TaskFlow.",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "API y entregas",
+      "url": "/d/taskflow",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Guía de alertas",
+      "url": "https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md",
+      "keepTime": false,
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Recogida de métricas",
+      "description": "Estado de la última consulta de Prometheus. Comprueba /readyz y el recorrido de entrega por separado.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 13,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (job) (up{job=~\"taskflow|notifications|broker|broker-queues|otel-collector|loki|tempo\"})",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Sin acceso",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Accesible",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Sondas de aplicación",
+      "description": "Una JVM está disponible cuando se observa alguna respuesta 2xx de /readyz en dos minutos. Al arrancar se necesitan al menos dos muestras.",
+      "gridPos": {
+        "x": 13,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:readiness:success2m",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Sin señal",
+                  "color": "orange"
+                },
+                "1": {
+                  "text": "Disponible",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Alertas de TaskFlow",
+      "description": "En espera mientras la condición sigue presente. Activas cuando alcanza el tiempo mínimo.",
+      "gridPos": {
+        "x": 19,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertname=~\"TaskFlow.*\",alertstate=\"firing\"}) or 0 * count(taskflow:readiness:success2m)",
+          "legendFormat": "Activas",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "count(ALERTS{alertname=~\"TaskFlow.*\",alertstate=\"pending\"}) or 0 * count(taskflow:readiness:success2m)",
+          "legendFormat": "En espera",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "value": null,
+                      "color": "green"
+                    },
+                    {
+                      "value": 1,
+                      "color": "orange"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Incidencias en curso",
+      "description": "Busca el nombre de la alerta en la guía para decidir cómo intervenir. Si faltan datos, comprueba Prometheus y la carga de las reglas.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 5
+      },
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS{alertname=~\"TaskFlow.*\",alertstate=~\"pending|firing\"} or on () label_replace(0 * count(taskflow:readiness:success2m), \"alertname\", \"Sin alertas en curso\", \"\", \"\")",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "alertname": 0,
+              "alertstate": 1,
+              "severity": 2,
+              "job": 3,
+              "queue": 4,
+              "state": 5,
+              "signal": 6,
+              "exporter": 7,
+              "instance": 8
+            },
+            "renameByName": {
+              "alertname": "Alerta",
+              "alertstate": "Situación",
+              "severity": "Gravedad",
+              "job": "Servicio",
+              "queue": "Cola",
+              "state": "Estado",
+              "signal": "Señal",
+              "exporter": "Exportador",
+              "instance": "Instancia"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Situación"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "pending": {
+                        "text": "En espera"
+                      },
+                      "firing": {
+                        "text": "Activa"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gravedad"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "warning": {
+                        "text": "Aviso"
+                      },
+                      "critical": {
+                        "text": "Crítica"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "title": "HTTP · peticiones por segundo",
+      "description": "Promedio de cinco minutos. Incluye rutas de negocio e internas identificadas. Notificaciones solo recibe sondas de gestión en la versión actual.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:http_requests:increase5m / 300",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "HTTP · latencia p95",
+      "description": "Percentil 95 de las solicitudes de los últimos cinco minutos, estimado sobre los intervalos del histograma. Umbral de aviso de un segundo.",
+      "gridPos": {
+        "x": 8,
+        "y": 10,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:http_duration_seconds:p95_5m",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "HTTP · respuestas 5xx",
+      "description": "Fracción de las solicitudes de aplicación con error del servidor en cinco minutos. Se excluyen los errores 4xx del numerador.",
+      "gridPos": {
+        "x": 16,
+        "y": 10,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:http_5xx:ratio5m",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 0.05,
+                "color": "red"
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "SMTP · intentos por minuto",
+      "description": "Promedio de los últimos cinco minutos. Incluye cada reintento del servicio de Notificaciones.",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:smtp_attempts:increase5m / 5",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "SMTP · duración p95",
+      "description": "Percentil 95 del tiempo de llamada al proveedor en cinco minutos. La espera previa en la cola se observa por separado.",
+      "gridPos": {
+        "x": 8,
+        "y": 17,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:smtp_duration_seconds:p95_5m",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "SMTP · sin aceptación",
+      "description": "Fracción de intentos retryable, rejected o unknown en los últimos cinco minutos. Comprueba los resultados inciertos antes de reenviar.",
+      "gridPos": {
+        "x": 16,
+        "y": 17,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:smtp_failures:ratio5m",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 0.2,
+                "color": "red"
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "PostgreSQL · trabajo disponible",
+      "description": "Filas listas para procesar. Cada réplica observa la misma base y se toma el máximo entre ellas.",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, queue) (taskflow_queue_items{job=~\"taskflow|notifications\",state=\"ready\"})",
+          "legendFormat": "{{job}} · {{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "PostgreSQL · incidencias conservadas",
+      "description": "Fallos e incertidumbre acumulados. La alerta detecta aumentos y se resuelve aunque se conserven las filas para revisión.",
+      "gridPos": {
+        "x": 8,
+        "y": 24,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (job, queue, state) (taskflow_queue_items{job=~\"taskflow|notifications\",state=~\"failed|unknown\"})",
+          "legendFormat": "{{job}} · {{queue}} · {{state}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "RabbitMQ · entrada y errores",
+      "description": "Los mensajes de la cola de errores quedan para revisión manual. El total de errores incluye mensajes en inspección pendientes de acuse.",
+      "gridPos": {
+        "x": 16,
+        "y": 24,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(rabbitmq_detailed_queue_messages_ready{job=\"broker-queues\",queue=\"taskflow.notifications\"})",
+          "legendFormat": "Listos"
+        },
+        {
+          "refId": "B",
+          "expr": "max(rabbitmq_detailed_queue_messages_unacked{job=\"broker-queues\",queue=\"taskflow.notifications\"})",
+          "legendFormat": "Sin acuse"
+        },
+        {
+          "refId": "C",
+          "expr": "max(rabbitmq_detailed_queue_messages{job=\"broker-queues\",queue=\"taskflow.notifications.dead\"})",
+          "legendFormat": "Cola de errores"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "PostgreSQL · presión de conexiones",
+      "description": "Conexiones ocupadas frente al máximo de cada grupo HikariCP y número de hilos esperando una conexión.",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job) (hikaricp_connections_active{job=~\"taskflow|notifications\"})",
+          "legendFormat": "{{job}} · activas"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (job) (hikaricp_connections_max{job=~\"taskflow|notifications\"})",
+          "legendFormat": "{{job}} · límite"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (job) (hikaricp_connections_pending{job=~\"taskflow|notifications\"})",
+          "legendFormat": "{{job}} · hilos en espera"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Recibos enviados a la API · 5 min",
+      "description": "Intentos para confirmar el resultado de una entrega. Un reintento del recibo no equivale a un nuevo envío SMTP.",
+      "gridPos": {
+        "x": 8,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (increase(taskflow_notification_receipts_total{job=\"notifications\"}[5m]))",
+          "legendFormat": "{{result}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Telemetría · fallos en 5 min",
+      "description": "Descartes de las JVM y fallos de exportación del Collector a Loki o Tempo. La pérdida de telemetría puede dejar huecos en otras vistas.",
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:telemetry_failures:increase5m{job=~\"taskflow|notifications\"}",
+          "legendFormat": "{{job}} · {{signal}}"
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:telemetry_failures:increase5m{job=\"otel-collector\"}",
+          "legendFormat": "{{exporter}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Operaciones recientes",
+      "description": "Abre una entrada para ver taskflow_result y, si hay traza, pulsa «Ver traza» en TraceID. Se muestran hasta 50 entradas de ambas aplicaciones.",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 9
+      },
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=~\"taskflow-api|taskflow-notifications\"}",
+          "queryType": "range",
+          "direction": "backward",
+          "maxLines": 50
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none",
+        "enableLogDetails": true
+      }
+    }
+  ]
+}

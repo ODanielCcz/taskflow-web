@@ -39,6 +39,9 @@ class JdbcReminders(private val db: JdbcTemplate) : ReminderRepository {
         if (saved != 1) throw InvalidPlan("Elige un momento futuro para el aviso.")
     }
 
-    override fun dismiss(actor: UUID, id: UUID) =
-        db.update("DELETE FROM task_reminders WHERE user_id=? AND id=?", actor, id) == 1
+    @Transactional
+    override fun dismiss(actor: UUID, id: UUID): Boolean {
+        db.recordActor(actor)
+        return db.update("DELETE FROM task_reminders WHERE user_id=? AND id=?", actor, id) == 1
+    }
 }

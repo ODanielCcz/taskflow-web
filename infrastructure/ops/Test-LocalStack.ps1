@@ -1,11 +1,11 @@
 #requires -Version 7.2
-param([int]$Port = 8443, [int]$Inbox = 8025, [int]$Grafana = 3000)
+param([int]$Port = 8443, [int]$Inbox = 8025, [int]$Grafana = 3000, [switch]$CheckTrace)
 $ErrorActionPreference = 'Stop'
 $base = "https://127.0.0.1:$Port"
 $address = "$([guid]::NewGuid())@example.org"
 $password = [guid]::NewGuid().ToString()
 $next = [guid]::NewGuid().ToString()
-function Invoke-LocalApi($method, $route, $expected, $body, $bearer) {
+function Invoke-LocalApi($method, $route, $expected, $body, $bearer, [ref]$TraceId) {
     $argsHttp = @{
         Uri = "$base/$route"
         Method = $method
@@ -21,6 +21,7 @@ function Invoke-LocalApi($method, $route, $expected, $body, $bearer) {
     if ($bearer) { $argsHttp.Headers = @{Authorization="Bearer $bearer"} }
     $response = Invoke-WebRequest @argsHttp
     if ([int]$response.StatusCode -ne $expected) { throw "$method $route HTTP $($response.StatusCode), esperado $expected" }
+    if ($null -ne $TraceId) { $TraceId.Value = [string]$response.Headers['X-Trace-Id'] }
     if ($expected -lt 400 -and $response.Content) {
         $data = $response.Content
         if ($data -is [byte[]]) { $data = [Text.Encoding]::UTF8.GetString($data) }
@@ -46,7 +47,8 @@ function Test-ReminderDelivery($token) {
     $title = "Prueba de entrega $([guid]::NewGuid())"
     $task = Invoke-LocalApi POST api/tasks 201 @{title=$title} $token
     $at = [DateTime]::UtcNow.AddSeconds(5).ToString('yyyy-MM-ddTHH:mm:ss')
-    Invoke-LocalApi PUT "api/tasks/$($task.id)/reminder" 204 @{localTime=$at; timeZone='UTC'} $token
+    $trace = $null
+    Invoke-LocalApi PUT "api/tasks/$($task.id)/reminder" 204 @{localTime=$at; timeZone='UTC'} $token -TraceId ([ref]$trace)
     for ($i=0; $i -lt 60; $i++) {
         $reminder = Invoke-LocalApi GET api/tasks/reminders 200 $null $token | Where-Object { $_.taskId -eq $task.id }
         if ($reminder.emailStatus -eq 'FAILED') { throw 'Falló la entrega del recordatorio.' }
@@ -58,7 +60,7 @@ function Test-ReminderDelivery($token) {
             if ($sent.Count -ne 1) { throw 'Se esperaba un único recordatorio en Mailpit.' }
             $mail = Invoke-RestMethod "http://127.0.0.1:$Inbox/api/v1/message/$($sent[0].ID)" -TimeoutSec 5
             if (!$mail.Text.Contains($title)) { throw 'El recordatorio no corresponde a la tarea de prueba.' }
-            return
+            return $trace
         }
         Start-Sleep -Seconds 2
     }
@@ -83,7 +85,7 @@ $verify = Read-LocalCode 'Verificar'
 Invoke-LocalApi POST api/auth/verify 204 @{code=$verify}
 $settings = Invoke-LocalApi GET api/users/me/settings 200 $null $login.accessToken
 if (!$settings.verified) { throw 'Correo sin verificar' }
-Test-ReminderDelivery $login.accessToken
+$deliveryTrace = Test-ReminderDelivery $login.accessToken
 Invoke-LocalApi POST api/auth/recovery 202 @{email=$address}
 $code = Read-LocalCode 'Restablecer'
 Invoke-LocalApi POST api/auth/reset 204 @{code=$code;newPassword=$next}
@@ -93,4 +95,10 @@ $renewed = Invoke-LocalApi POST api/auth/login 200 @{email=$address;password=$ne
 Invoke-LocalApi DELETE api/users/me 204 @{currentPassword=$next} $renewed.accessToken
 $health = Invoke-RestMethod "http://127.0.0.1:$Grafana/api/health"
 if ($health.database -ne "ok") { throw 'Grafana sin disponibilidad' }
+if ($CheckTrace) {
+    & node "$PSScriptRoot/check-trace.mjs" "$deliveryTrace" "$Grafana"
+    if ($LASTEXITCODE) { throw 'No se pudo correlacionar la entrega en Grafana.' }
+} elseif ($deliveryTrace) {
+    Write-Host "Identificador de traza asignado al recordatorio $deliveryTrace"
+}
 Write-Host 'HTTPS, rutas internas, recordatorio por RabbitMQ, recuperación, revocación, eliminación y Grafana correctos.'

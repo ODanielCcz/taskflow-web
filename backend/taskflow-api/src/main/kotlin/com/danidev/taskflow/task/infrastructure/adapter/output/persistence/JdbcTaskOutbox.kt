@@ -70,7 +70,7 @@ class JdbcTaskOutbox(private val db: JdbcTemplate) : TaskOutbox, ExpiredRecords,
         }
         return TaskMessage(
             row.uuid("event_id"), row.getTimestamp("occurred_at").toInstant(), event,
-            row.getInt("schema_version"), row.getLong("id"),
+            row.getInt("schema_version"), row.getLong("id"), row.getString("trace_parent"),
         )
     }
 }

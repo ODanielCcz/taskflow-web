@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function validateProduction({ api, notifications }, env) {
+export function validateProduction({ api, notifications, grafana }, env) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || ''))
     throw new Error('Repositorio de origen inválido.');
   const repository = 'ghcr.io/' + env.GITHUB_REPOSITORY.toLowerCase();
@@ -16,18 +16,26 @@ export function validateProduction({ api, notifications }, env) {
     ) {
       throw new Error('La referencia debe incluir el paquete esperado y su digest SHA-256.');
     }
+    const { TASKFLOW_OTLP_ENDPOINT: endpoint, TASKFLOW_TRACE_SAMPLE_RATE: rate } =
+      service.environment;
+    if (!['', 'http://otel-collector:4318'].includes(endpoint))
+      throw new Error('TASKFLOW_OTLP_ENDPOINT debe usar el Collector privado o permanecer vacío.');
+    if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(rate))
+      throw new Error('TASKFLOW_TRACE_SAMPLE_RATE debe estar entre 0 y 1.');
     if (service.environment.SMTP_TLS !== 'true') throw new Error('Producción requiere STARTTLS.');
   }
   const config = api.environment;
   const keys = [
     config.TASKFLOW_SERVICE_KEY,
     config.TASKFLOW_JWT_SECRET,
+    grafana.environment.GF_SECURITY_ADMIN_PASSWORD,
     config.TASKFLOW_RABBIT_PASSWORD,
     config.SPRING_DATASOURCE_PASSWORD,
     notifications.environment.SPRING_DATASOURCE_PASSWORD,
   ];
   if (
     !/^[!-~]{32,}$/.test(config.TASKFLOW_SERVICE_KEY) ||
+    keys.some((key) => !key) ||
     new Set(keys).size !== keys.length ||
     config.TASKFLOW_SERVICE_KEY !== notifications.environment.TASKFLOW_SERVICE_KEY
   ) {

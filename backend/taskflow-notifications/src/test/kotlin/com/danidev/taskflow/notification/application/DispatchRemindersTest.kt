@@ -27,7 +27,7 @@ class DispatchRemindersTest {
 
     private val queue = object : DeliveryQueue {
         override fun recover() = emptyMap<DeliveryState, Int>()
-        override fun claim() = ready.removeFirstOrNull()
+        override fun claim() = ready.removeFirstOrNull()?.let { DeliveryClaim(it) }
         override fun begin(reservation: Reservation) = owned
         override fun withhold(reservation: Reservation, permission: Authorization) = DeliveryState.SKIPPED
 

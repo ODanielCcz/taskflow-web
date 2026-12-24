@@ -16,7 +16,7 @@
     "check:backend": "node infrastructure/dev/gradle.mjs check",
     "check:api": "node infrastructure/dev/gradle.mjs check api",
     "check:notifications": "node infrastructure/dev/gradle.mjs check notifications",
-    "check:ops": "node --test infrastructure/ops/stack.test.mjs",
+    "check:ops": "node --test \"infrastructure/ops/*.test.mjs\"",
     "check:web": "npm --prefix frontend/taskflow-web run check",
     "check:dev": "node --test infrastructure/dev/environment.test.mjs",
     "check": "npm run check:dev && npm run check:backend && npm run check:web",

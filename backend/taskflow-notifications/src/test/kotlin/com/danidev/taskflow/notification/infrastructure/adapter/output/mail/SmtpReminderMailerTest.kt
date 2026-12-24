@@ -1,6 +1,10 @@
 package com.danidev.taskflow.notification.infrastructure.adapter.output.mail
 
 import com.danidev.taskflow.notification.application.port.output.MailOutcome
+import com.danidev.taskflow.testing.TraceRecorder
+import com.danidev.taskflow.transport.telemetry.Telemetry
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.trace.SpanKind
 import jakarta.mail.MessagingException
 import jakarta.mail.SendFailedException
 import jakarta.mail.internet.InternetAddress
@@ -9,6 +13,7 @@ import org.eclipse.angus.mail.util.MailConnectException
 import org.eclipse.angus.mail.util.SocketConnectException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -53,6 +58,25 @@ class SmtpReminderMailerTest {
         assertTrue(second.isMimeType("text/plain"))
         assertTrue(second.contentType.contains("UTF-8", ignoreCase = true))
         assertEquals("Tienes una tarea pendiente en TaskFlow.\n\n$title", second.content.toString().trimEnd().replace("\r\n", "\n"))
+    }
+
+    @Test
+    fun `SMTP stays local to the trace and exposes only the classified delivery outcome`() = TraceRecorder().use { recorder ->
+        recorder.telemetry.span("test", SpanKind.INTERNAL) {
+            for (code in listOf(250, 451, 554, -1)) {
+                val (_, message) = deliver("END", code, telemetry = recorder.telemetry)
+                assertNull(message.getHeader("traceparent"))
+                assertNull(message.getHeader("tracestate"))
+                assertNull(message.getHeader("baggage"))
+            }
+        }
+        val parent = recorder.spans.single { it.name == "test" }
+        val spans = recorder.spans.filter { it.name == "taskflow.reminders.smtp" }
+        assertEquals(listOf("accepted", "retryable", "rejected", "unknown"),
+            spans.map { it.attributes[AttributeKey.stringKey("taskflow.result")] })
+        assertTrue(spans.all { it.kind == SpanKind.CLIENT && it.traceId == parent.traceId && it.parentSpanId == parent.spanId })
+        val exported = recorder.spans.toString() + recorder.logs.toString()
+        assertTrue(listOf(from, address, title, deliveryId.toString()).none { exported.contains(it) })
     }
 
     @ParameterizedTest
@@ -123,7 +147,7 @@ class SmtpReminderMailerTest {
         }
     }, from)
 
-    private fun deliver(step: String, code: Int, id: UUID = deliveryId) =
+    private fun deliver(step: String, code: Int, id: UUID = deliveryId, telemetry: Telemetry = Telemetry.disabled) =
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
             val sender = JavaMailSenderImpl().apply {
                 host = server.inetAddress.hostAddress
@@ -134,7 +158,7 @@ class SmtpReminderMailerTest {
             }
             val received = FutureTask { server.accept().use { it.exchange(step, code) } }
             Thread.startVirtualThread(received)
-            val outcome = SmtpReminderMailer(sender, from).send(id, address, title)
+            val outcome = SmtpReminderMailer(sender, from, telemetry).send(id, address, title)
             outcome to sender.createMimeMessage(received.get(5, TimeUnit.SECONDS).byteInputStream())
         }
 

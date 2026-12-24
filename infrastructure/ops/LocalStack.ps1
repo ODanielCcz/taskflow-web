@@ -25,9 +25,9 @@ if ($Action -ne 'up') {
     return
 }
 
-# Prometheus and Grafana run as unprivileged users even with a private checkout.
+# The observability services read their configuration as unprivileged users.
 if (!$IsWindows) {
-    chmod -R a+rX "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml"
+    chmod -R a+rX "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml" "$PSScriptRoot/alerts" "$PSScriptRoot/observability"
     if ($LASTEXITCODE) { throw 'No se pudo preparar la configuración de métricas.' }
 }
 Invoke-StackCommand -Arguments ($compose + @('up','-d','--wait','db','notifications-db'))

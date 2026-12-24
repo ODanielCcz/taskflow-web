@@ -4,8 +4,10 @@ import com.danidev.taskflow.notification.application.ScheduleNotifications
 import com.danidev.taskflow.notification.domain.TaskMessage
 import com.danidev.taskflow.transport.amqp.TaskTopology
 import com.danidev.taskflow.transport.amqp.rabbitConnectionFactory
+import com.danidev.taskflow.transport.telemetry.Telemetry
 import com.rabbitmq.client.*
 import io.micrometer.core.instrument.MeterRegistry
+import io.opentelemetry.api.trace.SpanKind
 import jakarta.annotation.PreDestroy
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -22,6 +24,7 @@ class RabbitTaskListener(
     @Value("\${taskflow.rabbit.password}") password: String,
     private val metrics: MeterRegistry,
     private val schedule: ScheduleNotifications,
+    private val telemetry: Telemetry = Telemetry.disabled,
 ) : AutoCloseable {
     private val log = LoggerFactory.getLogger(javaClass)
     private val factory = rabbitConnectionFactory(host, port, username, password)
@@ -65,10 +68,22 @@ class RabbitTaskListener(
     }
 
     private fun receive(subscription: Subscription, delivery: Delivery) {
+        // Check the wire length before decoding an AMQP long string. Telemetry validates W3C v00.
+        val parent = when (val value = delivery.properties.headers?.get("traceparent")) {
+            is String -> value.takeIf { it.length == 55 }
+            is LongString -> value.takeIf { it.length() == 55L }?.toString()
+            else -> null
+        }
+        telemetry.span("taskflow.events.consume", SpanKind.CONSUMER, parent) {
+            consume(subscription, delivery)
+        }
+    }
+
+    private fun consume(subscription: Subscription, delivery: Delivery) {
         try {
             val message = TaskEventJson.decode(delivery.body)
             val outcome = if (message == null) "invalid" else project(subscription, message)
-            if (!subscription.active()) return
+            if (!subscription.active()) return Telemetry.result("interrupted")
             val tag = delivery.envelope.deliveryTag
             if (outcome == "ack") {
                 subscription.channel.basicAck(tag, false)
@@ -76,9 +91,11 @@ class RabbitTaskListener(
                 subscription.channel.basicReject(tag, false)
             }
             record(outcome)
+            Telemetry.result(outcome)
         } catch (failure: Exception) {
             // Leave the message unacknowledged. Replacing this channel causes a broker redelivery.
             subscription.cancelled = true
+            Telemetry.result("interrupted")
             if (failure is InterruptedException) Thread.currentThread().interrupt()
             log.warn("RabbitMQ delivery interrupted ({})", failure.javaClass.simpleName)
         }

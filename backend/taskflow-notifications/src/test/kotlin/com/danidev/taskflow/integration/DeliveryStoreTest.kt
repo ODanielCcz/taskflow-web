@@ -28,7 +28,7 @@ class DeliveryStoreTest : NotificationFixture() {
         assertNull(queue.claim())
         val first = db.queryForObject("SELECT delivery_id FROM notification_delivery", UUID::class.java)
         db.update("UPDATE notification_delivery SET next_attempt_at=now()")
-        val again = requireNotNull(queue.claim())
+        val again = requireNotNull(queue.claim()).reservation
         assertEquals(first, again.deliveryId)
         assertEquals(1, again.attempt)
     }
@@ -75,10 +75,10 @@ class DeliveryStoreTest : NotificationFixture() {
     @Test
     fun `a reclaimed reservation fences the previous worker and only one worker starts SMTP`() {
         consumer.accept(scheduled)
-        val first = requireNotNull(queue.claim())
+        val first = requireNotNull(queue.claim()).reservation
         assertNull(queue.claim())
         db.update("UPDATE notification_delivery SET lease_until=now()-interval '1 second' WHERE reminder_id=?", reminder)
-        val second = requireNotNull(queue.claim())
+        val second = requireNotNull(queue.claim()).reservation
         assertNotEquals(first.token, second.token)
         assertEquals(1, second.attempt)
         assertFalse(queue.begin(first))
@@ -93,7 +93,7 @@ class DeliveryStoreTest : NotificationFixture() {
     @Test
     fun `a crash after SMTP started is uncertain even if the previous worker responds later`() {
         consumer.accept(scheduled)
-        val item = requireNotNull(queue.claim())
+        val item = requireNotNull(queue.claim()).reservation
         assertTrue(queue.begin(item))
         assertNull(receipt())
         db.update("UPDATE notification_delivery SET lease_until=now()-interval '1 second' WHERE reminder_id=?", reminder)
@@ -108,7 +108,7 @@ class DeliveryStoreTest : NotificationFixture() {
     @Test
     fun `the previous receipt cannot change a replacement created during SMTP`() {
         consumer.accept(scheduled)
-        val item = requireNotNull(queue.claim())
+        val item = requireNotNull(queue.claim()).reservation
         assertTrue(queue.begin(item))
         val next = UUID.randomUUID()
         consumer.accept(message(ReminderCancelled(task, reminder), 2))

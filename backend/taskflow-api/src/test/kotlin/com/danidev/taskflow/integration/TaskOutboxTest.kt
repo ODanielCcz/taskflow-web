@@ -1,5 +1,11 @@
 package com.danidev.taskflow.integration
 
+import com.danidev.taskflow.task.infrastructure.adapter.output.persistence.recordActor
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import com.danidev.taskflow.testing.TraceRecorder
+import com.danidev.taskflow.transport.telemetry.Telemetry
+import io.opentelemetry.api.trace.SpanKind
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
 import org.awaitility.Awaitility.await
@@ -30,6 +36,30 @@ class TaskOutboxTest {
     @Autowired private lateinit var db: JdbcTemplate
     private val task = UUID.randomUUID()
     private val reminder = UUID.randomUUID()
+
+    @Autowired private lateinit var transactions: PlatformTransactionManager
+
+    @Test
+    fun `context survives commit without leaking into the next event on the same connection pool`() {
+        val legacy = requireNotNull(outbox.claim())
+        assertNull(legacy.message.traceParent)
+        assertTrue(outbox.acknowledge(legacy))
+        TraceRecorder().use { recorder ->
+            val expected = recorder.telemetry.span("schedule", SpanKind.SERVER) {
+                TransactionTemplate(transactions).executeWithoutResult {
+                    db.recordActor(UUID.randomUUID())
+                    prepare()
+                }
+                Telemetry.currentParent()
+            }
+            assertNotNull(expected)
+            val traced = requireNotNull(outbox.claim())
+            assertEquals(expected, traced.message.traceParent)
+            assertTrue(outbox.acknowledge(traced))
+            prepare()
+            assertNull(requireNotNull(outbox.claim()).message.traceParent)
+        }
+    }
 
     @BeforeEach
     fun prepare() {

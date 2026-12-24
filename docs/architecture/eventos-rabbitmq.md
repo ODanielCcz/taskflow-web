@@ -28,6 +28,7 @@ Una confirmación perdida puede producir varias copias. El identificador del eve
 | Clave de enrutamiento | `task.v1` |
 | Cola de entrada | `taskflow.notifications`, de cuórum, duradera, sin borrado automático |
 | Cola de errores | `taskflow.notifications.dead`, de cuórum y duradera. Se alcanza por el exchange predeterminado con la clave igual al nombre de la cola |
+| Cabecera AMQP opcional | `traceparent` de la publicación. [Correlación técnica](trazas-adaptadores.md) independiente del esquema v1 y de la deduplicación. |
 | Propiedades de publicación | `mandatory=true`, `delivery_mode=2`, `content_type=application/json`, `content_encoding=UTF-8`, `message_id` igual a `id` |
 
 Cualquiera de los dos servicios puede arrancar primero. Al abrir el canal, cada uno usa la [declaración común de las colas y el enlace](../../backend/transport/kotlin/com/danidev/taskflow/transport/amqp/TaskTopology.kt). Se crea la cola de errores antes de la principal. La cola de entrada usa `x-dead-letter-strategy=at-least-once` y `x-overflow=reject-publish`. RabbitMQ conserva el mensaje mientras espera que la cola de errores confirme su recepción. El límite `x-delivery-limit=5` acota las reentregas por cierre de canales. La cola de errores carece de una ruta automática de vuelta.

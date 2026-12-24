@@ -1,5 +1,10 @@
 global:
   scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - /etc/prometheus/alerts/*.rules.yml
+
 scrape_configs:
   - job_name: taskflow
     metrics_path: /actuator/prometheus
@@ -12,3 +17,42 @@ scrape_configs:
   - job_name: broker
     static_configs:
       - targets: ["broker:15692"]
+
+  # /metrics aggregates the normal queue and the dead-letter queue.
+  - job_name: broker-queues
+    metrics_path: /metrics/detailed
+    params:
+      vhost: ["/"]
+      family: [queue_coarse_metrics, queue_consumer_count]
+    static_configs:
+      - targets: ["broker:15692"]
+    metric_relabel_configs:
+      - source_labels: [queue]
+        regex: 'taskflow\.notifications(\.dead)?'
+        action: keep
+      - source_labels: [__name__]
+        regex: 'rabbitmq_detailed_queue_(messages|messages_ready|messages_unacked|consumers)'
+        action: keep
+
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'otelcol_exporter_(queue_size|queue_capacity|send_failed_log_records|send_failed_spans)'
+        action: keep
+  # Keep up and the build version, without indexing tenants, routes or storage internals.
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: loki_build_info
+        action: keep
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: tempo_build_info
+        action: keep

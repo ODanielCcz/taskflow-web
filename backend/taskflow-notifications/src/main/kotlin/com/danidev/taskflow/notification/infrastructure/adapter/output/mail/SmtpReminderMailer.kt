@@ -2,6 +2,8 @@ package com.danidev.taskflow.notification.infrastructure.adapter.output.mail
 
 import com.danidev.taskflow.notification.application.port.output.MailOutcome
 import com.danidev.taskflow.notification.application.port.output.ReminderMailer
+import com.danidev.taskflow.transport.telemetry.Telemetry
+import io.opentelemetry.api.trace.SpanKind
 import jakarta.mail.Message
 import jakarta.mail.MessagingException
 import jakarta.mail.NoSuchProviderException
@@ -30,8 +32,14 @@ import javax.net.ssl.SSLHandshakeException
 class SmtpReminderMailer(
     private val sender: JavaMailSender,
     @Value("\${taskflow.mail.from:no-reply@taskflow.local}") private val from: String,
+    private val telemetry: Telemetry = Telemetry.disabled,
 ) : ReminderMailer {
-    override fun send(deliveryId: UUID, address: String, title: String): MailOutcome {
+    override fun send(deliveryId: UUID, address: String, title: String): MailOutcome =
+        telemetry.span("taskflow.reminders.smtp", SpanKind.CLIENT) {
+            submit(deliveryId, address, title).also { Telemetry.result(it.name.lowercase()) }
+        }
+
+    private fun submit(deliveryId: UUID, address: String, title: String): MailOutcome {
         return try {
             val recipient = InternetAddress(address, true)
             val origin = InternetAddress(from, true)

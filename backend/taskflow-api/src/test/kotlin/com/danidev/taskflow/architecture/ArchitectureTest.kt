@@ -11,6 +11,13 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.web.bind.annotation.RestController
 
 class ArchitectureTest {
+    @Test
+    fun `business logic and published contracts are independent of the telemetry SDK`() {
+        noClasses().that().resideInAnyPackage("..domain..", "..application..", "..api..")
+            .should().dependOnClassesThat().resideInAnyPackage("io.opentelemetry..", "..transport.telemetry..")
+            .check(production)
+    }
+
     private companion object {
         val production = ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

@@ -14,11 +14,13 @@ class JdbcReceiptOutbox(private val db: JdbcTemplate) : ReceiptOutbox {
               SELECT reminder_id FROM notification_receipt_outbox
               WHERE failed_at IS NULL AND available_at<=statement_timestamp()
               ORDER BY available_at,reminder_id LIMIT 1 FOR UPDATE SKIP LOCKED
-           ) RETURNING *""",
+           ) RETURNING reminder_id, delivery_id, result, token,
+               (SELECT d.trace_parent FROM notification_delivery d
+                WHERE d.reminder_id=notification_receipt_outbox.reminder_id) AS trace_parent""",
         { r, _ ->
             val receipt = Receipt(
                 r.getObject("reminder_id", UUID::class.java), r.getObject("delivery_id", UUID::class.java),
-                ReceiptResult.valueOf(r.getString("result")),
+                ReceiptResult.valueOf(r.getString("result")), r.getString("trace_parent"),
             )
             PendingReceipt(receipt, r.getObject("token", UUID::class.java))
         },

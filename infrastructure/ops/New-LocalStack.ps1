@@ -55,6 +55,7 @@ try {
     "TASKFLOW_DB_PASSWORD=$(New-TaskFlowSecret)"
     "TASKFLOW_JWT_SECRET=$(New-TaskFlowSecret)"
     "GRAFANA_PASSWORD=$(New-TaskFlowSecret)"
+    'TASKFLOW_TRACE_SAMPLE_RATE=1.0'
     foreach ($name in $required) { "$name=$(New-TaskFlowSecret)" }
     'TASKFLOW_MAIL_FROM=no-reply@taskflow.local'
     'SMTP_HOST=mail'

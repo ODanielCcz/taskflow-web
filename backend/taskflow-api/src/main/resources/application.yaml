@@ -23,6 +23,8 @@ spring:
         writetimeout: 5000
 
 taskflow:
+  otlp.endpoint: ${TASKFLOW_OTLP_ENDPOINT:}
+  trace.sample-rate: ${TASKFLOW_TRACE_SAMPLE_RATE:1.0}
   service.key: ${TASKFLOW_SERVICE_KEY}
   rabbit:
     host: ${TASKFLOW_RABBIT_HOST:127.0.0.1}
@@ -34,6 +36,8 @@ management:
   health.mail.enabled: false
   endpoints.web.exposure.include: health,prometheus
   endpoint.health.probes.enabled: true
+  metrics.distribution.percentiles-histogram:
+    http.server.requests: true
   metrics.tags.application: taskflow
 
 server:

@@ -209,3 +209,51 @@ test('el entorno de la web y los servicios excluye los secretos heredados del la
     });
   }
 });
+
+test('OTLP es opcional y se configura en las dos JVM sin heredarlo en las pruebas aisladas', () => {
+  const local = {
+    TASKFLOW_OTLP_ENDPOINT: 'http://127.0.0.1:4318',
+    TASKFLOW_TRACE_SAMPLE_RATE: '1',
+  };
+  const config = developmentSettings(local, { TASKFLOW_TRACE_SAMPLE_RATE: '0.25' });
+  for (const service of [
+    (options) => apiEnvironment(config, '8090', options),
+    (options) => notificationsEnvironment(config, '8090', '8091', options),
+  ]) {
+    assert.equal(service().TASKFLOW_OTLP_ENDPOINT, local.TASKFLOW_OTLP_ENDPOINT);
+    assert.equal(service().TASKFLOW_TRACE_SAMPLE_RATE, '0.25');
+    assert.ok(!service({ isolated: true }).TASKFLOW_OTLP_ENDPOINT);
+    assert.ok(!service({ isolated: true }).TASKFLOW_TRACE_SAMPLE_RATE);
+  }
+  assert.ok(!developmentSettings(local, { TASKFLOW_OTLP_ENDPOINT: '' }).TASKFLOW_OTLP_ENDPOINT);
+  for (const endpoint of [
+    'http://user:pass@collector',
+    'file:///etc',
+    'http://host/path',
+    'http://host/path/..',
+    'http:collector',
+    'http://collector:4318/?',
+    'http://host/#',
+    'invalid',
+  ]) {
+    assert.throws(
+      () => developmentSettings({ TASKFLOW_OTLP_ENDPOINT: endpoint }, {}),
+      /OTLP_ENDPOINT/,
+    );
+  }
+  for (const rate of ['2', '-1', 'NaN', '0.25abc']) {
+    assert.throws(
+      () => developmentSettings({ TASKFLOW_TRACE_SAMPLE_RATE: rate }, {}),
+      /SAMPLE_RATE/,
+    );
+  }
+});
+
+test('la configuración OTLP no bloquea el frontend ni el apagado de Docker', () => {
+  const local = { TASKFLOW_TRACE_SAMPLE_RATE: 'invalid' };
+  for (const mode of ['web', 'stop']) {
+    const settings = developmentSettings(local, {}, mode);
+    assert.equal(settings.TASKFLOW_WEB_PORT, '4200');
+    assert.ok(!settings.TASKFLOW_TRACE_SAMPLE_RATE);
+  }
+});

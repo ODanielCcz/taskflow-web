@@ -4,7 +4,12 @@ import com.danidev.taskflow.notification.application.ReceiptOutcome
 import java.util.UUID
 
 enum class ReceiptResult { SENT, FAILED, OMITTED }
-data class Receipt(val reminderId: UUID, val deliveryId: UUID, val result: ReceiptResult)
+data class Receipt(
+    val reminderId: UUID,
+    val deliveryId: UUID,
+    val result: ReceiptResult,
+    val traceParent: String? = null,
+)
 data class PendingReceipt(val receipt: Receipt, val token: UUID)
 
 fun interface ReceiptSender {

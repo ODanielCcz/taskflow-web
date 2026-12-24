@@ -19,21 +19,22 @@ class DispatchReminders(
         var remaining = 50
         var unavailable = 0
         repeat(500) {
-            val item = queue.claim() ?: return
-            // No transaction or database lock is held while calling the API or SMTP.
-            val permission = current.authorize(item)
-            unavailable = if (permission == Authorization.Unavailable) unavailable + 1 else 0
-            if (permission is Authorization.Ready) {
-                if (queue.begin(item)) {
-                    metrics.result(deliver(item, permission))
-                    if (--remaining == 0) return
-                } else {
-                    metrics.result(DeliveryState.STALE)
+            val (item, parent) = queue.claim() ?: return
+            val state = metrics.observe(parent) {
+                // No transaction or database lock is held while calling the API or SMTP.
+                val permission = current.authorize(item)
+                unavailable = if (permission == Authorization.Unavailable) unavailable + 1 else 0
+                when {
+                    permission !is Authorization.Ready -> queue.withhold(item, permission)
+                    !queue.begin(item) -> DeliveryState.STALE
+                    else -> {
+                        remaining--
+                        deliver(item, permission)
+                    }
                 }
-            } else {
-                metrics.result(queue.withhold(item, permission))
-                if (unavailable >= 3) return
             }
+            metrics.result(state)
+            if (remaining == 0 || unavailable >= 3) return
         }
     }
 

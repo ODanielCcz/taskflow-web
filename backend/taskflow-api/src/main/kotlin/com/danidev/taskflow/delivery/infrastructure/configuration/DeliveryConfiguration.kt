@@ -1,5 +1,7 @@
 package com.danidev.taskflow.delivery.infrastructure.configuration
 
+import com.danidev.taskflow.infrastructure.HttpTelemetryFilter
+import com.danidev.taskflow.transport.telemetry.Telemetry
 import com.danidev.taskflow.delivery.application.ReminderDelivery
 import com.danidev.taskflow.delivery.application.port.output.RecipientAddress
 import com.danidev.taskflow.task.api.ReminderLookup
@@ -20,9 +22,15 @@ class DeliveryConfiguration {
         ReminderDelivery(reminders, receipts, recipients)
 
     @Bean
+    internal fun serviceKey(@Value("\${taskflow.service.key}") secret: String) = ServiceKey(secret)
+
+    @Bean
+    internal fun httpTelemetryFilter(telemetry: Telemetry, key: ServiceKey) =
+        HttpTelemetryFilter(telemetry, key::authorizes)
+
+    @Bean
     @Order(1)
-    fun deliverySecurity(http: HttpSecurity, @Value("\${taskflow.service.key}") secret: String): SecurityFilterChain {
-        val key = ServiceKey(secret)
+    internal fun deliverySecurity(http: HttpSecurity, key: ServiceKey): SecurityFilterChain {
         return http.securityMatcher("/internal/**")
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .requestCache { it.disable() }

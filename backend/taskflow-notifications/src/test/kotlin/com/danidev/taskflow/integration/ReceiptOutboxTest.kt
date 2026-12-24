@@ -1,5 +1,12 @@
 package com.danidev.taskflow.integration
 
+import com.danidev.taskflow.notification.application.DispatchReminders
+import com.danidev.taskflow.notification.infrastructure.adapter.output.metrics.MicrometerDeliveryMetrics
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import java.time.Clock
+import com.danidev.taskflow.testing.TraceRecorder
+import com.danidev.taskflow.transport.telemetry.Telemetry
+import io.opentelemetry.api.trace.SpanKind
 import com.danidev.taskflow.notification.application.ReceiptOutcome
 import com.danidev.taskflow.notification.application.PublishReceipts
 import com.danidev.taskflow.notification.application.port.output.*
@@ -10,6 +17,33 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 class ReceiptOutboxTest : NotificationFixture() {
     @Autowired private lateinit var outbox: ReceiptOutbox
+
+    @Test
+    fun `a rescheduled delivery follows the latest event across workers and the receipt retains the dispatch parent`() {
+        TraceRecorder().use { recorder ->
+            val telemetry = recorder.telemetry
+            telemetry.span("old", SpanKind.CONSUMER) { consumer.accept(scheduled) }
+            telemetry.span("new", SpanKind.CONSUMER) { consumer.accept(message(scheduled.event, 3)) }
+            telemetry.span("late", SpanKind.CONSUMER) { consumer.accept(message(scheduled.event, 2)) }
+            val metrics = MicrometerDeliveryMetrics(SimpleMeterRegistry(), telemetry)
+            val dispatch = DispatchReminders(
+                queue, current, { _, _, _ -> telemetry.span("smtp", SpanKind.CLIENT) { MailOutcome.ACCEPTED } },
+                metrics, Clock.systemUTC(),
+            )
+            dispatch.execute()
+            assertNull(Telemetry.currentParent())
+            val pending = requireNotNull(outbox.claim())
+            val newest = recorder.spans.single { it.name == "new" }
+            val send = recorder.spans.single { it.name == "taskflow.reminders.dispatch" }
+            val smtp = recorder.spans.single { it.name == "smtp" }
+            assertEquals(newest.spanId, send.parentSpanId)
+            assertEquals(newest.traceId, smtp.traceId)
+            assertEquals(send.spanId, smtp.parentSpanId)
+            assertEquals("00-${send.traceId}-${send.spanId}-01", pending.receipt.traceParent)
+            available()
+            assertEquals(pending.receipt, requireNotNull(outbox.claim()).receipt)
+        }
+    }
 
     @Test
     fun `an API outage retries only the durable receipt even after a lost acknowledgement`() {

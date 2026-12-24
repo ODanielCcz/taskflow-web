@@ -3,6 +3,8 @@ package com.danidev.taskflow.notification.infrastructure.adapter.output.http
 import com.danidev.taskflow.notification.application.ReceiptOutcome
 import com.danidev.taskflow.notification.application.port.output.*
 import com.danidev.taskflow.notification.domain.Reservation
+import com.danidev.taskflow.transport.telemetry.Telemetry
+import io.opentelemetry.api.trace.SpanKind
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import tools.jackson.core.JacksonException
@@ -21,6 +23,7 @@ import java.util.UUID
 class ReminderHttpClient(
     @Value("\${taskflow.api.url}") url: String,
     @Value("\${taskflow.service.key}") private val key: String,
+    private val telemetry: Telemetry = Telemetry.disabled,
 ) : CurrentReminder, ReceiptSender, AutoCloseable {
     private val base = URI.create(url).apply {
         require(scheme in setOf("http", "https") && host != null && userInfo == null)
@@ -37,7 +40,19 @@ class ReminderHttpClient(
         .version(HttpClient.Version.HTTP_1_1)
         .build()
 
-    override fun authorize(reservation: Reservation): Authorization {
+    override fun authorize(reservation: Reservation): Authorization =
+        telemetry.span("taskflow.reminders.authorize", SpanKind.CLIENT) {
+            val decision = requestAuthorization(reservation)
+            Telemetry.result(when (decision) {
+                is Authorization.Ready -> "ready"
+                Authorization.Defer -> "defer"
+                Authorization.Stop -> "stop"
+                Authorization.Unavailable -> "unavailable"
+            })
+            decision
+        }
+
+    private fun requestAuthorization(reservation: Reservation): Authorization {
         val response = exchange("POST", reservation.id, "authorize", mapOf(
             "deliveryId" to reservation.deliveryId.toString(), "taskId" to reservation.taskId.toString(),
             "dueAt" to reservation.dueAt.toString(),
@@ -65,7 +80,12 @@ class ReminderHttpClient(
         }
     }
 
-    override fun send(receipt: Receipt): ReceiptOutcome {
+    override fun send(receipt: Receipt): ReceiptOutcome =
+        telemetry.span("taskflow.reminders.receipt", SpanKind.CLIENT, receipt.traceParent) {
+            sendReceipt(receipt).also { Telemetry.result(it.name.lowercase()) }
+        }
+
+    private fun sendReceipt(receipt: Receipt): ReceiptOutcome {
         val response = exchange("PUT", receipt.reminderId, "receipt", mapOf(
             "deliveryId" to receipt.deliveryId.toString(), "result" to receipt.result.name,
         ))
@@ -83,6 +103,7 @@ class ReminderHttpClient(
             .timeout(Duration.ofSeconds(5))
             .header("X-TaskFlow-Service-Key", key)
             .header("Content-Type", "application/json")
+            .apply { Telemetry.currentParent()?.let { header("traceparent", it) } }
             .method(method, HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
             .build()
         return try {

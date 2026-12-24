@@ -8,6 +8,8 @@ Configura el mismo secreto aleatorio `TASKFLOW_SERVICE_KEY` en ambos procesos. U
 
 Envía JSON por la red privada, sin seguir redirecciones ni publicar estas rutas en el proxy del navegador. Protege el tráfico entre máquinas con TLS. Las respuestas llevan `Cache-Control` con `no-store`. Evita registrar cabeceras, cuerpos, direcciones y títulos.
 
+Ambas operaciones aceptan opcionalmente una única cabecera `traceparent` de la llamada HTTP de Notificaciones. Solo continúa una [traza](trazas-adaptadores.md) tras validar la identidad del servicio. Su ausencia, duplicidad o formato inválido da lugar a otra raíz y no cambia la decisión de negocio. El enlace de diagnóstico es independiente de la clave de acceso y de los identificadores del recibo.
+
 ## Autorizar un intento
 
 `POST /internal/v1/reminders/{id}/authorize` recibe el UUID del recordatorio en la ruta. El servicio conserva `taskId` y el instante exacto `dueAt` del evento. Genera `deliveryId` una sola vez por recordatorio y lo reutiliza en los reintentos y recibos. El `Message-ID` de SMTP sigue usando el UUID del recordatorio para mantener la compatibilidad con V12.

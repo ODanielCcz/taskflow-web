@@ -1,6 +1,6 @@
 # Calendario, repetición y avisos personales
 
-Estas funciones usan la API de TaskFlow con las migraciones V8 a V15. El [servicio de recordatorios](../../docs/fase-3.md) se comunica con la API de forma privada. Angular conserva las mismas rutas y estados. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
+La planificación se implementó en la API con las migraciones V8 a V15. V16 permite [seguir un aviso en Grafana](../../docs/operations/telemetria.md) desde la respuesta a `PUT /api/tasks/{id}/reminder`. El [servicio de recordatorios](../../docs/fase-3.md) se comunica con la API de forma privada. Angular conserva las mismas rutas y estados. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
 
 ## Crear una serie
 

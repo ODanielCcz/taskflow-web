@@ -1,5 +1,7 @@
 package com.danidev.taskflow.notification.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.notification.application.port.output.DeliveryClaim
+import com.danidev.taskflow.transport.telemetry.Telemetry
 import com.danidev.taskflow.notification.application.port.output.Authorization
 import com.danidev.taskflow.notification.application.port.output.DeliveryQueue
 import com.danidev.taskflow.notification.domain.DeliveryDecision
@@ -42,7 +44,7 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
         ).filterValues { it > 0 }
     }
 
-    override fun claim(): Reservation? = db.query(
+    override fun claim(): DeliveryClaim? = db.query(
         """UPDATE notification_delivery
            SET state='RESERVED', authorization_started=true, token=gen_random_uuid(), lease_until=clock_timestamp()+interval '1 minute',
                updated_at=clock_timestamp()
@@ -52,23 +54,24 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
                AND ((state IN ('PENDING','RETRY') AND next_attempt_at<=statement_timestamp())
                   OR (state='RESERVED' AND lease_until<=statement_timestamp()))
              ORDER BY next_attempt_at,reminder_id LIMIT 1 FOR UPDATE SKIP LOCKED
-           ) RETURNING reminder_id, token, attempts, due_at, task_id, delivery_id""",
+           ) RETURNING reminder_id, token, attempts, due_at, task_id, delivery_id, trace_parent""",
         { r, _ ->
-            Reservation(
+            val reservation = Reservation(
                 r.getObject("reminder_id", UUID::class.java), r.getObject("token", UUID::class.java),
                 r.getInt("attempts") + 1, r.getTimestamp("due_at").toInstant(),
                 r.getObject("task_id", UUID::class.java), r.getObject("delivery_id", UUID::class.java),
             )
+            DeliveryClaim(reservation, r.getString("trace_parent"))
         },
     ).singleOrNull()
 
     // A delayed authorization cannot overtake a cancellation or a newer worker.
     override fun begin(reservation: Reservation) = db.update(
-        """UPDATE notification_delivery SET state='SENDING', attempts=attempts+1,
+        """UPDATE notification_delivery SET state='SENDING', attempts=attempts+1, trace_parent=coalesce(?,trace_parent),
                lease_until=clock_timestamp()+interval '2 minutes', updated_at=clock_timestamp()
            WHERE reminder_id=? AND token=? AND state='RESERVED' AND lease_until>clock_timestamp()
              AND due_at BETWEEN clock_timestamp()-interval '15 minutes' AND clock_timestamp()""",
-        reservation.id, reservation.token,
+        Telemetry.currentParent(), reservation.id, reservation.token,
     ) == 1
 
     override fun withhold(reservation: Reservation, permission: Authorization): DeliveryState {
@@ -76,6 +79,7 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
         val defer = permission == Authorization.Defer && reservation.attempt == 1
         val state = db.queryForList(
             """UPDATE notification_delivery SET token=NULL, lease_until=NULL, updated_at=clock_timestamp(),
+                   trace_parent=coalesce(?,trace_parent),
                    next_attempt_at=least(statement_timestamp()+? * interval '1 second',due_at+interval '15 minutes'),
                    state=CASE
                        WHEN due_at<=statement_timestamp()-interval '15 minutes'
@@ -84,7 +88,8 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
                        WHEN ? THEN 'PENDING'
                        ELSE 'SKIPPED' END
                WHERE reminder_id=? AND token=? AND state='RESERVED' RETURNING state""",
-            String::class.java, if (unavailable) 5 else 60, unavailable, unavailable || defer, reservation.id, reservation.token,
+            String::class.java, Telemetry.currentParent(), if (unavailable) 5 else 60, unavailable, unavailable || defer,
+            reservation.id, reservation.token,
         ).singleOrNull() ?: return DeliveryState.STALE
         return when (state) {
             "PENDING", "RETRY" -> if (unavailable) DeliveryState.UNAVAILABLE else DeliveryState.DEFERRED

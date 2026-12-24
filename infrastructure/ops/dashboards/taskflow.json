@@ -7,10 +7,19 @@
     "from": "now-1h",
     "to": "now"
   },
+  "links": [
+    {
+      "type": "link",
+      "title": "Diagnóstico y alertas",
+      "url": "/d/taskflow-ops",
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "panels": [
     {
       "id": 1,
-      "title": "Disponibilidad",
+      "title": "Disponibilidad de las métricas",
       "gridPos": {
         "w": 12,
         "h": 8,
@@ -28,7 +37,8 @@
           "refId": "A",
           "legendFormat": "{{job}}"
         }
-      ]
+      ],
+      "description": "Un valor de 1 confirma que Prometheus pudo leer el objetivo. Consulta la vista de diagnóstico para ver las alertas y los almacenes de telemetría."
     },
     {
       "id": 2,
@@ -46,10 +56,17 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"taskflow\"}[2m])) by (status)",
-          "refId": "A"
+          "expr": "sum by (job, status) (rate(http_server_requests_seconds_count{job=~\"taskflow|notifications\",uri=~\"/(api|internal)/.*\"}[2m]))",
+          "refId": "A",
+          "legendFormat": "{{job}} · {{status}}"
         }
-      ]
+      ],
+      "description": "Solo rutas de aplicación identificadas bajo /api/ y /internal/. Las sondas de salud y las peticiones de métricas quedan fuera.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      }
     },
     {
       "id": 3,
@@ -110,10 +127,17 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_seconds_sum{job=\"taskflow\"}[2m])) / sum(rate(http_server_requests_seconds_count{job=\"taskflow\"}[2m]))",
-          "refId": "A"
+          "expr": "sum by (job) (rate(http_server_requests_seconds_sum{job=~\"taskflow|notifications\",uri=~\"/(api|internal)/.*\"}[2m])) / (sum by (job) (rate(http_server_requests_seconds_count{job=~\"taskflow|notifications\",uri=~\"/(api|internal)/.*\"}[2m])) > 0)",
+          "refId": "A",
+          "legendFormat": "{{job}}"
         }
-      ]
+      ],
+      "description": "Media HTTP ponderada por solicitudes de aplicación en dos minutos. El panel de diagnóstico muestra el percentil 95 de los histogramas.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
     },
     {
       "id": 6,
@@ -152,8 +176,8 @@
       },
       "targets": [
         {
-          "expr": "max by (queue, state) (taskflow_queue_items{job=~\"taskflow|notifications\"})",
-          "legendFormat": "{{queue}} · {{state}}",
+          "expr": "max by (job, queue, state) (taskflow_queue_items{job=~\"taskflow|notifications\"})",
+          "legendFormat": "{{job}} · {{queue}} · {{state}}",
           "refId": "A"
         }
       ],
@@ -221,12 +245,17 @@
       },
       "targets": [
         {
-          "expr": "sum by (outcome) (rate(taskflow_notification_smtp_seconds_sum{job=\"notifications\"}[5m])) / sum by (outcome) (rate(taskflow_notification_smtp_seconds_count{job=\"notifications\"}[5m]))",
+          "expr": "sum by (outcome) (rate(taskflow_notification_smtp_seconds_sum{job=\"notifications\"}[5m])) / (sum by (outcome) (rate(taskflow_notification_smtp_seconds_count{job=\"notifications\"}[5m])) > 0)",
           "legendFormat": "{{outcome}}",
           "refId": "A"
         }
       ],
-      "description": "Promedio de los intentos de los últimos cinco minutos. Solo se muestra cuando hay actividad."
+      "description": "Promedio de los intentos de los últimos cinco minutos. Solo se muestra cuando hay actividad.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
     },
     {
       "id": 11,
@@ -254,7 +283,7 @@
           "refId": "B"
         }
       ],
-      "description": "Mensajes en las colas del broker. Un crecimiento sostenido puede indicar que el consumidor se ha detenido."
+      "description": "El total incluye la cola de errores. La vista de diagnóstico separa los avisos en espera, los acuses pendientes y los mensajes para revisión."
     },
     {
       "id": 12,

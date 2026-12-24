@@ -82,6 +82,12 @@ Los controladores de navegador y JSON comparten [LoginService](../../backend/tas
 
 `OperationalSecurity` gestiona las condiciones HTTP y las métricas. `AccessAttempts` decide si se admite otro intento y registra el evento mediante `AttemptStore`. La limpieza programada llama a `PurgeExpiredRecords` y cada módulo retira sus propios registros caducados.
 
+### Observabilidad en los adaptadores
+
+El [bloque 4.1](../fase-4-1.md) concentra el SDK de OpenTelemetry y sus exportadores en `backend/transport`. Los adaptadores HTTP, AMQP, JDBC y SMTP enlazan el contexto en cada frontera. `DeliveryClaim` agrupa la reserva de dominio y los datos de correlación del puerto. `DeliveryMetrics.observe` ejecuta el intento en el contexto del registro reclamado. El núcleo se ocupa del permiso, el presupuesto de intentos y el resultado.
+
+Las dos suites de ArchUnit prohíben dependencias del SDK y de `transport.telemetry` desde dominio, aplicación y contratos publicados. Los [nombres y resultados de los tramos](trazas-adaptadores.md) son técnicos y no alteran el JSON v1 ni la decisión de envío.
+
 ## Cómo añadir un caso de uso
 
 1. Elige el módulo propietario y escribe un ejemplo del comportamiento esperado. Si cambia una regla de negocio, pruébala en el dominio.

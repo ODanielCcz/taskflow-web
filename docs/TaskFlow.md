@@ -1,10 +1,10 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 3 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.1 · 24 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
-Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [los cambios de la fase 3](fase-3.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
+Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [observabilidad entre servicios](fase-4-1.md), [la separación de Notificaciones](fase-3.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
 
 ## Índice
 
@@ -120,8 +120,9 @@ En cada proyecto los scripts de base de datos residen en `src/main/resources/db/
 | V13 | Identidad de entrega y cierre de recibos de la API |
 | V14 | Validación del traslado y archivo de las dos tablas de V12 en `taskflow_v12` |
 | V15 | Al mover un aviso a una hora repetida, usar la primera aparición tanto en la tarea como en el evento |
+| V16 | Contexto de la petición guardado junto al evento de salida de Tareas |
 
-La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
+La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. V3 conserva el contexto de la entrega para el trabajador y los recibos. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
 V4 se preparó teniendo en cuenta que las tareas previas necesitarían propietario. La base de desarrollo estaba vacía de tareas en esa etapa. V7 se verificó con un usuario y una tarea antes y después.
 
@@ -430,7 +431,15 @@ docker start taskflow-stack-mail-1
 
 ## 8. Pruebas y rendimiento
 
+### Observabilidad entre servicios
+
+El [bloque 4.1](fase-4-1.md) incorpora trazas y registros de operación con OpenTelemetry. La API crea el contexto de la solicitud. V16 en Tareas y V3 en Notificaciones conservan el identificador técnico a través de los cambios de trabajador, incluida la entrega diferida. La autorización de envíos sigue comprobando la clave de servicio. El esquema JSON de eventos mantiene la versión 1.
+
+Prometheus observa siete objetivos y evalúa once [alertas](operations/metricas-alertas.md). Grafana permite pasar de un registro de Loki a una traza de Tempo y volver a los registros del servicio. La [guía de diagnóstico](operations/telemetria.md) muestra cómo localizar un envío y cómo distinguir un problema de telemetría de un problema de entrega.
+
 ### Verificación del monorepo
+
+Usa `npm run check:ops` para validar las configuraciones, los paneles y las reglas. Con la pila HTTPS local activa, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace` comprueba en Grafana el recorrido completo de un recordatorio enviado a Mailpit.
 
 La [bitácora de fase 3](fase-3.md#verificación) recoge las pruebas del contrato HTTP, la migración desde V12, la recuperación ante fallos, el navegador, las dos JVM y el ensayo de carga con varios consumidores. Los resultados previos se conservan en [fase 2](fase-2.md#verificación) y [fase 1](fase-1.md#comprobaciones-de-la-integración).
 
@@ -474,7 +483,7 @@ Consulta los pasos de [organización](../frontend/taskflow-web/ORGANIZACION.md),
 
 ### Mediciones históricas del bloque D
 
-Estos resultados y comandos corresponden al cierre del bloque D. Los resultados actuales están en la [guía de fase 3](fase-3.md). Para probar la solución actual usa las guías de cada funcionalidad.
+Estos resultados y comandos corresponden al cierre del bloque D. Los resultados de la separación están en [fase 3](fase-3.md) y la comprobación de observabilidad en el [bloque 4.1](fase-4-1.md). Para probar la solución actual usa las guías de cada funcionalidad.
 
 | Comprobación local | Resultado |
 |---|---:|
@@ -516,7 +525,7 @@ EXPLAIN ANALYZE utilizó `tasks_active_priority` en la consulta de prioridad y `
 
 La rama de trabajo principal es `main`. El monorepo conserva la licencia de TaskFlow en la raíz y en cada aplicación. El código de desarrollo y el de los contenedores comparten los contratos de transporte y las migraciones.
 
-El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el frontend y los dos servicios. La integración consume los dos JAR verificados. La publicación de las imágenes y el despliegue mantienen activación manual desde la rama predeterminada. Las mediciones de fase 3 se ejecutaron localmente.
+El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el frontend y los dos servicios. La integración consume los dos JAR verificados. La publicación de las imágenes y el despliegue mantienen activación manual desde la rama predeterminada. La prueba HTTPS comprueba las fuentes de Grafana y la correlación entre los dos procesos. Las mediciones de fase 3 y las verificaciones del bloque 4.1 se hicieron en laboratorio.
 
 ### Commits relevantes del backend
 
@@ -547,6 +556,7 @@ El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el fro
 ### Licencia y materiales
 
 - [Guía del monorepo](../README.md)
+- [Bloque 4.1 y observabilidad](fase-4-1.md) · [Métricas y alertas](operations/metricas-alertas.md) · [Telemetría](operations/telemetria.md)
 - [Fase 3 y migración de notificaciones](fase-3.md)
 - [Cambios de fase 2 y hoja de ruta](fase-2.md)
 - [Contratos de notificaciones](architecture/contratos-recordatorios.md)
@@ -609,9 +619,9 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 
 ## 11. Próximas entregas
 
-### Después de la fase 3
+### Después del bloque 4.1
 
-La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios. La fase 4 se centra en la operación en producción. Hay que definir el tiempo de entrega esperado, medirlo con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. Hay que definir el tiempo de entrega esperado, medirlo con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
 
 Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
 
@@ -621,4 +631,4 @@ Si los usuarios necesitan invitaciones externas, avisos del sistema, varios avis
 
 ### Producción
 
-La prueba HTTPS se realizó en un entorno local con certificado de laboratorio, Mailpit, Grafana y Prometheus. Una publicación en Internet requiere destino de alojamiento, dominio, DNS, certificados renovables, claves exclusivas, SMTP y una política de respaldo y recuperación. El [procedimiento de operación](operations/modulos-9-14.md) documenta el punto de partida.
+La prueba HTTPS se realizó en un entorno local con certificado de laboratorio, Mailpit, Grafana, Prometheus, OpenTelemetry Collector, Loki y Tempo. Una publicación en Internet requiere destino de alojamiento, dominio, DNS, certificados renovables, claves exclusivas, SMTP y una política de respaldo y recuperación. El [procedimiento de operación](operations/modulos-9-14.md) documenta el punto de partida.

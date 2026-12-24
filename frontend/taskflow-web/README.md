@@ -20,7 +20,7 @@ npm ci
 npm start
 ```
 
-Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --proxy-config proxy.stack.local.json`. El cliente requiere las migraciones de Flyway hasta V15 en la API y V2 en [Notificaciones](../../backend/taskflow-notifications/README.md) para los recordatorios por correo, las consultas del dashboard y la sesión con `X-TaskFlow-Web`. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
+Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --proxy-config proxy.stack.local.json`. En el [bloque 4.1](../../docs/fase-4-1.md) Flyway llega a V16 en la API y V3 en [Notificaciones](../../backend/taskflow-notifications/README.md). Cuando la respuesta de la API incluye `X-Trace-Id`, puedes copiarlo desde la pestaña Red del navegador para consultar Tempo. Los contratos de sesión con `X-TaskFlow-Web`, tareas y recordatorios se mantienen. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
 
 ## Docker
 

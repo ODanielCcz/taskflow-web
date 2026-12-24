@@ -9,4 +9,5 @@ data class TaskMessage(
     val event: TaskEvent,
     val schemaVersion: Int,
     val sequence: Long,
+    val traceParent: String? = null,
 )

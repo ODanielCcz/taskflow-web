@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.transport.telemetry.Telemetry
 import com.danidev.taskflow.task.application.exception.ProjectClosed
 import com.danidev.taskflow.task.application.exception.TaskAccessDenied
 import com.danidev.taskflow.task.application.exception.TaskNotFoundException
@@ -11,7 +12,10 @@ internal const val VISIBLE = "(owner_id=? OR project_id IN (SELECT project_id FR
 internal const val EDITABLE = "(owner_id=? OR project_id IN (SELECT project_id FROM project_members WHERE user_id=? AND role='EDITOR'))"
 
 internal fun JdbcTemplate.recordActor(actor: UUID) {
-    queryForObject("SELECT set_config('taskflow.actor', ?, true)", String::class.java, actor.toString())
+    query(
+        "SELECT set_config('taskflow.actor', ?, true), set_config('taskflow.traceparent', ?, true)",
+        { _, _ -> Unit }, actor.toString(), Telemetry.currentParent().orEmpty(),
+    )
 }
 
 internal fun JdbcTemplate.projectOwner(project: UUID, actor: UUID): UUID {

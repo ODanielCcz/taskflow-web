@@ -22,14 +22,16 @@ El archivo ignorado `.local/stack.env` contiene claves independientes para las b
 | Web y API | `https://localhost:8443/login` y `https://localhost:8443/api` |
 | Disponibilidad de la API | `https://localhost:8443/actuator/health` |
 | Mailpit | `http://127.0.0.1:8025` |
-| Grafana | `http://127.0.0.1:3000/d/taskflow` |
+| Grafana | [Operación](http://127.0.0.1:3000/d/taskflow) y [diagnóstico y alertas](http://127.0.0.1:3000/d/taskflow-ops) |
+| OpenTelemetry Collector | `otel-collector:4318`, receptor OTLP/HTTP privado de ambas JVM |
+| Loki y Tempo | `loki:3100` y `tempo:3200`, acceso por Grafana en la red de telemetría |
 | DBeaver con `taskflow` | `127.0.0.1:55433` y `TASKFLOW_DB_PASSWORD` |
 | DBeaver con `notifications` | `127.0.0.1:55435` y `TASKFLOW_NOTIFICATIONS_DB_PASSWORD` |
 | Prometheus | `prometheus:9090` en la red de métricas |
 | Métricas de las dos JVM | `api:9091` y `notifications:9091` en la red de métricas |
 | RabbitMQ | AMQP en `broker:5672` y métricas en `broker:15692`, sin puertos publicados |
 
-Para apagar la pila local usa `.\infrastructure\ops\LocalStack.ps1 down`. Se conservan las dos bases, RabbitMQ, Grafana y las series de Prometheus. Tras cambiar el código usa `Start-TaskFlow.ps1` para volver a compilar las dos aplicaciones. Conserva los secretos junto a sus respaldos. Cambiar solo las variables del entorno no cambia las contraseñas almacenadas en volúmenes existentes.
+Para apagar la pila local usa `.\infrastructure\ops\LocalStack.ps1 down`. Se conservan las dos bases, RabbitMQ, Grafana, Prometheus y los volúmenes de Loki y Tempo. Estos dos últimos tienen una retención configurada de siete días. Tras cambiar el código usa `Start-TaskFlow.ps1` para volver a compilar las dos aplicaciones. Conserva los secretos junto a sus respaldos. Cambiar solo las variables del entorno no cambia las contraseñas almacenadas en volúmenes existentes.
 
 ## Actualizar desde V12
 
@@ -121,7 +123,7 @@ En el perfil `prod`, Nginx termina TLS, sobrescribe las cabeceras de reenvío y 
 
 ### Integración y publicación
 
-El flujo `.github/workflows/taskflow.yml` se ejecuta en solicitudes de cambio y envíos a GitHub. Comprueba Angular, los dos módulos de Gradle y el aislamiento de Compose. Después prueba la pila HTTPS, la carga con datos desechables y la integración de Chromium y recuperación con los dos JAR verificados. Conserva los informes de ambos servicios y los JAR como artefactos.
+El flujo `.github/workflows/taskflow.yml` se ejecuta en solicitudes de cambio y envíos a GitHub. Comprueba Angular, los dos módulos de Gradle, el aislamiento de Compose, las consultas y la activación y recuperación de alertas con `promtool`. Después prueba la pila HTTPS, la carga con datos desechables y la integración de Chromium y recuperación con los dos JAR verificados. Conserva los informes de ambos servicios y los JAR como artefactos.
 
 La publicación es opcional. Requiere `Run workflow` en la rama predeterminada con `deploy` activado. El trabajo `publish` carga las dos imágenes probadas, las publica en GHCR y obtiene sus referencias por digest. La imagen de la API conserva el nombre del repositorio. La del segundo servicio añade `-notifications`. La publicación de imágenes se limita a estos dos servicios. La web Angular de laboratorio se añade con `compose.web.yaml`.
 
@@ -132,12 +134,16 @@ Antes de habilitar el despliegue prepara los siguientes elementos.
 3. Prepara `/etc/taskflow/production.env` con permisos restringidos siguiendo `.env.example`. Usa secretos aleatorios distintos para `TASKFLOW_DB_PASSWORD`, `TASKFLOW_NOTIFICATIONS_DB_PASSWORD`, `TASKFLOW_RABBIT_PASSWORD`, `TASKFLOW_JWT_SECRET`, `TASKFLOW_SERVICE_KEY` y `GRAFANA_PASSWORD`. La clave JWT requiere 32 bytes en Base64 y la clave interna al menos 32 caracteres. Configura un directorio TLS absoluto con `cert.pem`, su cadena completa y `key.pem`. Requiere STARTTLS con `SMTP_TLS=true` y usa un proveedor y remitente autorizados. Mailpit queda fuera de producción.
 4. Comprueba los respaldos y las migraciones antes de aprobar el trabajo. El nombre `taskflow-stack` pertenece a una única instalación. Para la primera separación de bases aplica el [procedimiento de V12](#actualizar-desde-v12).
 
-El script `infrastructure/ops/deploy.sh` valida la configuración, los nombres de los dos paquetes GHCR y sus digest completos. Descarga las imágenes y prepara las bases. Espera la disponibilidad de la API y actualiza el proxy y la monitorización. Después comprueba el arranque del servicio de notificaciones y del broker. Solo registra la pareja en `/opt/taskflow/deployed-image.txt` al obtener un estado `UP` por HTTPS. Ante un fallo, revisa los servicios y los datos antes de intentar una reversión manual.
+El script `infrastructure/ops/deploy.sh` valida la configuración, los nombres de los dos paquetes GHCR y sus digest completos. Descarga las dos imágenes y los auxiliares ausentes antes de preparar las bases. Actualiza las JVM respetando el orden de disponibilidad de PostgreSQL, la API y el broker. Después recrea el proxy y los servicios de observabilidad para que lean las configuraciones montadas. Solo registra la pareja en `/opt/taskflow/deployed-image.txt` al obtener un estado `UP` por HTTPS. Ante un fallo, revisa los servicios y los datos antes de intentar una reversión manual.
 
 ### Observabilidad
 
-Grafana usa el usuario `admin` y `GRAFANA_PASSWORD`. Se conservan los diez paneles de la API, las colas y la entrega SMTP. Tres paneles adicionales muestran los mensajes listos y sin confirmar en RabbitMQ, la conexión y los consumidores, y la publicación y el consumo por resultado.
+Grafana usa el usuario `admin` y `GRAFANA_PASSWORD`. Mantén esa contraseña separada de la clave de servicio, JWT, RabbitMQ y las bases. En producción la exportación HTTP se dirige a `http://otel-collector:4318` o se desactiva mediante `TASKFLOW_OTLP_ENDPOINT=`. Elige `TASKFLOW_TRACE_SAMPLE_RATE` entre `0` y `1`. Los puertos de Collector, Loki y Tempo quedan sin publicar.
 
-- En Prometheus consulta `up` con los trabajos `taskflow`, `notifications` y `broker`. Si desaparece una serie, confirma primero el estado del contenedor y la red de métricas.
+Consulta [diagnóstico y alertas](metricas-alertas.md) y [cómo seguir un envío](telemetria.md). Con el muestreo local predeterminado, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace` comprueba la respuesta de la API, el aviso en Mailpit, las dos fuentes, los enlaces y la correlación en Grafana.
+
+En el panel original se conservan los diez paneles de la API, las colas y la entrega SMTP. Tres paneles adicionales muestran los mensajes listos y sin confirmar en RabbitMQ, la conexión y los consumidores, y la publicación y el consumo por resultado.
+
+- En Prometheus consulta `up` con los trabajos `taskflow`, `notifications`, `broker`, `broker-queues`, `otel-collector`, `loki` y `tempo`. Si desaparece una serie, confirma primero el estado del contenedor y la red de métricas.
 - El arranque de la API solo depende de su PostgreSQL. Si RabbitMQ está caído, revisa el contador de eventos pendientes, la conexión del consumidor y la cola del broker al recuperarse.
 - En notificaciones, `taskflow_queue_items` separa envíos y recibos. Si se acumulan recibos, revisa la comunicación privada con la API antes de reenviar un correo. Consulta la [guía SMTP](notificaciones-smtp.md) para los resultados inciertos y los reintentos.

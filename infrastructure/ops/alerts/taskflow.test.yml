@@ -1,0 +1,212 @@
+rule_files:
+  - taskflow.rules.yml
+
+evaluation_interval: 10s
+tests:
+  - name: HTTP y SMTP empeoran con tráfico suficiente y se recuperan
+    interval: 1m
+    input_series:
+      # 60 solicitudes por minuto. Durante 12 min, el 10 % falla y todas tardan entre 1 y 2 s.
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/api/tasks",status="200"}'
+        values: '0+54x12 708+60x7'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/api/tasks",status="503"}'
+        values: '0+6x12 72+0x7'
+      - series: 'http_server_requests_seconds_bucket{job="taskflow",uri="/api/tasks",le="1"}'
+        values: '0+0x12 60+60x7'
+      - series: 'http_server_requests_seconds_bucket{job="taskflow",uri="/api/tasks",le="2"}'
+        values: '0+60x20'
+      - series: 'http_server_requests_seconds_bucket{job="taskflow",uri="/api/tasks",le="+Inf"}'
+        values: '0+60x20'
+      # Las sondas de gestión no deben diluir el porcentaje de errores de negocio.
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/readyz",status="200"}'
+        values: '0+600x20'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/actuator/prometheus",status="200"}'
+        values: '0+600x20'
+      - series: 'taskflow_notification_smtp_seconds_count{job="notifications",outcome="accepted"}'
+        values: '0+3x12 42+6x7'
+      - series: 'taskflow_notification_smtp_seconds_count{job="notifications",outcome="retryable"}'
+        values: '0+3x12 36+0x7'
+      - series: 'taskflow_notification_smtp_seconds_bucket{job="notifications",le="5"}'
+        values: '0+0x12 6+6x7'
+      - series: 'taskflow_notification_smtp_seconds_bucket{job="notifications",le="10"}'
+        values: '0+6x20'
+      - series: 'taskflow_notification_smtp_seconds_bucket{job="notifications",le="+Inf"}'
+        values: '0+6x20'
+    promql_expr_test:
+      - expr: 'ALERTS{alertstate="firing"}'
+        eval_time: 3m
+        exp_samples: []
+      - expr: taskflow:http_5xx:ratio5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'taskflow:http_5xx:ratio5m{job="taskflow"}'
+            value: 0.1
+      - expr: taskflow:http_duration_seconds:p95_5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'taskflow:http_duration_seconds:p95_5m{job="taskflow"}'
+            value: 1.95
+      - expr: taskflow:smtp_duration_seconds:p95_5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'taskflow:smtp_duration_seconds:p95_5m{job="notifications"}'
+            value: 9.75
+      - expr: 'count by (alertname, job) (ALERTS{alertstate="firing"})'
+        eval_time: 10m
+        exp_samples:
+          - labels: '{alertname="TaskFlowHttpErrors",job="taskflow"}'
+            value: 1
+          - labels: '{alertname="TaskFlowHttpSlow",job="taskflow"}'
+            value: 1
+          - labels: '{alertname="TaskFlowSmtpErrors",job="notifications"}'
+            value: 1
+          - labels: '{alertname="TaskFlowSmtpSlow",job="notifications"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 20m
+        exp_samples: []
+
+  - name: Pérdida de un objetivo, suscripción, acumulación, fallos de cola y telemetría
+    interval: 1m
+    input_series:
+      - series: 'up{job="taskflow",instance="api:9091"}'
+        values: '0+0x9 1+0x7'
+      - series: 'up{job="notifications",instance="notifications:9091"}'
+        values: '1+0x17'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/readyz",status="200"}'
+        values: '_ _ _ _ _ _ _ _ _ _ 0+6x7'
+      - series: 'http_server_requests_seconds_count{job="notifications",uri="/readyz",status="200"}'
+        values: '0+6x17'
+      - series: 'taskflow_rabbit_connected{job="notifications"}'
+        values: '0+0x9 1+0x7'
+      - series: 'rabbitmq_detailed_queue_messages{job="broker-queues",queue="taskflow.notifications.dead"}'
+        values: '1+0x9 0+0x7'
+      - series: 'rabbitmq_detailed_queue_messages_ready{job="broker-queues",queue="taskflow.notifications"}'
+        values: '60+0x9 0+0x7'
+      - series: 'taskflow_queue_items{job="notifications",queue="email",state="ready"}'
+        values: '51+0x9 0+0x7'
+      - series: 'taskflow_queue_items{job="notifications",queue="receipts",state="failed"}'
+        values: '0+1x9 9+0x7'
+      - series: 'taskflow_queue_items{job="notifications",queue="email",state="unknown"}'
+        values: '0+1x9 9+0x7'
+      - series: 'taskflow_observations_dropped_total{job="notifications",signal="traces"}'
+        values: '0+1x9 9+0x7'
+      # No había contador antes del primer fallo de exportación.
+      - series: 'otelcol_exporter_queue_capacity{job="otel-collector",exporter="otlp_http/loki"}'
+        values: '64+0x17'
+      - series: 'otelcol_exporter_send_failed_log_records{job="otel-collector",exporter="otlp_http/loki"}'
+        values: '_ _ _ _ _ _ 1+0x11'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: TaskFlowTargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: TaskFlowTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: taskflow
+              instance: api:9091
+              severity: critical
+            exp_annotations:
+              summary: 'Prometheus no puede consultar taskflow (api:9091).'
+              runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/metricas-alertas.md#disponibilidad
+      - eval_time: 10m
+        alertname: TaskFlowTargetDown
+        exp_alerts: []
+    promql_expr_test:
+      - expr: 'ALERTS{alertstate="firing",alertname="TaskFlowQueueBacklog"}'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by (alertname, job, queue, state) (ALERTS{alertstate="firing"})'
+        eval_time: 8m
+        exp_samples:
+          - labels: '{alertname="TaskFlowTargetDown",job="taskflow"}'
+            value: 1
+          - labels: '{alertname="TaskFlowConsumerDisconnected",job="notifications"}'
+            value: 1
+          - labels: '{alertname="TaskFlowDeadLetters",job="broker-queues",queue="taskflow.notifications.dead"}'
+            value: 1
+          - labels: '{alertname="TaskFlowQueueBacklog",job="broker-queues",queue="taskflow.notifications"}'
+            value: 1
+          - labels: '{alertname="TaskFlowQueueBacklog",job="notifications",queue="email"}'
+            value: 1
+          - labels: '{alertname="TaskFlowQueueFailures",job="notifications",queue="receipts",state="failed"}'
+            value: 1
+          - labels: '{alertname="TaskFlowQueueFailures",job="notifications",queue="email",state="unknown"}'
+            value: 1
+          - labels: '{alertname="TaskFlowTelemetryFailures",job="notifications"}'
+            value: 1
+          - labels: '{alertname="TaskFlowTelemetryFailures",job="otel-collector"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 17m
+        exp_samples: []
+
+  - name: Reposo, bajo volumen, réplicas de una misma base e incidencias históricas
+    interval: 1m
+    input_series:
+      - series: 'up{job="taskflow"}'
+        values: '1+0x15'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/internal/v1/reminders/{id}/receipt",status="500"}'
+        values: '0+1x15'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/readyz",status="200"}'
+        values: '0+6x15'
+      - series: 'http_server_requests_seconds_count{job="taskflow",uri="/actuator/health",status="500"}'
+        values: '0+100x15'
+      - series: 'http_server_requests_seconds_count{job="notifications",uri="/readyz",status="200"}'
+        values: '0+60x15'
+      - series: 'taskflow_notification_smtp_seconds_count{job="notifications",outcome="unknown"}'
+        values: '0+1x6 6+0x8'
+      - series: 'taskflow_notification_smtp_seconds_bucket{job="notifications",le="+Inf"}'
+        values: '0+1x6 6+0x8'
+      - series: 'taskflow_queue_items{job="taskflow",instance="a",queue="outbox",state="ready"}'
+        values: '30+0x15'
+      - series: 'taskflow_queue_items{job="taskflow",instance="b",queue="outbox",state="ready"}'
+        values: '30+0x15'
+      - series: 'taskflow_queue_items{job="notifications",queue="email",state="failed"}'
+        values: '8+0x15'
+      - series: 'rabbitmq_detailed_queue_messages{job="broker-queues",queue="taskflow.notifications.dead"}'
+        values: '0+0x15'
+    promql_expr_test:
+      - expr: 'count(count_over_time(ALERTS{alertstate="firing"}[15m]))'
+        eval_time: 15m
+        exp_samples: []
+      - expr: 'taskflow:smtp_failures:ratio5m or taskflow:smtp_duration_seconds:p95_5m'
+        eval_time: 15m
+        exp_samples: []
+      - expr: taskflow:http_requests:increase5m
+        eval_time: 15m
+        exp_samples:
+          - labels: 'taskflow:http_requests:increase5m{job="taskflow"}'
+            value: 5
+
+  - name: La JVM publica métricas pero dejan de responder las sondas de disponibilidad
+    interval: 30s
+    input_series:
+      - series: 'up{job="notifications"}'
+        values: '1+0x20'
+      - series: 'http_server_requests_seconds_count{job="notifications",uri="/readyz",status="200"}'
+        values: '0+3x3 9+0x11 12+3x4'
+      - series: 'http_server_requests_seconds_count{job="notifications",uri="/readyz",status="503"}'
+        values: '0+0x3 3+3x11 36+0x4'
+      - series: 'taskflow_notification_smtp_seconds_count{job="notifications",outcome="accepted"}'
+        values: '0+10x20'
+    promql_expr_test:
+      - expr: taskflow:readiness:success2m
+        eval_time: 1m
+        exp_samples:
+          - labels: 'taskflow:readiness:success2m{job="notifications"}'
+            value: 1
+      - expr: taskflow:smtp_failures:ratio5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'taskflow:smtp_failures:ratio5m{job="notifications"}'
+            value: 0
+      - expr: 'count by (alertname, job) (ALERTS{alertstate="firing"})'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{alertname="TaskFlowNotReady",job="notifications"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 8m
+        exp_samples: []

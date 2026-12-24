@@ -4,9 +4,11 @@ TaskFlow permite organizar tareas personales y proyectos compartidos. El monorep
 
 En la [fase 3](docs/fase-3.md) **Notificaciones se ejecuta como servicio independiente**. La API guarda los cambios de las tareas y los publica en RabbitMQ. Notificaciones comprueba los permisos vigentes con la API antes de cada intento de correo. Angular sigue conectado a la misma API. La campana, el registro, el inicio de sesión y los códigos de cuenta siguen funcionando cuando Notificaciones está detenido.
 
+El [bloque 4.1](docs/fase-4-1.md) permite seguir un recordatorio desde su programación hasta el recibo. La pila HTTPS reúne métricas de Prometheus, trazas de Tempo y registros de Loki en Grafana. El arranque de desarrollo mantiene desactivada la exportación OTLP de forma predeterminada.
+
 ## Empezar
 
-**Si ya tienes datos**, sigue [la guía para actualizar desde V12](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
+**Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3 basta con [actualizar a V16 y V3](docs/fase-4-1.md#actualizar-desde-la-fase-3). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
 
 Necesitas Node.js 24 con npm, JDK 21 y Docker con Compose v2. Desde la raíz del monorepo ejecuta estos comandos. En PowerShell puedes usar `npm.cmd`.
 
@@ -41,9 +43,9 @@ En VS Code, abre la raíz y ejecuta la tarea **TaskFlow · Preparar** una vez. L
 | [frontend/taskflow-web](frontend/taskflow-web/README.md) | Angular 22, funcionalidades con carga diferida, diseño atómico y PWA. |
 | [backend/taskflow-api](backend/taskflow-api/README.md) | API modular, usuarios, sesiones, tareas, proyectos, actividad y autorización de envíos. |
 | [backend/taskflow-notifications](backend/taskflow-notifications/README.md) | Consumidor de eventos, entregas por SMTP y recibos. |
-| [backend/transport](backend/transport) | Conexión AMQP y declaración de colas compartidas por los adaptadores. |
+| [backend/transport](backend/transport) | Conexión AMQP, declaración de colas e instrumentación OpenTelemetry de los adaptadores. |
 | [infrastructure/dev](infrastructure/dev) | Arranque, traslado de datos y pruebas aisladas. |
-| [infrastructure/ops](infrastructure/ops) | Imágenes, HTTPS, Nginx, métricas y pruebas de carga. |
+| [infrastructure/ops](infrastructure/ops) | HTTPS, Nginx, paneles de Grafana, reglas de Prometheus, Collector, Loki, Tempo y pruebas de carga. |
 | [docs](docs/TaskFlow.md) | Memoria del proyecto, decisiones y contratos. |
 
 ## Verificar los cambios
@@ -59,7 +61,7 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run check:dev` | Comprueba puertos, claves y aislamiento de las configuraciones. |
 | `npm run check:backend` | Ejecuta JUnit, ArchUnit, Testcontainers, Detekt, ktlint y JaCoCo y empaqueta los dos JAR. Admite las variantes `check:api` y `check:notifications`. |
 | `npm run check:web` | Comprueba lint, tipos, dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
-| `npm run check:ops` | Valida las configuraciones de Compose y de despliegue. Para las comprobaciones de PowerShell instala `pwsh`. |
+| `npm run check:ops` | Comprueba Compose, despliegue, alertas, consultas, paneles y correlación. Requiere Docker y PowerShell 7.2 o superior (`pwsh`). |
 | `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración y correo en un entorno temporal. |
 | `npm run test:recovery` | Ensaya el traslado de V12, reinicios, fallos de RabbitMQ, API y SMTP, cambios de permiso y eventos repetidos. |
 | `npm run test:delivery-load -- 5000` | Mide 200 avisos con dos instancias de Notificaciones. Usa `30000` para el intervalo predeterminado. |
@@ -67,8 +69,20 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 
 La integración crea un proyecto de Compose con credenciales y puertos locales temporales. Al terminar retira sus contenedores y volúmenes. Tu entorno de desarrollo puede permanecer encendido.
 
+## Seguir una entrega en Grafana
+
+Con PowerShell 7.2 o superior y los puertos de la [pila HTTPS local](docs/operations/bloque-d.md) libres, ejecuta lo siguiente desde la raíz del monorepo.
+
+```powershell
+./infrastructure/ops/Start-TaskFlow.ps1
+./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace
+```
+
+La prueba registra y elimina una cuenta temporal. Comprueba un único correo en Mailpit, valida en Grafana los nueve tramos y sus registros e imprime el identificador de traza. Abre [Diagnóstico y alertas](http://127.0.0.1:3000/d/taskflow-ops) o pega ese identificador en [Explorar](http://127.0.0.1:3000/explore) con la fuente Tempo. Usa `admin` y `GRAFANA_PASSWORD` de `.local/stack.env`. La opción `-CheckTrace` requiere el muestreo local predeterminado de `1.0`.
+
 ## Guías
 
+- [Bloque 4.1](docs/fase-4-1.md) · [Métricas y alertas](docs/operations/metricas-alertas.md) · [Diagnóstico con Loki y Tempo](docs/operations/telemetria.md) · [Instrumentación de los adaptadores](docs/architecture/trazas-adaptadores.md)
 - [Fase 3 y actualización de datos](docs/fase-3.md) · [Eventos RabbitMQ](docs/architecture/eventos-rabbitmq.md) · [API interna](docs/architecture/api-interna-recordatorios.md) · [Operación de SMTP y colas](docs/operations/notificaciones-smtp.md)
 - [Arquitectura hexagonal](docs/architecture/monolito-hexagonal.md) · [Contratos de recordatorios](docs/architecture/contratos-recordatorios.md) · [Arquitectura Angular](frontend/taskflow-web/ARQUITECTURA.md)
 - [Bloque E](docs/bloque-e.md) · [Permisos e historial](docs/bloque-e-organizacion.md) · [Calendario y recordatorios](frontend/taskflow-web/PLANIFICACION.md) · [Trabajo sin conexión](frontend/taskflow-web/PREFERENCIAS-PWA.md)

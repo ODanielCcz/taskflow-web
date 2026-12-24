@@ -107,7 +107,10 @@ test('la carga usa dos bases en memoria e imágenes locales exclusivas del proye
   for (const name of ['db', 'notifications-db']) {
     assert.equal(services[name].volumes[0].type, 'tmpfs');
   }
-  for (const name of ['api', 'notifications']) assert.ok(!services[name].image);
+  for (const name of ['api', 'notifications']) {
+    assert.ok(!services[name].image);
+    assert.equal(services[name].environment.TASKFLOW_OTLP_ENDPOINT, '');
+  }
   assert.equal(services.api.ports[0].host_ip, '127.0.0.1');
   assert.ok(!services.api.ports[0].published);
   assert.ok(!services['bench-mail'].ports);
@@ -169,6 +172,24 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   services.api.image = env.TASKFLOW_IMAGE;
   services.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
   validateProduction(services, env);
+  for (const rate of ['2', 'invalid', '-0.1', '0.5.8']) {
+    const broken = structuredClone(services);
+    broken.notifications.environment.TASKFLOW_TRACE_SAMPLE_RATE = rate;
+    assert.throws(() => validateProduction(broken, env), /SAMPLE_RATE/);
+  }
+  for (const endpoint of [
+    'http://external.invalid',
+    'http://user@otel-collector:4318',
+    'https://unexpected.example.org',
+  ]) {
+    const broken = structuredClone(services);
+    broken.api.environment.TASKFLOW_OTLP_ENDPOINT = endpoint;
+    assert.throws(() => validateProduction(broken, env), /OTLP_ENDPOINT/);
+  }
+  const disabled = structuredClone(services);
+  for (const name of ['api', 'notifications'])
+    disabled[name].environment.TASKFLOW_OTLP_ENDPOINT = '';
+  validateProduction(disabled, env);
   assert.throws(() =>
     validateProduction(services, { ...env, TASKFLOW_HEALTH_URL: 'http://example.org' }),
   );
@@ -185,6 +206,10 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
     altered.notifications.environment.TASKFLOW_SERVICE_KEY = secret;
     assert.throws(() => validateProduction(altered, env));
   }
+  const shared = structuredClone(services);
+  shared.grafana.environment.GF_SECURITY_ADMIN_PASSWORD =
+    services.api.environment.TASKFLOW_SERVICE_KEY;
+  assert.throws(() => validateProduction(shared, env), /secretos distintos/);
   const insecure = structuredClone(services);
   insecure.notifications.environment.SMTP_TLS = 'false';
   assert.throws(() => validateProduction(insecure, env));

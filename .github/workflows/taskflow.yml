@@ -29,8 +29,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Comprobar los límites de red, las credenciales y la actualización local
-        run: node --test infrastructure/ops/stack.test.mjs
+      - name: Validar aislamiento, imágenes de observabilidad, alertas y paneles
+        run: npm run check:ops
       - name: Probar, analizar y empaquetar los dos servicios
         working-directory: backend
         run: bash gradlew check jacocoTestReport bootJar --no-daemon
@@ -47,7 +47,7 @@ jobs:
       - name: Generar certificados y claves de prueba
         shell: pwsh
         run: ./infrastructure/ops/New-LocalStack.ps1
-      - name: Comprobar HTTPS, RabbitMQ, recordatorios y cuentas
+      - name: Probar HTTPS, cuentas y una entrega con trazas y registros de ambas JVM
         id: stack
         env:
           COMPOSE_PROJECT_NAME: taskflow-ci
@@ -56,10 +56,10 @@ jobs:
           "${stack[@]}" up -d --wait --wait-timeout 120 db notifications-db
           node infrastructure/dev/transfer.mjs --stack .local/stack.env
           "${stack[@]}" up -d --no-build --wait --wait-timeout 300
-          pwsh -NoProfile -File infrastructure/ops/Test-LocalStack.ps1
+          pwsh -NoProfile -File infrastructure/ops/Test-LocalStack.ps1 -CheckTrace
           "${stack[@]}" exec -T prometheus wget -Y off -qO- http://127.0.0.1:9090/api/v1/targets | node -e '
             const targets = JSON.parse(require("node:fs").readFileSync(0, "utf8")).data.activeTargets
-            for (const job of ["taskflow", "notifications", "broker"]) {
+            for (const job of ["taskflow", "notifications", "broker", "broker-queues", "otel-collector", "loki", "tempo"]) {
               if (!targets.some(t => t.labels.job === job && t.health === "up")) throw new Error(job)
             }
           '

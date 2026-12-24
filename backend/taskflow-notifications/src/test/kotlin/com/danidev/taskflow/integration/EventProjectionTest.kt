@@ -59,7 +59,7 @@ class EventProjectionTest : NotificationFixture() {
         assertNull(queue.claim())
         val second = UUID.randomUUID()
         consumer.accept(message(ReminderScheduled(task, second, dueAt), 2))
-        assertEquals(second, queue.claim()?.id)
+        assertEquals(second, queue.claim()?.reservation?.id)
     }
 
     @Test
@@ -82,7 +82,7 @@ class EventProjectionTest : NotificationFixture() {
     @Test
     fun `completion independently invalidates a reservation even after authorization`() {
         consumer.accept(scheduled)
-        val reservation = requireNotNull(queue.claim())
+        val reservation = requireNotNull(queue.claim()).reservation
         consumer.accept(message(TaskCompleted(task), 2))
         assertEquals("CANCELLED", state())
         assertFalse(queue.begin(reservation))

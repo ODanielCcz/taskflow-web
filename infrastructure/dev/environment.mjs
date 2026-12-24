@@ -38,7 +38,7 @@ const defaultPorts = {
   MAIL_PORT: '8025',
 };
 
-export function developmentSettings(local, shell) {
+export function developmentSettings(local, shell, mode = 'dev') {
   const settings = {};
   for (const [key, fallback] of Object.entries(defaultPorts)) {
     const value = shell[key] || local[key] || fallback;
@@ -51,7 +51,26 @@ export function developmentSettings(local, shell) {
   const project = shell.COMPOSE_PROJECT_NAME || local.COMPOSE_PROJECT_NAME || 'taskflow';
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(project))
     throw new Error('COMPOSE_PROJECT_NAME debe usar minúsculas, números, guiones o guiones bajos.');
+  if (mode === 'dev' || mode === 'api') Object.assign(settings, telemetrySettings(local, shell));
   return { ...settings, COMPOSE_PROJECT_NAME: project };
+}
+
+function telemetrySettings(local, shell) {
+  let endpoint = shell.TASKFLOW_OTLP_ENDPOINT ?? local.TASKFLOW_OTLP_ENDPOINT;
+  const rate = shell.TASKFLOW_TRACE_SAMPLE_RATE ?? local.TASKFLOW_TRACE_SAMPLE_RATE;
+  if (endpoint) {
+    const url = URL.parse(endpoint);
+    const origin = /^https?:\/\/(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d+)?\/?$/i;
+    if (!url || !origin.test(endpoint) || url.port === '0')
+      throw new Error('TASKFLOW_OTLP_ENDPOINT requiere un origen HTTP o HTTPS sin credenciales.');
+    endpoint = url.origin;
+  }
+  if (rate !== undefined && !/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(rate))
+    throw new Error('TASKFLOW_TRACE_SAMPLE_RATE debe estar entre 0 y 1.');
+  return {
+    ...(endpoint && { TASKFLOW_OTLP_ENDPOINT: endpoint }),
+    ...(rate && { TASKFLOW_TRACE_SAMPLE_RATE: rate }),
+  };
 }
 
 function developmentFile(mode) {
@@ -131,6 +150,7 @@ function javaEnvironment(config, port, { isolated = false } = {}) {
   }
   return {
     ...system,
+    ...(!isolated && telemetrySettings(config, {})),
     TASKFLOW_SERVICE_KEY: config.TASKFLOW_SERVICE_KEY,
     TASKFLOW_RABBIT_HOST: '127.0.0.1',
     TASKFLOW_RABBIT_PORT: config.TASKFLOW_RABBIT_PORT,
@@ -172,7 +192,7 @@ export function services(mode, isolated) {
   if (test && !/^taskflow-test-[a-f0-9]{16}$/.test(isolated?.COMPOSE_PROJECT_NAME))
     throw new Error('La integración requiere un proyecto desechable de testSettings.');
   const local = test ? {} : developmentFile(mode);
-  const settings = test ? isolated : developmentSettings(local, process.env);
+  const settings = test ? isolated : developmentSettings(local, process.env, mode);
   const ports = {
     apiPort: settings.TASKFLOW_API_PORT,
     webPort: settings.TASKFLOW_WEB_PORT,
@@ -221,6 +241,7 @@ export function services(mode, isolated) {
       compose('up', '-d', '--wait', 'db', 'notifications-db', 'broker', 'mail');
       if (!test || !beforeMigration) await transferNotifications(databases);
       return {
+        ...(!test && telemetrySettings(settings, {})),
         TASKFLOW_DB_PASSWORD: keys.TASKFLOW_DB_PASSWORD,
         TASKFLOW_NOTIFICATIONS_DB_PASSWORD: keys.TASKFLOW_NOTIFICATIONS_DB_PASSWORD,
         TASKFLOW_JWT_SECRET: keys.TASKFLOW_JWT_SECRET,
