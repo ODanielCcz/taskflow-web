@@ -1,6 +1,6 @@
 # Calendario, repetición y avisos personales
 
-Estas funciones usan la API de TaskFlow con las migraciones V8 a V10. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
+Estas funciones usan la API de TaskFlow con las migraciones V8 a V12. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
 
 ## Crear una serie
 
@@ -25,7 +25,22 @@ Abre una tarea pendiente. En **Mi recordatorio** elige fecha y hora y pulsa **Pr
 - La campana abre la bandeja de tus avisos pendientes y vencidos. Si activas los avisos en la aplicación, su contador indica cuántos quedan por revisar. La bandeja se actualiza al abrirla, al volver a la pestaña, al recuperar red y cada 30 segundos mientras la vista de tareas está activa.
 - **Reprogramar** sustituye la alarma personal. **Cancelar aviso** elimina un aviso futuro. **Descartar** retira uno vencido. Cada versión tiene su propio identificador.
 - El aviso conserva su instante al viajar. Si cambias el vencimiento se desplaza el mismo número de días civiles en la zona del aviso. Si el nuevo momento ya pasó, se cancela. Al completar, quitar la fecha, enviar a la papelera o perder acceso se cancelan los avisos afectados.
-- Para recibir correo, activa el canal y verifica la dirección de tu cuenta. Se necesita un servidor SMTP configurado. La campana funciona dentro de TaskFlow. No solicita permisos de notificación del sistema.
+- La campana funciona dentro de TaskFlow y no solicita permisos de notificación del sistema.
+
+## Avisos por correo
+
+Verifica tu dirección y activa **Por correo electrónico** en **Mi cuenta → Preferencias → Recordatorios**. Este canal es independiente de **En la aplicación** y requiere un servidor SMTP configurado.
+
+Durante los 15 minutos siguientes a la hora del aviso, TaskFlow comprueba antes de cada intento que tu cuenta esté activa, la dirección siga verificada y el canal siga habilitado. También comprueba que el recordatorio siga vigente y que conserves acceso a la tarea pendiente.
+
+| Estado de la API | Mensaje en la bandeja | Significado |
+| --- | --- | --- |
+| `null` | Sin mensaje de correo | No hay un estado de envío que mostrar. |
+| `CLAIMED` | Correo pendiente de confirmación | El envío aún no tiene un resultado definitivo. |
+| `SENT` | Correo enviado | El servidor de correo aceptó el mensaje. La entrega en tu buzón puede tardar. |
+| `FAILED` | No se pudo confirmar el envío del correo. | El envío terminó sin confirmación. Es posible que recibas el mensaje. |
+
+TaskFlow solo reintenta el envío si se confirma un fallo temporal y el servidor no aceptó el mensaje. En ese caso puede hacer hasta tres intentos en total dentro de los 15 minutos. Si la conexión se corta después del envío y se desconoce si el servidor lo aceptó, TaskFlow evita un posible duplicado y no lo reenvía.
 
 ## Recorrido por el código
 
@@ -42,7 +57,7 @@ Los componentes y el estado de los recordatorios están en `src/app/features/rem
 Con Node 24 y las dependencias instaladas, las pruebas unitarias se ejecutan sin API. Para la prueba de navegador se requiere el backend del bloque E con una base de pruebas en el puerto 8080 y Chrome o Chromium. Los tres recorridos crean cuentas temporales independientes. El segundo comprueba las preferencias y el cambio de tema desde el menú en otra sesión. El tercero comprueba la captura sin red con una compilación de producción.
 
 ```bash
-npm test -- --watch=false --include='src/app/features/tasks/state/task-store.spec.ts' --include='src/app/features/tasks/application/create-task.spec.ts' --include='src/app/features/reminders/state/reminder-store.spec.ts'
+npm test -- --watch=false --include='src/app/features/tasks/state/task-store.spec.ts' --include='src/app/features/tasks/application/create-task.spec.ts' --include='src/app/features/reminders/state/reminder-store.spec.ts' --include='src/app/features/reminders/presentation/organisms/reminder-inbox.spec.ts'
 npx playwright test e2e/scheduling-real.spec.ts --workers=1
 ```
 

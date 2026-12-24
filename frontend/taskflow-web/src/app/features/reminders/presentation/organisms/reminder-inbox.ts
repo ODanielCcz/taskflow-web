@@ -47,8 +47,10 @@ import { Reminder } from '../../domain/reminder';
                     </time>
                     @if (item.emailStatus === 'SENT') {
                       <small>Correo enviado</small>
+                    } @else if (item.emailStatus === 'CLAIMED') {
+                      <small>Correo pendiente de confirmación</small>
                     } @else if (item.emailStatus === 'FAILED') {
-                      <small>No se pudo enviar el correo.</small>
+                      <small>No se pudo confirmar el envío del correo.</small>
                     }
                   </div>
                   <button
