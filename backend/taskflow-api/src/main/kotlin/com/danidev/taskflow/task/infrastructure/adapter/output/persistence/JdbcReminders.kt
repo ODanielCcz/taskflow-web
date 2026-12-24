@@ -33,7 +33,7 @@ class JdbcReminders(private val db: JdbcTemplate) : ReminderRepository {
             """INSERT INTO task_reminders (id, task_id, user_id, remind_at, time_zone)
                SELECT ?, ?, ?, ?, ? WHERE ? > clock_timestamp()
                ON CONFLICT (task_id,user_id) DO UPDATE SET id=excluded.id, remind_at=excluded.remind_at,
-                   time_zone=excluded.time_zone, email_status=NULL""",
+                   time_zone=excluded.time_zone""",
             UUID.randomUUID(), task, actor, Timestamp.from(at), zone, Timestamp.from(at),
         )
         if (saved != 1) throw InvalidPlan("Elige un momento futuro para el aviso.")

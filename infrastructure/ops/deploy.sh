@@ -1,16 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
-: "${TASKFLOW_IMAGE:?Configura la imagen por digest}"
+umask 027
+: "${TASKFLOW_IMAGE:?Falta la referencia de la API}"
+: "${TASKFLOW_NOTIFICATIONS_IMAGE:?Falta la referencia de notificaciones}"
 : "${TASKFLOW_HEALTH_URL:?Configura la URL HTTPS pública de salud en el runner}"
-[[ "$TASKFLOW_HEALTH_URL" == https://* && "$TASKFLOW_IMAGE" == ghcr.io/*@sha256:* ]]
 cd "$(dirname "$0")/../.."
+node -e 'if (Number(process.versions.node.split(".")[0]) < 24) throw new Error("Se requiere Node 24")'
+export COMPOSE_PROJECT_NAME=taskflow-stack
+unset COMPOSE_PROFILES COMPOSE_FILE COMPOSE_ENV_FILES
+# Use production.env even when the runner shell has local development settings.
+unset TASKFLOW_DB_PASSWORD TASKFLOW_NOTIFICATIONS_DB_PASSWORD TASKFLOW_JWT_SECRET TASKFLOW_MAIL_FROM
+unset TASKFLOW_RABBIT_PASSWORD TASKFLOW_SERVICE_KEY GRAFANA_PASSWORD GRAFANA_PORT HTTPS_BIND TLS_DIR
+unset SMTP_HOST SMTP_PORT SMTP_AUTH SMTP_TLS SMTP_USER SMTP_PASSWORD
+settings=/etc/taskflow/production.env
+stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$settings" -f compose.stack.yaml)
+"${stack[@]}" config --format json | node infrastructure/ops/validate-production.mjs
+"${stack[@]}" pull api notifications
+"${stack[@]}" up -d --no-build --wait --wait-timeout 120 db notifications-db
+# V12 requires a verified backup and a manual maintenance window with the writers stopped.
+node infrastructure/dev/transfer.mjs --stack "$settings"
+
 install -d -m 750 /opt/taskflow/infrastructure/ops
-cp compose.stack.yaml /opt/taskflow/
+install -m 640 compose.stack.yaml /opt/taskflow/compose.stack.yaml
 cp -R infrastructure/ops/. /opt/taskflow/infrastructure/ops/
 cd /opt/taskflow
-stack=(docker compose --env-file /etc/taskflow/production.env -f compose.stack.yaml)
-"${stack[@]}" config --quiet
-"${stack[@]}" pull api
-"${stack[@]}" up -d --no-build
-curl --fail --retry 15 --retry-delay 4 --retry-all-errors --max-time 10 "$TASKFLOW_HEALTH_URL"
-printf '%s\n' "$TASKFLOW_IMAGE" > deployed-image.txt
+chmod -R a+rX infrastructure/ops/grafana infrastructure/ops/dashboards infrastructure/ops/prometheus.yml
+"${stack[@]}" up -d --no-build --wait --wait-timeout 180 api
+# Reload files mounted from the checkout even when the supporting images did not change.
+"${stack[@]}" up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 proxy prometheus grafana
+"${stack[@]}" up -d --no-build --wait --wait-timeout 300 notifications
+curl --fail --silent --show-error --retry 15 --retry-delay 4 --retry-all-errors --max-time 10 \
+    "$TASKFLOW_HEALTH_URL" | node -e '
+    const body = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    if (body.status !== "UP") process.exit(1)
+'
+printf '%s\n%s\n' "$TASKFLOW_IMAGE" "$TASKFLOW_NOTIFICATIONS_IMAGE" > deployed-image.txt

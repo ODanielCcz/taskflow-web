@@ -1,4 +1,32 @@
 name: taskflow-stack
+
+x-app-environment: &app-environment
+  SPRING_PROFILES_ACTIVE: prod
+  TASKFLOW_RABBIT_HOST: broker
+  TASKFLOW_RABBIT_PORT: 5672
+  TASKFLOW_RABBIT_USER: taskflow
+  TASKFLOW_RABBIT_PASSWORD: ${TASKFLOW_RABBIT_PASSWORD:?missing broker password}
+  TASKFLOW_SERVICE_KEY: ${TASKFLOW_SERVICE_KEY:?missing internal service key}
+  TASKFLOW_MAIL_FROM: ${TASKFLOW_MAIL_FROM:?missing sender}
+  SMTP_HOST: ${SMTP_HOST:?missing SMTP host}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_AUTH: ${SMTP_AUTH:-true}
+  SMTP_TLS: ${SMTP_TLS:-true}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+
+x-app: &app
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8080/readyz"]
+    interval: 10s
+    start_period: 90s
+    timeout: 5s
+    retries: 6
+
 services:
   db:
     image: postgres:17-bookworm
@@ -9,35 +37,77 @@ services:
       POSTGRES_PASSWORD: ${TASKFLOW_DB_PASSWORD:?missing database password}
     volumes: [postgres:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U taskflow -d taskflow"]
+      test: ["CMD", "pg_isready", "-U", "taskflow", "-d", "taskflow"]
       interval: 3s
       timeout: 3s
       retries: 30
     networks: [database]
+
+  notifications-db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: ${TASKFLOW_NOTIFICATIONS_DB_PASSWORD:?missing notifications database password}
+    volumes: [notifications-postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "notifications", "-d", "notifications"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [notifications-database]
+
+  broker:
+    image: rabbitmq:4.2-management-alpine
+    hostname: broker
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: taskflow
+      RABBITMQ_DEFAULT_PASS: ${TASKFLOW_RABBIT_PASSWORD:?missing broker password}
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 8s
+      start_period: 45s
+      retries: 6
+    networks: [services, metrics]
+
   api:
+    <<: *app
     image: ${TASKFLOW_IMAGE:-taskflow:local}
     build: ./backend/taskflow-api
-    restart: unless-stopped
-    read_only: true
-    tmpfs: [/tmp]
-    security_opt: ["no-new-privileges:true"]
     depends_on:
       db:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: prod
+      <<: *app-environment
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/taskflow
       SPRING_DATASOURCE_USERNAME: taskflow
-      SPRING_DATASOURCE_PASSWORD: ${TASKFLOW_DB_PASSWORD}
+      SPRING_DATASOURCE_PASSWORD: ${TASKFLOW_DB_PASSWORD:?missing database password}
       TASKFLOW_JWT_SECRET: ${TASKFLOW_JWT_SECRET:?missing signing key}
-      TASKFLOW_MAIL_FROM: ${TASKFLOW_MAIL_FROM:?missing sender}
-      SMTP_HOST: ${SMTP_HOST:?missing SMTP host}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_AUTH: ${SMTP_AUTH:-true}
-      SMTP_TLS: ${SMTP_TLS:-true}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-    networks: [database, edge, metrics]
+    networks: [database, edge, services, metrics]
+
+  notifications:
+    <<: *app
+    image: ${TASKFLOW_NOTIFICATIONS_IMAGE:-taskflow-notifications:local}
+    build: ./backend/taskflow-notifications
+    depends_on:
+      notifications-db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      <<: *app-environment
+      SPRING_DATASOURCE_URL: jdbc:postgresql://notifications-db:5432/notifications
+      SPRING_DATASOURCE_USERNAME: notifications
+      SPRING_DATASOURCE_PASSWORD: ${TASKFLOW_NOTIFICATIONS_DB_PASSWORD:?missing notifications database password}
+      TASKFLOW_API_URL: http://api:8080
+    networks: [notifications-database, services, metrics]
+
   proxy:
     image: nginx:1.28-alpine
     restart: unless-stopped
@@ -47,6 +117,7 @@ services:
       - ./infrastructure/ops/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ${TLS_DIR:-./.local/tls}:/etc/nginx/tls:ro
     networks: [edge]
+
   prometheus:
     image: prom/prometheus:v3.5.0
     restart: unless-stopped
@@ -54,6 +125,7 @@ services:
       - ./infrastructure/ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - metrics-data:/prometheus
     networks: [metrics]
+
   grafana:
     image: grafana/grafana:12.3.1
     restart: unless-stopped
@@ -68,20 +140,26 @@ services:
       - ./infrastructure/ops/dashboards:/var/lib/taskflow-dashboards:ro
       - dashboards:/var/lib/grafana
     networks: [metrics]
+
   mail:
     profiles: [local]
     image: axllent/mailpit:v1.27
     environment:
-      # Local SMTP must not depend on reverse DNS for Docker network addresses.
       MP_SMTP_DISABLE_RDNS: "true"
     ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
-    networks: [edge]
+    networks: [services]
+
 networks:
   edge:
+  services:
   metrics:
   database:
     internal: true
+  notifications-database:
+    internal: true
 volumes:
   postgres:
+  notifications-postgres:
+  rabbit-data:
   dashboards:
   metrics-data:

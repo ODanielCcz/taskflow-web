@@ -5,7 +5,7 @@ spring:
   profiles:
     default: local
 
-  # Outbox publication and cleanup continue while the third worker awaits SMTP.
+  # Keep metrics and retention independent of RabbitMQ publisher confirms.
   task.scheduling.pool.size: 3
 
   mail:
@@ -21,6 +21,14 @@ spring:
         connectiontimeout: 5000
         timeout: 5000
         writetimeout: 5000
+
+taskflow:
+  service.key: ${TASKFLOW_SERVICE_KEY}
+  rabbit:
+    host: ${TASKFLOW_RABBIT_HOST:127.0.0.1}
+    port: ${TASKFLOW_RABBIT_PORT:5672}
+    username: ${TASKFLOW_RABBIT_USER:taskflow}
+    password: ${TASKFLOW_RABBIT_PASSWORD}
 
 management:
   health.mail.enabled: false

@@ -1,6 +1,6 @@
 # Arquitectura hexagonal de TaskFlow
 
-El backend es un monolito modular. Un proceso Spring Boot ejecuta los módulos de autenticación, usuarios, tareas y notificaciones sobre una base PostgreSQL. Cada uno reúne las reglas y los casos de uso de su funcionalidad. El [cliente Angular](../../frontend/taskflow-web/ARQUITECTURA.md) se comunica con ellos mediante HTTP.
+La API conserva el monolito modular de autenticación, usuarios y tareas. La [fase 3](../fase-3.md) separa los recordatorios por correo en [otra aplicación Spring Boot](../../backend/taskflow-notifications/README.md). Cada proceso tiene una base PostgreSQL 17 y límites hexagonales propios. El [cliente Angular](../../frontend/taskflow-web/ARQUITECTURA.md) habla con la API mediante HTTP.
 
 ## Cómo leer el código
 
@@ -17,16 +17,18 @@ flowchart LR
   JDBC --> PG[("PostgreSQL 17")]
 ```
 
-Empieza en [el paquete raíz de Kotlin](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow). Las reglas de dependencia se comprueban en [ArchitectureTest](../../backend/taskflow-api/src/test/kotlin/com/danidev/taskflow/architecture/ArchitectureTest.kt).
+Empieza en [el paquete raíz de Kotlin](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow). Las reglas de dependencia se comprueban en [NotificationsArchitectureTest](../../backend/taskflow-notifications/src/test/kotlin/com/danidev/taskflow/architecture/NotificationsArchitectureTest.kt) y [ArchitectureTest](../../backend/taskflow-api/src/test/kotlin/com/danidev/taskflow/architecture/ArchitectureTest.kt).
 
 | Módulo | De qué se ocupa | Cómo colabora con el resto |
 | --- | --- | --- |
 | `auth` | Autenticar, emitir, rotar y cerrar sesiones. | Sus adaptadores de seguridad y configuración consultan `user.api`. La aplicación recibe `CredentialVerifier` y `Sessions`. |
 | `user` | Registro, perfil, códigos de cuenta, preferencias y credenciales. | Publica `LoginLookup` y `ActiveUserLookup` para autenticación y `NotificationRecipient` para el envío de avisos. Los datos internos de credenciales se mantienen fuera de las respuestas HTTP. |
 | `task` | Tareas, planificación, recordatorios, proyectos, colaboración, etiquetas e historial. | Obtiene al actor mediante `CurrentUser`. Comprueba pertenencia, permisos y estado en el adaptador de persistencia. |
-| `notification` | Recibir eventos, programar avisos personales y procesar entregas SMTP. | Consume `task.api.event`, solicita información a `task.api` y `user.api` y comunica el resultado a `task.api.ReminderReceipts`. |
+| `delivery` | Autorizar un intento y recibir su resultado. | Integra `task.api` y `user.api` detrás de dos rutas privadas para que Tareas y Usuarios sigan siendo independientes. |
 | `shared` | Correo normalizado, zonas horarias, reloj, identidad activa, límites de intentos, medición de colas y coordinación de limpieza. | Define contratos que los módulos implementan. Desconoce las clases concretas de las funcionalidades. |
 | `infrastructure` del paquete raíz | Configuración de OpenAPI. | Documenta la superficie HTTP. Los adaptadores de negocio permanecen junto a su módulo. |
+
+En el segundo proceso, el paquete [notification](../../backend/taskflow-notifications/src/main/kotlin/com/danidev/taskflow/notification) recibe eventos, programa avisos, verifica permisos vía HTTP, coordina SMTP y publica recibos. Gradle compila en ambos JAR los [ajustes AMQP y la declaración de colas](../../backend/transport/kotlin/com/danidev/taskflow/transport/amqp). Solo los adaptadores de mensajería pueden usarlos. Cada servicio conserva sus modelos, su interpretación del JSON y sus reglas. Ambos comparten las [utilidades de prueba](../../backend/test-support) y se despliegan por separado.
 
 El directorio `infrastructure/` **en la raíz del repositorio** contiene las herramientas de ejecución y operación. Cada carpeta `infrastructure` **dentro de Kotlin** contiene adaptadores y configuración de Spring.
 
@@ -57,9 +59,9 @@ Los paquetes aparecen cuando tienen una responsabilidad. Por ejemplo, la sesión
 ### Entregar un recordatorio
 
 1. `JdbcReminders` escribe el aviso. El disparador de V11 registra el alta o la cancelación en `task_event_outbox`. Así se capturan también los cambios de identidad por una nueva fecha, la salida de un miembro y la eliminación de una tarea.
-2. [PublishTaskEvents](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow/task/application/PublishTaskEvents.kt) reserva eventos por tarea. [ScheduleNotifications](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow/notification/application/ScheduleNotifications.kt) reconoce las repeticiones, comprueba la vigencia del alta y actualiza `notification_delivery`. El publicador confirma después la recepción.
-3. [DispatchReminders](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow/notification/application/DispatchReminders.kt) reserva un envío, solicita [el contenido autorizado](contratos-recordatorios.md) y llama al puerto de correo fuera de una transacción. El adaptador SMTP clasifica el resultado. La decisión de reintentar corresponde a la aplicación y al dominio.
-4. Al confirmar la operación se actualiza el estado de la entrega y se comunica el resultado a `task` mediante su interfaz. Angular vuelve a leer `emailStatus`. Las [reglas de reintento y revisión](../operations/notificaciones-smtp.md) distinguen el fallo confirmado de la respuesta incierta.
+2. [PublishTaskEvents](../../backend/taskflow-api/src/main/kotlin/com/danidev/taskflow/task/application/PublishTaskEvents.kt) reserva los eventos en orden por tarea. El adaptador `RabbitTaskPublisher` espera que [RabbitMQ](eventos-rabbitmq.md) confirme el mensaje. `RabbitTaskListener` entrega cada evento a [ScheduleNotifications](../../backend/taskflow-notifications/src/main/kotlin/com/danidev/taskflow/notification/application/ScheduleNotifications.kt).
+3. [DispatchReminders](../../backend/taskflow-notifications/src/main/kotlin/com/danidev/taskflow/notification/application/DispatchReminders.kt) reserva el envío y solicita [la autorización privada](api-interna-recordatorios.md). Solo tras confirmarla y validar la reserva contacta con SMTP. El adaptador clasifica el resultado. El dominio limita los intentos.
+4. Una transacción registra el resultado y el recibo pendiente. `PublishReceipts` informa del resultado a `delivery` y Tareas actualiza el estado visible en [Angular](contratos-recordatorios.md). Las [reglas de reintento y revisión](../operations/notificaciones-smtp.md) distinguen el fallo confirmado de la respuesta incierta.
 
 ### Leer el historial de un proyecto
 
@@ -84,15 +86,15 @@ Los controladores de navegador y JSON comparten [LoginService](../../backend/tas
 
 1. Elige el módulo propietario y escribe un ejemplo del comportamiento esperado. Si cambia una regla de negocio, pruébala en el dominio.
 2. Implementa la operación en `application` con las dependencias mínimas. Para una nueva consulta de tareas, empieza por `TaskReader`. Conserva un límite transaccional explícito cuando debas bloquear y escribir juntos.
-3. Implementa el adaptador, con parámetros SQL y filtros de autorización antes de paginar. Un cambio de esquema lleva una migración nueva. Conserva intactas V1 a V12.
+3. Implementa el adaptador, con parámetros SQL y filtros de autorización antes de paginar. Un cambio de esquema lleva una migración nueva. Conserva intactas las migraciones publicadas en cada servicio.
 4. Conecta los componentes en la configuración del módulo. Comprueba el contrato HTTP, el acceso de otra cuenta y la integración con PostgreSQL real.
 5. Actualiza el contrato y el cliente si corresponde. Desde la raíz ejecuta `npm test`.
 
-## Qué se puede separar más adelante
+## Límites operativos
 
-Las reglas de ArchUnit verifican el código compilado. Las pruebas de PostgreSQL comprueban el efecto de las transacciones y el orden de entrega. El módulo `notification` es candidato a una futura extracción porque controla su bandeja de entrada y sus entregas y solo conoce los contratos públicos de tareas y usuarios.
+Los dos servicios se prueban y empaquetan por separado. La API confirma la creación de una tarea con su base local. Una interrupción de RabbitMQ acumula filas pendientes en esa base. Si se detiene Notificaciones, el broker conserva el trabajo publicado. Si se detiene la API, el servicio puede recibir eventos y conservar recibos, pero necesita una nueva autorización para cada intento de correo.
 
-La fase 2 aún usa un proceso y una base. El inicio y la resolución del intento actualizan el recibo de `task` mediante un contrato local dentro de la transacción de `notification`. Separar procesos requeriría reemplazar esa coordinación, resolver cómo consultar el consentimiento actual y definir el acuse de entrega de eventos. La [hoja de ruta](../fase-2.md#hoja-de-ruta) explica cuándo se justificaría.
+La [hoja de ruta](../fase-3.md) deja para la fase 4 los objetivos de servicio, la alta disponibilidad y la operación con un proveedor de producción.
 
 ## Referencias
 

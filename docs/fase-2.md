@@ -1,6 +1,6 @@
 # Fase 2 · Eventos y entrega de notificaciones
 
-**TaskFlow · 24 de diciembre de 2026**
+> Documento histórico de la versión V12, integrada en `3e08a1c`. Sus instrucciones de arranque y consultas describen esa revisión. Para trabajar con el código actual consulta [la fase 3 y su procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
 TaskFlow conserva Angular, una API de Spring Boot y PostgreSQL 17. Los recordatorios por correo ya tienen un módulo propio, una cola persistente y métricas. El usuario puede seguir creando tareas y consultando la campana durante una interrupción de SMTP. El registro y la recuperación de cuenta conservan su circuito de correo.
 
@@ -133,7 +133,7 @@ Si se necesita reducir la demora, prueba `--taskflow.reminders.delay=5000` y mid
 | --- | --- |
 | 1 · Monorepo y arquitectura hexagonal modular | Completada. Arranque conjunto, límites entre módulos, JDBC, pruebas de integración y documentación. |
 | 2 · Eventos y notificaciones | Implementada. Propiedad de datos, contratos, bandejas de salida y entrada, despacho recuperable y métricas en un único proceso. |
-| 3 · Primer servicio independiente | Propuesta condicionada a las mediciones. Si aumentan los retrasos o Notificaciones necesita escalar o desplegarse por separado, evaluar un servicio propio y un intermediario como RabbitMQ. Resolver primero el consentimiento vigente y la confirmación de recibos sin una transacción compartida. |
+| 3 · Primer servicio independiente | [Implementada](fase-3.md). Notificaciones tiene proceso y base propios, recibe eventos por RabbitMQ y usa autorización y recibos privados con la API. |
 | 4 · Operación en producción | Pendiente. Definir objetivos de disponibilidad y latencia, alertas, retención de incidencias, copias restaurables, despliegue reversible, secretos y pruebas con el proveedor de correo elegido. |
 
-Para decidir sobre la fase 3, observa el trabajo pendiente en horas de mayor demanda, la proporción de reintentos y la demora del proveedor SMTP. Una prueba local sirve para validar la coordinación. La decisión de separar procesos necesita datos representativos y un beneficio operativo concreto.
+La [medición de la fase 3](fase-3.md#medición-de-entregas) repite la población anterior con dos instancias del servicio de notificaciones. La separación permite practicar la operación independiente. La carga local por sí sola no demuestra saturación en producción.

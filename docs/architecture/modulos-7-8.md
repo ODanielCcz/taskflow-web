@@ -52,7 +52,7 @@ de las credenciales bajo bloqueo antes de abrir una sesión.
 
 V8 añade una clave foránea compuesta para que `(project_id, owner_id)` siempre coincida con el proyecto. V9 guarda las preferencias personales. V10 incorpora la versión de tarea, el enlace entre ocurrencias, las reservas de creación y los avisos. Consulta la [matriz de permisos](../bloque-e-organizacion.md) y el [contrato de planificación](../bloque-e.md).
 
-Las migraciones V11 y V12 añaden las bandejas de eventos y el registro de entregas. Consulta los [contratos entre módulos](contratos-recordatorios.md) y el [procedimiento de actualización](../fase-2.md#actualizar-desde-v10).
+Las migraciones V11 y V12 añadieron las bandejas de eventos y el registro de entregas. En la fase 3, V13 a V15 gestionan la identidad de la entrega, el archivo de V12 y la hora de los avisos reprogramados. Notificaciones tiene su propio historial V1 y V2. Consulta los [contratos de recordatorios](contratos-recordatorios.md) y el [procedimiento de actualización](../fase-3.md#actualizar-desde-v12).
 
 ## Revisión del módulo 8
 

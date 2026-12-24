@@ -1,0 +1,77 @@
+package com.danidev.taskflow.integration
+
+import com.danidev.taskflow.notification.application.ReceiptOutcome
+import com.danidev.taskflow.notification.application.PublishReceipts
+import com.danidev.taskflow.notification.application.port.output.*
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.support.TransactionSynchronizationManager
+
+class ReceiptOutboxTest : NotificationFixture() {
+    @Autowired private lateinit var outbox: ReceiptOutbox
+
+    @Test
+    fun `an API outage retries only the durable receipt even after a lost acknowledgement`() {
+        consumer.accept(scheduled)
+        worker().execute()
+        val original = requireNotNull(outbox.claim())
+        assertNull(outbox.claim())
+        available()
+        val replay = requireNotNull(outbox.claim())
+        assertEquals(original.receipt, replay.receipt)
+        assertNotEquals(original.token, replay.token)
+        assertFalse(outbox.complete(original, ReceiptOutcome.ACCEPTED))
+        assertTrue(outbox.complete(replay, ReceiptOutcome.RETRY))
+        assertNull(outbox.claim())
+        assertEquals("SENT", receipt())
+        available()
+        val relay = PublishReceipts(outbox) {
+            assertEquals(original.receipt, it)
+            assertFalse(TransactionSynchronizationManager.isActualTransactionActive())
+            ReceiptOutcome.ACCEPTED
+        }
+        relay.execute {}
+        worker().execute()
+        assertNull(receipt())
+        assertNull(outbox.claim())
+        assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun `persistent HTTP rejections are held for review and never send another message`() {
+        consumer.accept(scheduled)
+        worker().execute()
+        val outcomes = mutableListOf<ReceiptOutcome>()
+        val failed = PublishReceipts(outbox) { ReceiptOutcome.REJECTED }
+        failed.execute { outcomes.add(it) }
+        available()
+        failed.execute { outcomes.add(it) }
+        worker().execute()
+        assertEquals(1, calls.get())
+        assertEquals(listOf(ReceiptOutcome.REJECTED), outcomes)
+        assertEquals("SENT", receipt())
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM notification_receipt_outbox WHERE failed_at IS NOT NULL", Int::class.java))
+    }
+
+    @Test
+    fun `a disconnected relay backs off without dropping the result`() {
+        response = MailOutcome.UNKNOWN
+        consumer.accept(scheduled)
+        worker().execute()
+        val relay = PublishReceipts(outbox) { ReceiptOutcome.RETRY }
+        repeat(7) {
+            available()
+            relay.execute {}
+        }
+        assertEquals("FAILED", receipt())
+        assertEquals("UNKNOWN", state())
+        assertEquals(1, calls.get())
+        assertEquals(true, db.queryForObject(
+            """SELECT attempts=7 AND available_at BETWEEN now()+interval '9 minutes' AND now()+interval '10 minutes'
+               AND failed_at IS NULL FROM notification_receipt_outbox""", Boolean::class.java,
+        ))
+    }
+
+    private fun available() = db.update("UPDATE notification_receipt_outbox SET available_at=now()")
+}

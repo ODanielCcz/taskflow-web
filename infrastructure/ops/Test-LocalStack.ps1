@@ -21,7 +21,7 @@ function Invoke-LocalApi($method, $route, $expected, $body, $bearer) {
     if ($bearer) { $argsHttp.Headers = @{Authorization="Bearer $bearer"} }
     $response = Invoke-WebRequest @argsHttp
     if ([int]$response.StatusCode -ne $expected) { throw "$method $route HTTP $($response.StatusCode), esperado $expected" }
-    if ($response.Content) {
+    if ($expected -lt 400 -and $response.Content) {
         $data = $response.Content
         if ($data -is [byte[]]) { $data = [Text.Encoding]::UTF8.GetString($data) }
         if ($data.Trim()) { $data | ConvertFrom-Json }
@@ -39,6 +39,31 @@ function Read-LocalCode($subject) {
     }
     throw "No llegó el mensaje a Mailpit"
 }
+function Test-ReminderDelivery($token) {
+    $preferences = Invoke-LocalApi GET api/users/me/preferences 200 $null $token
+    $preferences.emailNotifications = $true
+    Invoke-LocalApi PUT api/users/me/preferences 200 $preferences $token | Out-Null
+    $title = "Prueba de entrega $([guid]::NewGuid())"
+    $task = Invoke-LocalApi POST api/tasks 201 @{title=$title} $token
+    $at = [DateTime]::UtcNow.AddSeconds(5).ToString('yyyy-MM-ddTHH:mm:ss')
+    Invoke-LocalApi PUT "api/tasks/$($task.id)/reminder" 204 @{localTime=$at; timeZone='UTC'} $token
+    for ($i=0; $i -lt 60; $i++) {
+        $reminder = Invoke-LocalApi GET api/tasks/reminders 200 $null $token | Where-Object { $_.taskId -eq $task.id }
+        if ($reminder.emailStatus -eq 'FAILED') { throw 'Falló la entrega del recordatorio.' }
+        if ($reminder.emailStatus -eq 'SENT') {
+            $messages = Invoke-RestMethod "http://127.0.0.1:$Inbox/api/v1/messages" -TimeoutSec 5
+            $sent = @($messages.messages | Where-Object {
+                $_.To[0].Address -eq $address -and $_.Subject -like '*Recordatorio*'
+            })
+            if ($sent.Count -ne 1) { throw 'Se esperaba un único recordatorio en Mailpit.' }
+            $mail = Invoke-RestMethod "http://127.0.0.1:$Inbox/api/v1/message/$($sent[0].ID)" -TimeoutSec 5
+            if (!$mail.Text.Contains($title)) { throw 'El recordatorio no corresponde a la tarea de prueba.' }
+            return
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw 'No llegó a tiempo la confirmación de entrega.'
+}
 for ($i=0; $i -lt 60; $i++) {
     try {
         $status = Invoke-LocalApi GET actuator/health 200
@@ -48,6 +73,9 @@ for ($i=0; $i -lt 60; $i++) {
 }
 if ($status.status -ne 'UP') { throw 'API sin disponibilidad' }
 Invoke-LocalApi GET api/tasks 401 | Out-Null
+$privateRoute = "internal/v1/reminders/$([guid]::NewGuid())"
+Invoke-LocalApi POST "$privateRoute/authorize" 404 | Out-Null
+Invoke-LocalApi PUT "$privateRoute/receipt" 404 | Out-Null
 Invoke-LocalApi POST api/auth/register 201 @{name='Smoke';email=$address;password=$password} | Out-Null
 $login = Invoke-LocalApi POST api/auth/login 200 @{email=$address;password=$password}
 Invoke-LocalApi POST api/users/me/verification 202 $null $login.accessToken
@@ -55,6 +83,7 @@ $verify = Read-LocalCode 'Verificar'
 Invoke-LocalApi POST api/auth/verify 204 @{code=$verify}
 $settings = Invoke-LocalApi GET api/users/me/settings 200 $null $login.accessToken
 if (!$settings.verified) { throw 'Correo sin verificar' }
+Test-ReminderDelivery $login.accessToken
 Invoke-LocalApi POST api/auth/recovery 202 @{email=$address}
 $code = Read-LocalCode 'Restablecer'
 Invoke-LocalApi POST api/auth/reset 204 @{code=$code;newPassword=$next}
@@ -64,4 +93,4 @@ $renewed = Invoke-LocalApi POST api/auth/login 200 @{email=$address;password=$ne
 Invoke-LocalApi DELETE api/users/me 204 @{currentPassword=$next} $renewed.accessToken
 $health = Invoke-RestMethod "http://127.0.0.1:$Grafana/api/health"
 if ($health.database -ne "ok") { throw 'Grafana sin disponibilidad' }
-Write-Host 'HTTPS, correo, recuperación, revocación, eliminación y Grafana correctos.'
+Write-Host 'HTTPS, rutas internas, recordatorio por RabbitMQ, recuperación, revocación, eliminación y Grafana correctos.'

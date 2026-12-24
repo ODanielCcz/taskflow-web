@@ -33,14 +33,14 @@ class JdbcReminderLookupTest {
     @Test
     fun `owner sees the latest title only for the current reminder id`() {
         remind(owner)
-        assertEquals(ReminderTarget(owner, "Riego"), lookup.eligible(reminder))
+        assertEquals(ReminderTarget(owner, "Riego", due = true), lookup.current(reminder))
         db.update("UPDATE tasks SET title='Jardín' WHERE id=?", task)
-        assertEquals(ReminderTarget(owner, "Jardín"), lookup.eligible(reminder))
+        assertEquals(ReminderTarget(owner, "Jardín", due = true), lookup.current(reminder))
 
         val replacement = UUID.randomUUID()
         db.update("UPDATE task_reminders SET id=? WHERE id=?", replacement, reminder)
-        assertNull(lookup.eligible(reminder))
-        assertEquals(ReminderTarget(owner, "Jardín"), lookup.eligible(replacement))
+        assertNull(lookup.current(reminder))
+        assertEquals(ReminderTarget(owner, "Jardín", due = true), lookup.current(replacement))
     }
 
     @Test
@@ -57,37 +57,37 @@ class JdbcReminderLookupTest {
                VALUES (?, ?, 'VIEWER'), (?, ?, 'EDITOR')""", projectId, other, unrelated, viewer,
         )
         remind(viewer)
-        assertNull(lookup.eligible(reminder))
+        assertNull(lookup.current(reminder))
 
         db.update("INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'VIEWER')", projectId, viewer)
-        assertEquals(ReminderTarget(viewer, "Riego"), lookup.eligible(reminder))
+        assertEquals(ReminderTarget(viewer, "Riego", due = true), lookup.current(reminder))
         db.update("DELETE FROM project_members WHERE project_id=? AND user_id=?", projectId, viewer)
-        assertNull(lookup.eligible(reminder))
+        assertNull(lookup.current(reminder))
     }
 
     @Test
-    fun `only reminders due within the last fifteen minutes qualify`() {
+    fun `future reminders can wait but expired reminders have no target`() {
         remind(owner)
         db.update("UPDATE task_reminders SET remind_at=clock_timestamp()+interval '1 minute' WHERE id=?", reminder)
-        assertNull(lookup.eligible(reminder))
+        assertEquals(ReminderTarget(owner, "Riego", due = false), lookup.current(reminder))
         db.update("UPDATE task_reminders SET remind_at=clock_timestamp()-interval '14 minutes 30 seconds' WHERE id=?", reminder)
-        assertEquals(ReminderTarget(owner, "Riego"), lookup.eligible(reminder))
+        assertEquals(ReminderTarget(owner, "Riego", due = true), lookup.current(reminder))
         db.update("UPDATE task_reminders SET remind_at=clock_timestamp()-interval '15 minutes 30 seconds' WHERE id=?", reminder)
-        assertNull(lookup.eligible(reminder))
+        assertNull(lookup.current(reminder))
     }
 
     @Test
     fun `a stale reminder cannot reveal a completed task`() {
         db.update("UPDATE tasks SET status='COMPLETED' WHERE id=?", task)
         remind(owner)
-        assertNull(lookup.eligible(reminder))
+        assertNull(lookup.current(reminder))
     }
 
     @Test
     fun `a stale reminder cannot reveal a trashed task`() {
         db.update("UPDATE tasks SET deleted_at=now() WHERE id=?", task)
         remind(owner)
-        assertNull(lookup.eligible(reminder))
+        assertNull(lookup.current(reminder))
     }
 
     private fun account(id: UUID) {

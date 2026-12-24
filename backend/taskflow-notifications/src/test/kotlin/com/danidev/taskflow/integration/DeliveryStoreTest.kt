@@ -1,0 +1,201 @@
+package com.danidev.taskflow.integration
+
+import com.danidev.taskflow.notification.application.DispatchReminders
+import com.danidev.taskflow.notification.application.port.output.*
+import com.danidev.taskflow.notification.domain.*
+import io.micrometer.core.instrument.MeterRegistry
+import org.awaitility.Awaitility.await
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Clock
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class DeliveryStoreTest : NotificationFixture() {
+    @Autowired private lateinit var registry: MeterRegistry
+
+    @Test
+    fun `failed authorization retries without counting an SMTP attempt or losing the delivery id`() {
+        consumer.accept(scheduled)
+        permission = Authorization.Unavailable
+        worker().execute()
+        assertEquals(0, calls.get())
+        assertEquals("PENDING", state())
+        assertNull(receipt())
+        assertNull(queue.claim())
+        val first = db.queryForObject("SELECT delivery_id FROM notification_delivery", UUID::class.java)
+        db.update("UPDATE notification_delivery SET next_attempt_at=now()")
+        val again = requireNotNull(queue.claim())
+        assertEquals(first, again.deliveryId)
+        assertEquals(1, again.attempt)
+    }
+
+    @Test
+    fun `an expired retry ends in failure without another attempt`() {
+        consumer.accept(message(ReminderScheduled(task, reminder, dueAt.minusSeconds(1000)), 1))
+        db.update("UPDATE notification_delivery SET state='RETRY',attempts=1 WHERE reminder_id=?", reminder)
+        worker().execute()
+        assertEquals(0, calls.get())
+        assertEquals("FAILED", state())
+        assertEquals("FAILED", receipt())
+    }
+
+    @Test
+    fun `an initial opt in within the original fifteen minute window still qualifies`() {
+        consumer.accept(scheduled)
+        permission = Authorization.Defer
+        worker().execute()
+        assertEquals(0, calls.get())
+        assertNull(receipt())
+        assertEquals("PENDING", state())
+        permission = Authorization.Ready("ana@example.org", "Privada")
+        db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
+        worker().execute()
+        assertEquals(1, calls.get())
+        assertEquals("SENT", receipt())
+    }
+
+    @Test
+    fun `a backlog of overdue messages does not consume the fifty live delivery slots`() {
+        consumer.accept(scheduled)
+        db.update(
+            """INSERT INTO notification_delivery(reminder_id,task_id,due_at,next_attempt_at)
+               SELECT gen_random_uuid(),gen_random_uuid(),now()-interval '1 day',now()-interval '1 day'
+               FROM generate_series(1,1500)""",
+        )
+        worker().execute()
+        assertEquals(1, calls.get())
+        assertEquals("SENT", state())
+        assertNull(queue.claim())
+    }
+
+    @Test
+    fun `a reclaimed reservation fences the previous worker and only one worker starts SMTP`() {
+        consumer.accept(scheduled)
+        val first = requireNotNull(queue.claim())
+        assertNull(queue.claim())
+        db.update("UPDATE notification_delivery SET lease_until=now()-interval '1 second' WHERE reminder_id=?", reminder)
+        val second = requireNotNull(queue.claim())
+        assertNotEquals(first.token, second.token)
+        assertEquals(1, second.attempt)
+        assertFalse(queue.begin(first))
+        assertTrue(queue.begin(second))
+        assertFalse(queue.finish(first, DeliveryDecision.FAILED))
+        assertTrue(queue.finish(second, DeliveryDecision.SENT))
+        assertFalse(queue.finish(second, DeliveryDecision.UNKNOWN))
+        assertEquals("SENT", receipt())
+        assertNull(queue.claim())
+    }
+
+    @Test
+    fun `a crash after SMTP started is uncertain even if the previous worker responds later`() {
+        consumer.accept(scheduled)
+        val item = requireNotNull(queue.claim())
+        assertTrue(queue.begin(item))
+        assertNull(receipt())
+        db.update("UPDATE notification_delivery SET lease_until=now()-interval '1 second' WHERE reminder_id=?", reminder)
+        worker().execute()
+        assertEquals("UNKNOWN", state())
+        assertEquals("FAILED", receipt())
+        assertFalse(queue.finish(item, DeliveryDecision.SENT))
+        assertNull(queue.claim())
+        assertEquals(0, calls.get())
+    }
+
+    @Test
+    fun `the previous receipt cannot change a replacement created during SMTP`() {
+        consumer.accept(scheduled)
+        val item = requireNotNull(queue.claim())
+        assertTrue(queue.begin(item))
+        val next = UUID.randomUUID()
+        consumer.accept(message(ReminderCancelled(task, reminder), 2))
+        consumer.accept(message(ReminderScheduled(task, next, dueAt.plusSeconds(3600)), 3))
+        assertTrue(queue.finish(item, DeliveryDecision.SENT))
+        assertEquals("SENT", receipt())
+        assertEquals("PENDING", db.queryForObject("SELECT state FROM notification_delivery WHERE reminder_id=?", String::class.java, next))
+        assertNull(queue.claim())
+    }
+
+    @Test
+    fun `two workers cannot both send while SMTP holds the first message`() {
+        consumer.accept(scheduled)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val blocked = DispatchReminders(queue, current, { _, _, _ ->
+            calls.incrementAndGet()
+            entered.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+            MailOutcome.ACCEPTED
+        }, metrics, Clock.systemUTC())
+        val run = CompletableFuture.runAsync { blocked.execute() }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertEquals("SENDING", state())
+            worker().execute()
+            assertEquals(1, calls.get())
+        } finally {
+            release.countDown()
+            run.get(10, TimeUnit.SECONDS)
+        }
+        assertEquals("SENT", receipt())
+    }
+
+    @Test
+    fun `three transient failures stop further claims`() {
+        consumer.accept(scheduled)
+        response = MailOutcome.RETRYABLE
+        for (attempt in 1..3) {
+            worker().execute()
+            assertEquals(attempt, calls.get())
+            assertEquals(if (attempt == 3) "FAILED" else "RETRY", state())
+            db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
+        }
+        worker().execute()
+        assertEquals(3, calls.get())
+        assertEquals("FAILED", receipt())
+        assertNull(queue.claim())
+    }
+
+    @Test
+    fun `queue gauges reflect persisted work and uncertainty even when workers are disabled`() {
+        fun depth(queue: String, state: String) =
+            registry.find("taskflow.queue.items").tags("queue", queue, "state", state).gauge()?.value()
+        consumer.accept(scheduled)
+        await().atMost(5, TimeUnit.SECONDS).until { depth("email", "ready") == 1.0 }
+        response = MailOutcome.UNKNOWN
+        worker().execute()
+        await().atMost(5, TimeUnit.SECONDS).until {
+            depth("email", "unknown") == 1.0 && depth("email", "ready") == 0.0 && depth("receipts", "ready") == 1.0
+        }
+        assertEquals(0.0, depth("email", "failed"))
+    }
+
+    @Test
+    fun `revoking consent stops a retry and queues an omitted receipt`() {
+        consumer.accept(scheduled)
+        response = MailOutcome.RETRYABLE
+        worker().execute()
+        assertNull(receipt())
+        permission = Authorization.Defer
+        db.update("UPDATE notification_delivery SET next_attempt_at=now()")
+        worker().execute()
+        assertEquals(1, calls.get())
+        assertEquals("SKIPPED", state())
+        assertEquals("OMITTED", receipt())
+    }
+
+    @Test
+    fun `fifty deferred checks leave room for a permitted delivery during the same run`() {
+        repeat(50) {
+            consumer.accept(message(ReminderScheduled(UUID.randomUUID(), UUID.randomUUID(), dueAt.minusSeconds(30)), it + 2L))
+        }
+        consumer.accept(scheduled)
+        worker().execute()
+        assertEquals(1, calls.get())
+        assertEquals("SENT", state())
+        assertEquals(50, db.queryForObject("SELECT count(*) FROM notification_delivery WHERE state='PENDING'", Int::class.java))
+    }
+}

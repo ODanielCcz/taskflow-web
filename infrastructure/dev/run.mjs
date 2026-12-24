@@ -2,11 +2,18 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { apiEnvironment, services, systemEnvironment, testSettings } from './environment.mjs';
+import {
+  apiEnvironment,
+  notificationsEnvironment,
+  services,
+  systemEnvironment,
+  testSettings,
+} from './environment.mjs';
 
 const root = new URL('../../', import.meta.url);
 const web = new URL('frontend/taskflow-web/', root);
 const api = new URL('backend/taskflow-api/', root);
+const notifications = new URL('backend/taskflow-notifications/', root);
 const mode = process.argv[2];
 if (!['dev', 'api', 'web', 'test', 'stop'].includes(mode))
   throw new Error('Usa dev, api, web, test o stop.');
@@ -84,7 +91,8 @@ async function run() {
   if (stopping) return;
   if (apiPort === webPort) throw new Error('La API y la web necesitan puertos distintos.');
   if (mode === 'web') return startWeb(webPort, webEnv);
-  const config = stack.up();
+  const notificationsPort = await port(stack.notificationsPort);
+  const config = await stack.up();
   const url = 'http://127.0.0.1:' + webPort;
   const javaEnv = {
     ...apiEnvironment(config, apiPort, { isolated: test }),
@@ -92,9 +100,15 @@ async function run() {
     ...(test && { TASKFLOW_AUTH_LIMIT: '120' }),
   };
   const java = launch(api, 'java', ['-jar', 'build/libs/taskflow.jar'], javaEnv);
-  if (mode === 'api') return java;
-  const angular = startWeb(webPort, webEnv);
-  const servers = Promise.race([java, angular]).then(() => {
+  const worker = launch(
+    notifications,
+    'java',
+    ['-jar', 'build/libs/taskflow-notifications.jar'],
+    notificationsEnvironment(config, apiPort, notificationsPort, { isolated: test }),
+  );
+  const active = [java, worker];
+  if (mode !== 'api') active.push(startWeb(webPort, webEnv));
+  const servers = Promise.race(active).then(() => {
     if (!stopping) throw new Error('Un servidor se detuvo antes de terminar.');
   });
 
@@ -104,11 +118,21 @@ async function run() {
         'http://127.0.0.1:' + apiPort + '/actuator/health',
         (body) => JSON.parse(body).status === 'UP',
       ),
-      ready(url + '/login', (body) => body.includes('<app-root')),
+      ready(
+        'http://127.0.0.1:' + notificationsPort + '/actuator/health',
+        (body) => JSON.parse(body).status === 'UP',
+      ),
+      ...(webPort ? [ready(url + '/login', (body) => body.includes('<app-root'))] : []),
     ]);
     if (stopping) return;
     console.log(
-      'TaskFlow disponible en ' + url + '/login. Mailpit en http://127.0.0.1:' + config.MAIL_PORT,
+      (webPort ? 'TaskFlow disponible en ' + url + '/login. ' : '') +
+        'API en ' +
+        apiPort +
+        ', Notificaciones en ' +
+        notificationsPort +
+        ' y Mailpit en http://127.0.0.1:' +
+        config.MAIL_PORT,
     );
     if (!test) return servers;
     const env = {

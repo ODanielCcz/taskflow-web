@@ -1,32 +1,35 @@
+# Override for the disposable project started by infrastructure/ops/Test-Load.ps1.
 services:
   db:
-    image: postgres:17-bookworm
-    tmpfs: [/var/lib/postgresql/data]
-    environment:
-      POSTGRES_USER: taskflow
-      POSTGRES_PASSWORD: ${BENCH_DB:?}
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "taskflow"]
-      interval: 2s
-      retries: 30
+    restart: "no"
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  notifications-db:
+    restart: "no"
+    volumes:
+      - type: tmpfs
+        target: /var/lib/postgresql/data
+  broker:
+    restart: "no"
   api:
-    build: ./backend/taskflow-api
-    depends_on:
-      db:
-        condition: service_healthy
+    image: ""
+    restart: "no"
     ports: ["127.0.0.1::8080"]
+  notifications:
+    image: ""
+    restart: "no"
+  bench-mail:
+    image: axllent/mailpit:v1.27
     environment:
-      SERVER_ADDRESS: 0.0.0.0
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/taskflow
-      TASKFLOW_DB_PASSWORD: ${BENCH_DB:?}
-      TASKFLOW_JWT_SECRET: ${BENCH_KEY:?}
+      MP_SMTP_DISABLE_RDNS: "true"
+    networks: [services]
   load:
     image: grafana/k6:1.2.3
-    volumes: ["./infrastructure/ops/load/dashboard.js:/dashboard.js:ro"]
+    networks: [edge]
     environment:
       BENCH_ACCESS: ${BENCH_ACCESS:-}
-      # La API pertenece a esta red de Compose y no debe pasar por el proxy del host.
       NO_PROXY: api
       no_proxy: api
       K6_NO_USAGE_REPORT: "true"
-    command: ["run", "--quiet", "/dashboard.js"]
+    command: ["run", "--quiet", "-"]

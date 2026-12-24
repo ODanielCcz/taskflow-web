@@ -1,6 +1,6 @@
 # Calendario, repetición y avisos personales
 
-Estas funciones usan la API de TaskFlow con las migraciones V8 a V12. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
+Estas funciones usan la API de TaskFlow con las migraciones V8 a V15. El [servicio de recordatorios](../../docs/fase-3.md) se comunica con la API de forma privada. Angular conserva las mismas rutas y estados. El [catálogo de organización](ORGANIZACION.md) explica quién puede editar una tarea compartida. La [guía de preferencias](PREFERENCIAS-PWA.md) explica cómo elegir la zona horaria y los canales de aviso.
 
 ## Crear una serie
 
@@ -33,12 +33,16 @@ Verifica tu dirección y activa **Por correo electrónico** en **Mi cuenta → P
 
 Durante los 15 minutos siguientes a la hora del aviso, TaskFlow comprueba antes de cada intento que tu cuenta esté activa, la dirección siga verificada y el canal siga habilitado. También comprueba que el recordatorio siga vigente y que conserves acceso a la tarea pendiente.
 
+Si una hora se repite por el cambio de horario, TaskFlow toma la primera aparición al crear el aviso y al mover el vencimiento. El instante registrado en el evento coincide con el de la campana.
+
 | Estado de la API | Mensaje en la bandeja | Significado |
 | --- | --- | --- |
 | `null` | Sin mensaje de correo | No hay un estado de envío que mostrar. |
 | `CLAIMED` | Correo pendiente de confirmación | El envío aún no tiene un resultado definitivo. |
 | `SENT` | Correo enviado | El servidor de correo aceptó el mensaje. La entrega en tu buzón puede tardar. |
 | `FAILED` | No se pudo confirmar el envío del correo. | El envío terminó sin confirmación. Es posible que recibas el mensaje. |
+
+Si la API tarda en recibir el resultado del correo, la bandeja puede seguir indicando **Correo pendiente de confirmación** mientras se reintenta la comunicación. La campana funciona aunque el servicio de correo esté detenido.
 
 TaskFlow solo reintenta el envío si se confirma un fallo temporal y el servidor no aceptó el mensaje. En ese caso puede hacer hasta tres intentos en total dentro de los 15 minutos. Si la conexión se corta después del envío y se desconoce si el servidor lo aceptó, TaskFlow evita un posible duplicado y no lo reenvía.
 

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TaskFlow · Eventos de tareas v1",
+  "description": "Cuerpo JSON UTF-8 en taskflow.tasks con clave de enrutamiento task.v1. Límite de 4096 bytes y nombres de propiedades únicos.",
+  "type": "object",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "instant": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    }
+  },
+  "required": ["id", "sequence", "occurredAt", "schemaVersion", "type", "taskId"],
+  "properties": {
+    "id": { "$ref": "#/$defs/identifier" },
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+    "occurredAt": { "$ref": "#/$defs/instant" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "taskId": { "$ref": "#/$defs/identifier" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": { "const": "REMINDER_SCHEDULED" },
+        "reminderId": { "$ref": "#/$defs/identifier" },
+        "dueAt": { "$ref": "#/$defs/instant" }
+      },
+      "required": ["reminderId", "dueAt"]
+    },
+    {
+      "properties": {
+        "type": { "const": "REMINDER_CANCELLED" },
+        "reminderId": { "$ref": "#/$defs/identifier" }
+      },
+      "required": ["reminderId"]
+    },
+    {
+      "properties": { "type": { "const": "TASK_COMPLETED" } }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "examples": [
+    {
+      "id": "f19d4f02-7d1a-48ff-abbd-05d1b61b4597",
+      "sequence": 41,
+      "occurredAt": "2030-05-23T10:30:00.123456Z",
+      "schemaVersion": 1,
+      "type": "REMINDER_SCHEDULED",
+      "taskId": "8ec6ce02-6603-4c10-aeaf-e2f83da7ddae",
+      "reminderId": "a92b1004-c89c-4656-b1c2-50e3feb5cfe6",
+      "dueAt": "2030-05-23T11:00:00Z"
+    },
+    {
+      "id": "67973aa2-9195-4115-81b0-d23e75eec92d",
+      "sequence": 42,
+      "occurredAt": "2030-05-23T10:45:00Z",
+      "schemaVersion": 1,
+      "type": "REMINDER_CANCELLED",
+      "taskId": "8ec6ce02-6603-4c10-aeaf-e2f83da7ddae",
+      "reminderId": "a92b1004-c89c-4656-b1c2-50e3feb5cfe6"
+    },
+    {
+      "id": "2b0bb990-f257-469e-8bbd-32f67c91d359",
+      "sequence": 43,
+      "occurredAt": "2030-05-23T10:45:00.001Z",
+      "schemaVersion": 1,
+      "type": "TASK_COMPLETED",
+      "taskId": "8ec6ce02-6603-4c10-aeaf-e2f83da7ddae"
+    }
+  ]
+}

@@ -2,38 +2,44 @@
 
 ## Elegir el entorno
 
-- El desarrollo con Gradle usa el PostgreSQL de `compose.yaml`, en 127.0.0.1:55432. Desde la raíz puedes iniciarlo con `npm run start:api`. El comando gestiona las claves de `.local/dev.env`. También puedes ejecutar `.\gradlew.bat bootRun` desde `backend/taskflow-api` con el servidor PostgreSQL activo y las variables TASKFLOW_DB_PASSWORD y TASKFLOW_JWT_SECRET configuradas. Para enviar correo necesita un servidor SMTP en 127.0.0.1:1025 o las variables SMTP descritas abajo.
-- La composición completa usa su propia base y volumen. DBeaver accede por 127.0.0.1:55433 si se usa el comando de PowerShell. El buzón comparte el puerto 8025 con desarrollo. Ejecuta `npm stop` si está ocupado por ese entorno. Los usuarios creados en desarrollo no aparecen en esa base. Mailpit captura los mensajes localmente. La prueba automática registra una cuenta temporal y elimina solo esa cuenta.
+- Para desarrollo desde la raíz usa `npm start`. La configuración de desarrollo se guarda en `.local/dev.env` y los servicios auxiliares se definen en `compose.yaml`.
+- La [pila HTTPS](bloque-d.md) usa `compose.stack.yaml` y sus propios volúmenes de PostgreSQL y RabbitMQ. La variante local añade Angular, Mailpit y acceso por DBeaver. Si el desarrollo ocupa el puerto 8025, detenlo antes con `npm stop`. Las cuentas de un entorno permanecen separadas de las del otro.
 
-En PowerShell 7.2 o superior con Java 21 y Docker Desktop, desde la raíz del repositorio, ejecuta lo siguiente.
+**Si ya tienes una instalación de fase 2**, sigue [la preparación para V12](#actualizar-desde-v12) antes de iniciar la nueva versión.
+
+Con PowerShell 7.2 o superior, Node.js 24, Java 21 y Docker Compose v2, ejecuta los siguientes comandos desde la raíz del repositorio.
 
 ```powershell
-.\backend\taskflow-api\gradlew.bat -p backend/taskflow-api clean check jacocoTestReport bootJar
-if ($LASTEXITCODE) { throw "Falló la verificación" }
-if (!(Test-Path .local/stack.env)) { .\infrastructure\ops\New-LocalStack.ps1 }
-.\infrastructure\ops\LocalStack.ps1 up
+.\infrastructure\ops\Start-TaskFlow.ps1
 .\infrastructure\ops\Test-LocalStack.ps1
-```
-
-LocalStack usa el archivo ignorado `.local/stack.env` y no imprime sus claves. El certificado local para localhost y 127.0.0.1 dura 60 días. La prueba acepta el certificado autofirmado solo en loopback y no lo instala en Windows. Conserva el archivo de claves mientras conserves el volumen de PostgreSQL.
-
-| Servicio | Acceso local |
-| --- | --- |
-| API | https://localhost:8443/api |
-| Disponibilidad | https://localhost:8443/actuator/health |
-| Mailpit | http://127.0.0.1:8025 |
-| Grafana | http://127.0.0.1:3000/d/taskflow |
-| Prometheus | Red de Compose, puerto 9090 |
-| Métricas de la API | Red de Compose, puerto 9091 |
-
-Grafana usa el usuario `admin` y la clave `GRAFANA_PASSWORD` del archivo local. Sus diez paneles muestran disponibilidad, tráfico, memoria, autenticación, latencia, límites, estado de las colas, publicación, entrega de avisos y tiempo de SMTP. Consulta [los indicadores y cómo atender incidencias](notificaciones-smtp.md).
-
-```powershell
 .\infrastructure\ops\LocalStack.ps1 status
-.\infrastructure\ops\LocalStack.ps1 down
 ```
 
-El apagado conserva los volúmenes. Si cambias código, vuelve a generar el JAR y ejecuta up.
+El archivo ignorado `.local/stack.env` contiene claves independientes para las bases, RabbitMQ, la comunicación entre servicios, JWT y Grafana. El certificado autofirmado para `localhost` y `127.0.0.1` dura 60 días. La prueba de HTTPS acepta ese certificado solo en el equipo local. El script comprueba que el proxy bloquee las rutas internas, registra una cuenta temporal, verifica su correo y comprueba un recordatorio de extremo a extremo. Después de las pruebas de recuperación y revocación elimina esa cuenta.
+
+| Servicio | Acceso en la pila HTTPS local |
+| --- | --- |
+| Web y API | `https://localhost:8443/login` y `https://localhost:8443/api` |
+| Disponibilidad de la API | `https://localhost:8443/actuator/health` |
+| Mailpit | `http://127.0.0.1:8025` |
+| Grafana | `http://127.0.0.1:3000/d/taskflow` |
+| DBeaver con `taskflow` | `127.0.0.1:55433` y `TASKFLOW_DB_PASSWORD` |
+| DBeaver con `notifications` | `127.0.0.1:55435` y `TASKFLOW_NOTIFICATIONS_DB_PASSWORD` |
+| Prometheus | `prometheus:9090` en la red de métricas |
+| Métricas de las dos JVM | `api:9091` y `notifications:9091` en la red de métricas |
+| RabbitMQ | AMQP en `broker:5672` y métricas en `broker:15692`, sin puertos publicados |
+
+Para apagar la pila local usa `.\infrastructure\ops\LocalStack.ps1 down`. Se conservan las dos bases, RabbitMQ, Grafana y las series de Prometheus. Tras cambiar el código usa `Start-TaskFlow.ps1` para volver a compilar las dos aplicaciones. Conserva los secretos junto a sus respaldos. Cambiar solo las variables del entorno no cambia las contraseñas almacenadas en volúmenes existentes.
+
+## Actualizar desde V12
+
+La actualización separa el historial de notificaciones del resto de los datos. Acuerda una ventana de mantenimiento antes de activar la versión nueva.
+
+1. Detén todas las instancias que escriben en las bases, incluida la API anterior. En la pila local, antes de cambiar el código de la fase 2, usa `docker compose -p taskflow-stack --env-file .local/stack.env -f compose.stack.yaml stop api`. Deja PostgreSQL activo para el respaldo. Evita `down --volumes` en instalaciones con datos.
+2. Guarda las claves y los certificados en un almacén restringido. Crea una copia de la base de la API con `pg_dump` y prueba su restauración en PostgreSQL aislado. Si ya existe una base de notificaciones, respáldala en el mismo corte. Cierra DBeaver y las demás conexiones antes del traslado. Conserva también el estado del volumen de RabbitMQ si tienes mensajes persistentes.
+3. En local, `New-LocalStack.ps1` añade las tres claves que faltaban en los archivos antiguos sin sustituir las existentes. Si detecta una actualización parcial, recupera el archivo de respaldo correspondiente a los volúmenes. En producción prepara las claves nuevas según la sección de despliegue y conserva las anteriores.
+4. Inicia la versión nueva mediante `Start-TaskFlow.ps1` en local o el flujo de despliegue autorizado en producción. Ambos esperan a que `db` y `notifications-db` estén disponibles antes de invocar `node infrastructure/dev/transfer.mjs --stack <archivo-de-entorno>`. El procedimiento comprueba la pareja de bases y realiza el traslado cuando corresponde. Si falla, el script se detiene antes de iniciar los dos servicios nuevos. Investiga el error con los escritores detenidos.
+5. Comprueba ambas aplicaciones y el estado de las colas según la [guía de la fase 3](../fase-3.md). En laboratorio, verifica la entrega y el recibo en la API con `Test-LocalStack.ps1`. Antes de volver a una versión anterior confirma la compatibilidad de los esquemas y el estado de los envíos ya aceptados por SMTP.
 
 ## Módulo 9 · Planificación
 
@@ -91,7 +97,7 @@ Prioridades LOW, NORMAL y HIGH. El vencimiento es una fecha sin hora. dueBefore 
 | Eliminar cuenta, tareas y sesiones definitivamente | DELETE /api/users/me con {"currentPassword":"…"} |
 | Consultar últimos 100 eventos como ADMIN | GET /api/admin/audit |
 
-Los códigos llegan por correo, vencen en 15 minutos y admiten un uso. Cada solicitud sustituye el código anterior del mismo tipo. Un 202 indica aceptación, no garantiza entrega SMTP. Los códigos de cuenta se envían tras confirmar la transacción. La cola persistente de la [fase 2](../fase-2.md) se aplica a los recordatorios personales. La verificación es opcional para mantener compatible el login actual.
+Los códigos llegan por correo, vencen en 15 minutos y admiten un uso. Cada solicitud sustituye el código anterior del mismo tipo. Un 202 indica aceptación de la solicitud. La entrega depende de SMTP. Los códigos de cuenta se envían tras confirmar la transacción. Desde la [fase 3](../fase-3.md) un servicio independiente entrega los recordatorios personales. La verificación es opcional para mantener compatible el login actual.
 
 Cambiar o recuperar la contraseña incrementa la versión de credenciales e invalida todas las sesiones y JWT anteriores. Revocar una sola sesión conserva la vigencia restante del JWT. El registro asigna USER. La promoción a ADMIN es una operación controlada de base de datos sobre un UUID verificado. No se promociona automáticamente a ninguna cuenta. El administrador tiene acceso al registro de auditoría y sigue sujeto al aislamiento de tareas.
 
@@ -99,26 +105,39 @@ El filtro admite por defecto 30 peticiones POST de autenticación por IP y minut
 
 ## Calidad y pruebas
 
-Desde `backend/taskflow-api` con Docker activo
+Desde la raíz en Windows puedes verificar los dos módulos con la misma ejecución de Gradle.
 
 ```powershell
-.\gradlew.bat check jacocoTestReport
-.\gradlew.bat test --tests "*FeaturesTest"
+.\backend\gradlew.bat -p backend check jacocoTestReport bootJar
+node --test infrastructure/ops/stack.test.mjs
+.\infrastructure\ops\Test-Load.ps1
 ```
 
-check ejecuta JUnit, las reglas de arquitectura, Detekt, las reglas de ktlint seleccionadas en .editorconfig y un umbral del 85 % de líneas con JaCoCo. Consulta build/reports/tests/test/index.html, build/reports/jacoco/test/html/index.html y build/reports/detekt.xml. La suite requiere Docker para Testcontainers.
+En Linux o macOS usa `bash backend/gradlew -p backend check jacocoTestReport bootJar`. Cada módulo aplica JUnit, las reglas de arquitectura, Detekt, ktlint y un mínimo del 85 % de líneas con JaCoCo. Los informes se conservan en `backend/taskflow-api/build/reports` y `backend/taskflow-notifications/build/reports`. Testcontainers necesita Docker. La [prueba de carga](bloque-d.md#comprobaciones-y-carga) se ejecuta en un proyecto independiente.
 
 ## Módulos 12 a 14 · Despliegue y mantenimiento
 
-En el perfil prod, Nginx termina TLS y publica la API y la comprobación de disponibilidad. El backend escribe registros ECS. Los puertos de aplicación y administración quedan internos. El endpoint de Prometheus se permite en el puerto de administración 9091. No publiques ese puerto ni el de la base. El proxy debe ser el único acceso HTTP externo, porque sobrescribe las cabeceras de reenvío.
+En el perfil `prod`, Nginx termina TLS, sobrescribe las cabeceras de reenvío y publica la API y su comprobación de disponibilidad. Las aplicaciones escuchan en el puerto interno 8080 y sirven métricas en el 9091. La comunicación privada de `notifications` hacia `http://api:8080/internal/` requiere `TASKFLOW_SERVICE_KEY`. Nginx devuelve 404 para `/internal` y sus subrutas. Solo la API recibe la clave JWT. Las conexiones de PostgreSQL usan redes y credenciales independientes. Mantén cerrados los puertos de Spring, las bases y RabbitMQ.
 
-El flujo `.github/workflows/taskflow.yml` ejecuta la validación en las solicitudes de cambio y en cada envío a GitHub. Reutiliza el flujo web, recoge el JAR probado e inicia las pruebas integradas del monorepo. Publicar en GHCR y desplegar exige iniciar Run workflow con deploy desde la rama predeterminada. Los informes de validación y el JAR quedan como artefactos.
+### Integración y publicación
 
-Para habilitar el despliegue en un servidor real se necesitan los siguientes ajustes.
+El flujo `.github/workflows/taskflow.yml` se ejecuta en solicitudes de cambio y envíos a GitHub. Comprueba Angular, los dos módulos de Gradle y el aislamiento de Compose. Después prueba la pila HTTPS, la carga con datos desechables y la integración de Chromium y recuperación con los dos JAR verificados. Conserva los informes de ambos servicios y los JAR como artefactos.
 
-1. Conectar el repositorio a GitHub y habilitar Actions y acceso de escritura a paquetes para el trabajo publish.
-2. Configurar el entorno production con aprobación y un runner privado Linux etiquetado taskflow-production, con Docker Compose, Bash y curl. El runner necesita acceso a /opt/taskflow y la variable TASKFLOW_HEALTH_URL con la URL HTTPS de salud.
-3. Crear /etc/taskflow/production.env con permisos restringidos y las variables de .env.example. Usar una clave JWT nueva de 32 bytes en Base64, credenciales de producción y un directorio TLS absoluto con cert.pem y key.pem, certificado válido y cadena completa. SMTP debe admitir STARTTLS. Mailpit queda fuera del perfil de producción.
-4. Respaldar PostgreSQL y revisar las migraciones antes de actualizar. El script despliega por digest, comprueba la salud por HTTPS y registra la referencia desplegada. Un fallo de salud marca el trabajo como fallido. El rollback de base y aplicación es manual y requiere verificar la compatibilidad del esquema.
+La publicación es opcional. Requiere `Run workflow` en la rama predeterminada con `deploy` activado. El trabajo `publish` carga las dos imágenes probadas, las publica en GHCR y obtiene sus referencias por digest. La imagen de la API conserva el nombre del repositorio. La del segundo servicio añade `-notifications`. La publicación de imágenes se limita a estos dos servicios. La web Angular de laboratorio se añade con `compose.web.yaml`.
 
-La pila de producción inicia su propio volumen si no existe. Para migrar datos de desarrollo se requiere una exportación y restauración deliberadas. El nombre taskflow-stack debe ser exclusivo de esa instalación.
+Antes de habilitar el despliegue prepara los siguientes elementos.
+
+1. Configura permisos de escritura de paquetes para `publish`. Protege el entorno `production` con aprobación y limita el runner privado Linux etiquetado `taskflow-production` a trabajos de confianza.
+2. Instala Node.js 24, Docker Compose, Bash y curl en ese runner. Habilita acceso a `/opt/taskflow` y define la URL pública de estado en `TASKFLOW_HEALTH_URL` con el formato `https://dominio/actuator/health`.
+3. Prepara `/etc/taskflow/production.env` con permisos restringidos siguiendo `.env.example`. Usa secretos aleatorios distintos para `TASKFLOW_DB_PASSWORD`, `TASKFLOW_NOTIFICATIONS_DB_PASSWORD`, `TASKFLOW_RABBIT_PASSWORD`, `TASKFLOW_JWT_SECRET`, `TASKFLOW_SERVICE_KEY` y `GRAFANA_PASSWORD`. La clave JWT requiere 32 bytes en Base64 y la clave interna al menos 32 caracteres. Configura un directorio TLS absoluto con `cert.pem`, su cadena completa y `key.pem`. Requiere STARTTLS con `SMTP_TLS=true` y usa un proveedor y remitente autorizados. Mailpit queda fuera de producción.
+4. Comprueba los respaldos y las migraciones antes de aprobar el trabajo. El nombre `taskflow-stack` pertenece a una única instalación. Para la primera separación de bases aplica el [procedimiento de V12](#actualizar-desde-v12).
+
+El script `infrastructure/ops/deploy.sh` valida la configuración, los nombres de los dos paquetes GHCR y sus digest completos. Descarga las imágenes y prepara las bases. Espera la disponibilidad de la API y actualiza el proxy y la monitorización. Después comprueba el arranque del servicio de notificaciones y del broker. Solo registra la pareja en `/opt/taskflow/deployed-image.txt` al obtener un estado `UP` por HTTPS. Ante un fallo, revisa los servicios y los datos antes de intentar una reversión manual.
+
+### Observabilidad
+
+Grafana usa el usuario `admin` y `GRAFANA_PASSWORD`. Se conservan los diez paneles de la API, las colas y la entrega SMTP. Tres paneles adicionales muestran los mensajes listos y sin confirmar en RabbitMQ, la conexión y los consumidores, y la publicación y el consumo por resultado.
+
+- En Prometheus consulta `up` con los trabajos `taskflow`, `notifications` y `broker`. Si desaparece una serie, confirma primero el estado del contenedor y la red de métricas.
+- El arranque de la API solo depende de su PostgreSQL. Si RabbitMQ está caído, revisa el contador de eventos pendientes, la conexión del consumidor y la cola del broker al recuperarse.
+- En notificaciones, `taskflow_queue_items` separa envíos y recibos. Si se acumulan recibos, revisa la comunicación privada con la API antes de reenviar un correo. Consulta la [guía SMTP](notificaciones-smtp.md) para los resultados inciertos y los reintentos.

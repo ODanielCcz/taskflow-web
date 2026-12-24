@@ -1,7 +1,7 @@
 services:
   web:
     build: ./frontend/taskflow-web
-    image: taskflow-web:local
+    image: ${TASKFLOW_WEB_IMAGE:-taskflow-web:local}
     restart: unless-stopped
     networks: [edge]
     read_only: true

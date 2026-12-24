@@ -21,6 +21,40 @@ services:
       timeout: 3s
       retries: 20
 
+  notifications-db:
+    image: postgres:17-bookworm
+    ports:
+      - "127.0.0.1:${TASKFLOW_NOTIFICATIONS_DB_PORT:-55436}:5432"
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notifications
+      POSTGRES_PASSWORD: ${TASKFLOW_NOTIFICATIONS_DB_PASSWORD:?Define TASKFLOW_NOTIFICATIONS_DB_PASSWORD}
+    volumes:
+      - notifications-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "notifications", "-d", "notifications"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  broker:
+    image: rabbitmq:4.2-management-alpine
+    hostname: broker
+    ports:
+      - "127.0.0.1:${TASKFLOW_RABBIT_PORT:-5672}:5672"
+    environment:
+      RABBITMQ_DEFAULT_USER: taskflow
+      RABBITMQ_DEFAULT_PASS: ${TASKFLOW_RABBIT_PASSWORD:?Define TASKFLOW_RABBIT_PASSWORD}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 8s
+      start_period: 30s
+      retries: 15
+
   mail:
     image: axllent/mailpit:v1.27
     environment:
@@ -33,3 +67,5 @@ services:
 
 volumes:
   data:
+  notifications-data:
+  rabbit-data:

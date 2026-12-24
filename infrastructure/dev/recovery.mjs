@@ -1,131 +1,167 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
-import { apiEnvironment, services, testSettings } from './environment.mjs';
+import { get, isolatedLab } from './integration.mjs';
+import { upgradeV12 } from './migration.mjs';
 
-const api = new URL('../../backend/taskflow-api/', import.meta.url);
-const seed = `
-  INSERT INTO users(id,name,email,password_hash,status,created_at,verified) VALUES
-    (gen_random_uuid(),'Ana','ana@example.test','unused','ACTIVE',now(),true),
-    (gen_random_uuid(),'Luis','luis@example.test','unused','ACTIVE',now(),true);
-  INSERT INTO user_preferences(user_id,email_notifications) SELECT id,true FROM users;
-  INSERT INTO tasks(id,owner_id,title,status,created_at)
-    SELECT gen_random_uuid(),id,'Aviso de ' || name,'PENDING',now() FROM users;
-  INSERT INTO task_reminders(id,task_id,user_id,remind_at,time_zone)
-    SELECT gen_random_uuid(),id,owner_id,now()-interval '2 seconds','UTC' FROM tasks;
-`;
-
-async function get(port, path) {
-  const response = await fetch('http://127.0.0.1:' + port + path, {
-    signal: AbortSignal.timeout(2500),
-  });
-  assert.equal(response.status, 200);
-  return response.json();
-}
-
-async function withApi(stack, config, signal, run) {
-  signal.throwIfAborted();
-  const env = {
-    ...apiEnvironment(config, stack.apiPort, { isolated: true }),
-    TASKFLOW_EVENTS_DELAY: '150',
-    TASKFLOW_REMINDERS_DELAY: '200',
-    LOGGING_LEVEL_ROOT: 'WARN',
-  };
-  const java = spawn('java', ['-jar', 'build/libs/taskflow.jar'], {
-    cwd: api,
-    env,
-    stdio: 'inherit',
-  });
-  await once(java, 'spawn');
-  const exit = once(java, 'exit');
-  async function until(description, check, timeout = 15000) {
-    const limit = Date.now() + timeout;
-    do {
-      signal.throwIfAborted();
-      assert.equal(java.exitCode, null, 'La API terminó antes de ' + description);
-      if (await check()) return;
-      await delay(250, undefined, { signal });
-    } while (Date.now() < limit);
-    assert.fail('Tiempo agotado al esperar ' + description);
-  }
-  try {
-    await until(
-      'el inicio de la API',
-      async () => {
-        const health = await get(stack.apiPort, '/actuator/health').catch(() => null);
-        return health?.status === 'UP';
-      },
-      90000,
-    );
-    signal.throwIfAborted();
-    await run(until);
-  } finally {
-    java.kill();
-    const force = setTimeout(() => java.kill('SIGKILL'), 15000);
-    try {
-      await exit;
-    } finally {
-      clearTimeout(force);
-    }
-  }
-}
-
-async function verifyRecovery() {
-  const stack = services('test', await testSettings());
-  const stop = new AbortController();
-  const interrupt = (signal) => {
-    process.exitCode = signal === 'SIGINT' ? 130 : 143;
-    stop.abort();
-  };
-  process.on('SIGINT', interrupt);
-  process.on('SIGTERM', interrupt);
+async function smtpRecovery({ stack, start, stop, until, mailPort }) {
   const states = () =>
+    stack.notificationSql(`
+    SELECT state,attempts FROM notification_delivery
+    WHERE due_at<now() AND next_attempt_at<now()+interval '30 minutes' ORDER BY state,attempts;`);
+  const visible = () =>
     stack.sql(`
-    SELECT d.state, d.attempts FROM notification_delivery d
-    JOIN tasks t ON t.id=d.task_id ORDER BY t.title;
-  `);
-  try {
-    const config = stack.up();
-    stack.stopMail();
-    await withApi(stack, config, stop.signal, async (until) => {
-      stack.sql(seed);
-      await until('dos conexiones rechazadas', () => states() === 'RETRY|1\nRETRY|1');
-    });
+    SELECT u.name,COALESCE(r.email_status,'-') FROM task_reminders r JOIN users u ON u.id=r.user_id
+    WHERE u.name IN ('Ana','Luis','Incierto','Historico') ORDER BY u.name;`);
 
-    stop.signal.throwIfAborted();
-    // Advance only the retry clock in this disposable database, with no API running.
-    stack.sql(`
-      UPDATE user_preferences SET email_notifications=false
-        WHERE user_id=(SELECT id FROM users WHERE email='luis@example.test');
-      UPDATE notification_delivery SET next_attempt_at=now() WHERE state='RETRY' AND attempts=1;
-    `);
-    const restored = stack.up();
-    await withApi(stack, restored, stop.signal, async (until) => {
-      await until('el envío y la omisión', () => states() === 'SENT|2\nSKIPPED|1');
-      const { messages, total } = await get(restored.MAIL_PORT, '/api/v1/messages');
-      assert.equal(total, 1);
-      assert.deepEqual(
-        messages[0].To.map((to) => to.Address),
-        ['ana@example.test'],
-      );
-      const mail = await get(restored.MAIL_PORT, '/api/v1/message/' + messages[0].ID);
-      assert.match(mail.Text, /Aviso de Ana/);
-      assert.doesNotMatch(mail.Text, /Luis/);
-      assert.equal(stack.sql('SELECT count(*) FROM notification_inbox'), '2');
-    });
-  } catch (error) {
-    if (!stop.signal.aborted || error.name !== 'AbortError') throw error;
-  } finally {
-    try {
-      stack.down();
-    } finally {
-      process.off('SIGINT', interrupt);
-      process.off('SIGTERM', interrupt);
-    }
-  }
+  stack.stopMail();
+  await start('notifications');
+  await until(
+    'dos conexiones SMTP rechazadas',
+    () => states() === 'RETRY|1\nRETRY|1\nSENT|1\nUNKNOWN|1',
+  );
+  await until(
+    'el recibo del intento incierto',
+    () => visible() === 'Ana|CLAIMED\nHistorico|CLAIMED\nIncierto|FAILED\nLuis|CLAIMED',
+  );
+  await stop('notifications');
+  stack.sql(`
+    UPDATE user_preferences SET email_notifications=false
+      WHERE user_id=(SELECT id FROM users WHERE name='Luis');
+    UPDATE tasks SET title='Título actualizado' WHERE title='Aviso de Ana';`);
+  stack.notificationSql(`
+    UPDATE notification_delivery SET next_attempt_at=now()
+    WHERE state='RETRY' AND next_attempt_at<now()+interval '30 minutes';`);
+  stack.startMail();
+  await start('notifications', { TASKFLOW_RECEIPTS_ENABLED: 'false' });
+  await until('el envío y la omisión', () => states() === 'SENT|1\nSENT|2\nSKIPPED|1\nUNKNOWN|1');
+  await stop('notifications');
+  assert.equal(stack.notificationSql('SELECT count(*) FROM notification_receipt_outbox;'), '2');
+  assert.equal(visible(), 'Ana|CLAIMED\nHistorico|CLAIMED\nIncierto|FAILED\nLuis|CLAIMED');
+
+  // The service has committed both decisions. Retry HTTP during an API outage, never SMTP.
+  await stop('api');
+  await start('notifications');
+  await until(
+    'un intento de recibo durante la caída de la API',
+    () =>
+      stack.notificationSql(
+        'SELECT count(*) FROM notification_receipt_outbox WHERE attempts>0;',
+      ) === '2',
+  );
+  await start('api');
+  stack.notificationSql('UPDATE notification_receipt_outbox SET available_at=now();');
+  await until(
+    'los recibos recuperados',
+    () => visible() === 'Ana|SENT\nHistorico|CLAIMED\nIncierto|FAILED\nLuis|-',
+  );
+  await until(
+    'confirmación de los dos recibos',
+    () => stack.notificationSql('SELECT count(*) FROM notification_receipt_outbox;') === '0',
+  );
+  const { messages, total } = await get(mailPort, '/api/v1/messages');
+  assert.equal(total, 1);
+  assert.deepEqual(
+    messages[0].To.map((to) => to.Address),
+    ['ana@example.test'],
+  );
+  const mail = await get(mailPort, '/api/v1/message/' + messages[0].ID);
+  assert.match(mail.Text, /Título actualizado/);
+  assert.doesNotMatch(mail.Text, /Luis/);
+  console.log(
+    '✔ Los reinicios respetaron el consentimiento y el último título. Los recibos se recuperaron sin repetir SMTP.',
+  );
 }
 
-await verifyRecovery();
-if (process.exitCode) console.error('Se canceló el ensayo de recuperación.');
-else console.log('✔ El reinicio conservó el reintento y respetó la retirada del permiso.');
+async function brokerRecovery({ stack, start, stop, until, mailPort }) {
+  // Reuse the public flows exercised by the web tests, scoped to this disposable installation.
+  process.env.TASKFLOW_TEST_PORT = stack.apiPort;
+  process.env.MAIL_PORT = mailPort;
+  const { account, verify, matching } =
+    await import('../../frontend/taskflow-web/checks/local-accounts.mjs');
+  await stop('notifications');
+  stack.stopBroker();
+  const cleanups = [];
+  const user = await account({ after: (cleanup) => cleanups.push(cleanup) }, 'Elena');
+  await verify(user);
+  const prefs = await user.call('users/me/preferences');
+  await user.call('users/me/preferences', 200, 'PUT', { ...prefs, emailNotifications: true });
+  const { id } = await user.call('tasks', 201, 'POST', { title: 'Cola persistente' });
+  const localTime = new Date(Date.now() + 5000).toISOString().slice(0, 19);
+  await user.call('tasks/' + id + '/reminder', 204, 'PUT', { localTime, timeZone: 'UTC' });
+  const [reminder] = await user.call('tasks/reminders');
+  assert.match(reminder.id, /^[0-9a-f-]{36}$/);
+  const where = " WHERE reminder_id='" + reminder.id + "'";
+  const event = ' FROM task_event_outbox' + where;
+  await until(
+    'la reserva del evento en la API sin RabbitMQ',
+    () =>
+      stack.sql('SELECT attempts>0 AND published_at IS NULL AND failed_at IS NULL' + event) === 't',
+  );
+  stack.startBroker();
+  stack.sql(
+    'UPDATE task_event_outbox SET available_at=now()' +
+      where +
+      ' AND published_at IS NULL AND token IS NULL;',
+  );
+  await until(
+    'la publicación sin consumidor',
+    () => stack.sql('SELECT published_at IS NOT NULL' + event) === 't',
+  );
+  await stop('api');
+  stack.stopBroker();
+  stack.startBroker();
+  await start('notifications');
+  await until(
+    'el consumo persistente sin acceso a la API',
+    () =>
+      stack.notificationSql(
+        "SELECT authorization_started AND state='PENDING' AND attempts=0 FROM notification_delivery" +
+          where,
+      ) === 't',
+  );
+  assert.equal((await matching(user.email, 'Recordatorio')).length, 0);
+
+  await start('api');
+  await until(
+    'el envío con autorización vigente',
+    async () => (await user.call('tasks/reminders'))[0].emailStatus === 'SENT',
+  );
+  const previous = Number(stack.sql('SELECT attempts' + event));
+  stack.sql('UPDATE task_event_outbox SET published_at=NULL,available_at=now()' + where);
+  await until(
+    'la segunda publicación del mismo evento',
+    () => Number(stack.sql('SELECT attempts' + event)) > previous,
+  );
+  await until('dos confirmaciones del consumidor', async () => {
+    const response = await fetch(
+      'http://127.0.0.1:' + stack.notificationsPort + '/actuator/prometheus',
+      { signal: AbortSignal.timeout(5000) },
+    );
+    assert.equal(response.status, 200);
+    const series = (await response.text())
+      .split('\n')
+      .find(
+        (line) =>
+          line.startsWith('taskflow_rabbit_consume_total{') && line.includes('result="ack"'),
+      );
+    return Number(series?.split(' ').at(-1)) === 2;
+  });
+  assert.equal(stack.notificationSql('SELECT count(*) FROM notification_inbox;'), '8');
+  assert.equal(
+    stack.notificationSql('SELECT state,attempts FROM notification_delivery' + where),
+    'SENT|1',
+  );
+  assert.equal((await matching(user.email, 'Recordatorio')).length, 1);
+  for (const cleanup of cleanups) await cleanup();
+  console.log(
+    '✔ Registro, sesión y programación sin broker. Dos publicaciones y un solo recordatorio tras recuperar RabbitMQ y la API.',
+  );
+}
+
+await isolatedLab(
+  async (lab) => {
+    await upgradeV12(lab);
+    await smtpRecovery(lab);
+    await brokerRecovery(lab);
+  },
+  { beforeMigration: true },
+);

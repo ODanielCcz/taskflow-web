@@ -1,21 +1,21 @@
 package com.danidev.taskflow.task.application
 
-import com.danidev.taskflow.task.api.event.TaskEventConsumer
+import com.danidev.taskflow.task.application.port.output.TaskEventPublisher
 import com.danidev.taskflow.task.application.port.output.TaskOutbox
 import java.time.Duration
 
 enum class PublicationResult { PUBLISHED, RETRY, FAILED, STALE }
 
-class PublishTaskEvents(private val outbox: TaskOutbox, private val consumer: TaskEventConsumer) {
+class PublishTaskEvents(private val outbox: TaskOutbox, private val publisher: TaskEventPublisher) {
     private val backoff = listOf(5L, 30L, 120L, 600L).map(Duration::ofSeconds)
 
     fun execute(observe: (PublicationResult) -> Unit) {
         repeat(100) {
             val item = outbox.claim() ?: return
             try {
-                consumer.accept(item.message)
+                publisher.publish(item.message)
             } catch (_: RuntimeException) {
-                // Keep sensitive exception data out of logs. Each projection is a separate transaction.
+                // Keep sensitive exception data out of logs. A missing confirm must not advance this outbox row.
                 val delay = backoff.getOrNull(item.attempt - 1)
                 val applied = outbox.fail(item, delay)
                 observe(when {

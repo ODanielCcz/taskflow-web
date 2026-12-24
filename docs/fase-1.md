@@ -1,6 +1,6 @@
 # Fase 1 · Monorepo y monolito modular
 
-> Esta guía conserva los resultados de la primera fase. Consulta [la fase 2](fase-2.md) para las colas de notificaciones y las migraciones V11 y V12.
+> Esta guía conserva los resultados de la primera fase. Consulta [la fase 2](fase-2.md) para las colas de notificaciones y las migraciones V11 y V12. El [arranque actual y el traslado de datos](fase-3.md) corresponden a la fase 3.
 
 ## Alcance
 

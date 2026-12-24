@@ -1,15 +1,27 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { parseEnv } from 'node:util';
+import { databaseCommands, transferNotifications } from './transfer.mjs';
 
 const root = new URL('../../', import.meta.url);
 const localFile = new URL('.local/dev.env', root);
 
+const additionalKeys = [
+  'TASKFLOW_RABBIT_PASSWORD',
+  'TASKFLOW_SERVICE_KEY',
+  'TASKFLOW_NOTIFICATIONS_DB_PASSWORD',
+];
+
+function serviceKeys() {
+  return Object.fromEntries(additionalKeys.map((key) => [key, randomBytes(32).toString('hex')]));
+}
+
 function newKeys() {
   return {
+    ...serviceKeys(),
     TASKFLOW_DB_PASSWORD: randomBytes(24).toString('hex'),
     TASKFLOW_JWT_SECRET: randomBytes(32).toString('base64'),
   };
@@ -19,6 +31,9 @@ const defaultPorts = {
   TASKFLOW_API_PORT: '8080',
   TASKFLOW_WEB_PORT: '4200',
   TASKFLOW_DB_PORT: '55432',
+  TASKFLOW_NOTIFICATIONS_PORT: '8081',
+  TASKFLOW_NOTIFICATIONS_DB_PORT: '55436',
+  TASKFLOW_RABBIT_PORT: '5672',
   SMTP_PORT: '1025',
   MAIL_PORT: '8025',
 };
@@ -31,6 +46,8 @@ export function developmentSettings(local, shell) {
       throw new Error(key + ' debe estar entre 1 y 65535.');
     settings[key] = value;
   }
+  if (new Set(Object.values(settings)).size !== Object.keys(defaultPorts).length)
+    throw new Error('Los servicios necesitan puertos distintos.');
   const project = shell.COMPOSE_PROJECT_NAME || local.COMPOSE_PROJECT_NAME || 'taskflow';
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(project))
     throw new Error('COMPOSE_PROJECT_NAME debe usar minúsculas, números, guiones o guiones bajos.');
@@ -46,14 +63,31 @@ function developmentFile(mode) {
     writeFileSync(localFile, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
     console.log('Claves locales guardadas en .local/dev.env. Consérvalas junto al volumen.');
   }
-  return parseEnv(readFileSync(localFile, 'utf8'));
+  const local = parseEnv(readFileSync(localFile, 'utf8'));
+  if (mode === 'web' || mode === 'stop') return local;
+  const added = upgradeKeys(local);
+  if (Object.keys(added).length) {
+    const lines = Object.entries(added).map(([name, value]) => name + '=' + value);
+    appendFileSync(localFile, '\n' + lines.join('\n') + '\n');
+    console.log(
+      'Claves añadidas a .local/dev.env para RabbitMQ y Notificaciones. Actualiza tu copia privada.',
+    );
+  }
+  return { ...local, ...added };
 }
 
-function developmentKeys({ TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET }) {
-  if (!TASKFLOW_DB_PASSWORD || Buffer.from(TASKFLOW_JWT_SECRET || '', 'base64').length !== 32) {
+export function upgradeKeys(local) {
+  if (
+    !local.TASKFLOW_DB_PASSWORD ||
+    Buffer.from(local.TASKFLOW_JWT_SECRET || '', 'base64').length !== 32
+  )
     throw new Error('Revisa la contraseña y la clave JWT de 32 bytes en .local/dev.env.');
-  }
-  return { TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET };
+  if (additionalKeys.every((key) => !(key in local))) return serviceKeys();
+  if (additionalKeys.some((key) => !local[key]) || !/^[!-~]{32,}$/.test(local.TASKFLOW_SERVICE_KEY))
+    throw new Error(
+      'Claves de notificaciones incompletas. Restaura .local/dev.env desde tu copia.',
+    );
+  return {};
 }
 
 // Ask the host OS for the full set before releasing any socket. Docker's own
@@ -78,12 +112,15 @@ export async function testSettings() {
 export function systemEnvironment() {
   return Object.fromEntries(
     Object.entries(process.env).filter(
-      ([key]) => !/^(SPRING_|TASKFLOW_|SMTP_|SERVER_|MAIL_PORT$)/i.test(key),
+      ([key]) =>
+        !/^(SPRING_|TASKFLOW_|SMTP_|SERVER_|MAIL_PORT$|NOTIFICATIONS_DATASOURCE_|GRAFANA_PASSWORD$)/i.test(
+          key,
+        ),
     ),
   );
 }
 
-export function apiEnvironment(config, apiPort, { isolated = false } = {}) {
+function javaEnvironment(config, port, { isolated = false } = {}) {
   const system = systemEnvironment();
   if (isolated) {
     // Java system properties would override the database and mail settings of the disposable stack.
@@ -94,14 +131,38 @@ export function apiEnvironment(config, apiPort, { isolated = false } = {}) {
   }
   return {
     ...system,
-    ...config,
+    TASKFLOW_SERVICE_KEY: config.TASKFLOW_SERVICE_KEY,
+    TASKFLOW_RABBIT_HOST: '127.0.0.1',
+    TASKFLOW_RABBIT_PORT: config.TASKFLOW_RABBIT_PORT,
+    TASKFLOW_RABBIT_USER: 'taskflow',
+    TASKFLOW_RABBIT_PASSWORD: config.TASKFLOW_RABBIT_PASSWORD,
+    SMTP_HOST: config.SMTP_HOST,
+    SMTP_PORT: config.SMTP_PORT,
     SERVER_ADDRESS: '127.0.0.1',
-    SERVER_PORT: apiPort,
+    SERVER_PORT: port,
     SPRING_PROFILES_ACTIVE: 'local',
-    SPRING_DATASOURCE_USERNAME: 'taskflow',
-    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_DB_PASSWORD,
     SMTP_AUTH: 'false',
     SMTP_TLS: 'false',
+  };
+}
+
+export function apiEnvironment(config, port, options) {
+  return {
+    ...javaEnvironment(config, port, options),
+    ...(config.TASKFLOW_JWT_SECRET && { TASKFLOW_JWT_SECRET: config.TASKFLOW_JWT_SECRET }),
+    SPRING_DATASOURCE_URL: config.SPRING_DATASOURCE_URL,
+    SPRING_DATASOURCE_USERNAME: 'taskflow',
+    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_DB_PASSWORD,
+  };
+}
+
+export function notificationsEnvironment(config, apiPort, port, options) {
+  return {
+    ...javaEnvironment(config, port, options),
+    TASKFLOW_API_URL: 'http://127.0.0.1:' + apiPort,
+    SPRING_DATASOURCE_URL: config.NOTIFICATIONS_DATASOURCE_URL,
+    SPRING_DATASOURCE_USERNAME: 'notifications',
+    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_NOTIFICATIONS_DB_PASSWORD,
   };
 }
 
@@ -112,18 +173,26 @@ export function services(mode, isolated) {
     throw new Error('La integración requiere un proyecto desechable de testSettings.');
   const local = test ? {} : developmentFile(mode);
   const settings = test ? isolated : developmentSettings(local, process.env);
-  const ports = { apiPort: settings.TASKFLOW_API_PORT, webPort: settings.TASKFLOW_WEB_PORT };
+  const ports = {
+    apiPort: settings.TASKFLOW_API_PORT,
+    webPort: settings.TASKFLOW_WEB_PORT,
+    notificationsPort: settings.TASKFLOW_NOTIFICATIONS_PORT,
+  };
   if (mode === 'web') return ports;
   const name = settings.COMPOSE_PROJECT_NAME;
-  const keys = test ? newKeys() : developmentKeys(local);
+  const keys = test ? newKeys() : local;
   const env = {
-    ...process.env,
+    ...systemEnvironment(),
     ...settings,
     TASKFLOW_DB_PASSWORD: keys.TASKFLOW_DB_PASSWORD,
+    TASKFLOW_NOTIFICATIONS_DB_PASSWORD: keys.TASKFLOW_NOTIFICATIONS_DB_PASSWORD || 'unused',
+    TASKFLOW_RABBIT_PASSWORD: keys.TASKFLOW_RABBIT_PASSWORD || 'unused',
   };
 
+  const composeArgs = ['-p', name, '-f', 'compose.yaml'];
+  const databases = databaseCommands(composeArgs, env);
   function compose(...args) {
-    return execFileSync('docker', ['compose', '-p', name, '-f', 'compose.yaml', ...args], {
+    return execFileSync('docker', ['compose', ...composeArgs, ...args], {
       cwd: root,
       env,
       encoding: 'utf8',
@@ -141,29 +210,29 @@ export function services(mode, isolated) {
     ...ports,
     ...(test && {
       stopMail: () => compose('stop', 'mail'),
-      sql: (statement) =>
-        compose(
-          'exec',
-          '-T',
-          'db',
-          'psql',
-          '-XqAt',
-          '-v',
-          'ON_ERROR_STOP=1',
-          '-U',
-          'taskflow',
-          '-d',
-          'taskflow',
-          '-c',
-          statement,
-        ),
+      startMail: () => compose('up', '-d', '--wait', 'mail'),
+      stopBroker: () => compose('stop', 'broker'),
+      startBroker: () => compose('up', '-d', '--wait', 'broker'),
+      sql: (statement) => databases.query('db', statement),
+      notificationSql: (statement) => databases.query('notifications-db', statement),
+      transfer: () => transferNotifications(databases),
     }),
-    up() {
-      compose('up', '-d', '--wait', 'db', 'mail');
+    async up({ beforeMigration = false } = {}) {
+      compose('up', '-d', '--wait', 'db', 'notifications-db', 'broker', 'mail');
+      if (!test || !beforeMigration) await transferNotifications(databases);
       return {
-        ...keys,
+        TASKFLOW_DB_PASSWORD: keys.TASKFLOW_DB_PASSWORD,
+        TASKFLOW_NOTIFICATIONS_DB_PASSWORD: keys.TASKFLOW_NOTIFICATIONS_DB_PASSWORD,
+        TASKFLOW_JWT_SECRET: keys.TASKFLOW_JWT_SECRET,
+        TASKFLOW_RABBIT_PASSWORD: keys.TASKFLOW_RABBIT_PASSWORD,
+        TASKFLOW_SERVICE_KEY: keys.TASKFLOW_SERVICE_KEY,
+        TASKFLOW_RABBIT_PORT: publishedPort('broker', '5672'),
         SPRING_DATASOURCE_URL:
           'jdbc:postgresql://127.0.0.1:' + publishedPort('db', '5432') + '/taskflow',
+        NOTIFICATIONS_DATASOURCE_URL:
+          'jdbc:postgresql://127.0.0.1:' +
+          publishedPort('notifications-db', '5432') +
+          '/notifications',
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: publishedPort('mail', '1025'),
         MAIL_PORT: publishedPort('mail', '8025'),

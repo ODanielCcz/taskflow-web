@@ -1,9 +1,13 @@
-# Solo para el entorno local de ops/LocalStack.ps1.
+# Solo para el entorno local de infrastructure/ops/LocalStack.ps1.
 services:
   db:
     ports:
-      - "127.0.0.1:55433:5432"
-    networks:
-      - dbeaver
+      - "127.0.0.1:${STACK_DB_PORT:-55433}:5432"
+    networks: [dbeaver]
+  notifications-db:
+    ports:
+      - "127.0.0.1:${STACK_NOTIFICATIONS_DB_PORT:-55435}:5432"
+    networks: [notifications-dbeaver]
 networks:
   dbeaver:
+  notifications-dbeaver:

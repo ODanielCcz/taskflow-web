@@ -1,32 +1,37 @@
 #requires -Version 7.2
 param([Parameter(Mandatory)][ValidateSet('up','down','status')][string]$Action)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/StackTools.ps1"
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $envPath = Join-Path $root '.local/stack.env'
+if ($Action -eq 'up') { & "$PSScriptRoot/New-LocalStack.ps1" }
 if (!(Test-Path $envPath)) { throw 'Ejecuta primero infrastructure/ops/New-LocalStack.ps1' }
-$start = [Diagnostics.ProcessStartInfo]::new()
-$start.FileName = 'docker'
-$start.WorkingDirectory = $root
-$start.UseShellExecute = $false
-foreach ($line in Get-Content $envPath) {
-    if ($line -match '^([A-Z_]+)=') { [void]$start.Environment.Remove($Matches[1]) }
+
+$project = 'taskflow-stack'
+$compose = @(
+    'compose', '-p', $project, '--env-file', $envPath,
+    '-f', 'compose.stack.yaml', '-f', 'compose.dbeaver.yaml', '-f', 'compose.web.yaml',
+    '--profile', 'local'
+)
+if ($Action -ne 'up') {
+    # Compose also interpolates new secrets on ps and down for a V12 stack.
+    $unused = @{
+        TASKFLOW_NOTIFICATIONS_DB_PASSWORD = 'unused'
+        TASKFLOW_RABBIT_PASSWORD = 'unused'
+        TASKFLOW_SERVICE_KEY = 'unused'
+    }
+    $command = if ($Action -eq 'down') { 'down' } else { 'ps' }
+    Invoke-StackCommand -Arguments ($compose + $command) -Environment $unused
+    return
 }
-foreach ($name in 'TASKFLOW_IMAGE','HTTPS_BIND','GRAFANA_PORT','MAIL_PORT','TLS_DIR') {
-    [void]$start.Environment.Remove($name)
+
+# Prometheus and Grafana run as unprivileged users even with a private checkout.
+if (!$IsWindows) {
+    chmod -R a+rX "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml"
+    if ($LASTEXITCODE) { throw 'No se pudo preparar la configuración de métricas.' }
 }
-$start.ArgumentList.Add('compose')
-foreach ($arg in '-p','taskflow-stack','--env-file',$envPath,'-f','compose.stack.yaml','-f','compose.dbeaver.yaml') {
-    $start.ArgumentList.Add($arg)
+Invoke-StackCommand -Arguments ($compose + @('up','-d','--wait','db','notifications-db'))
+Invoke-StackCommand -Program node -Arguments @('infrastructure/dev/transfer.mjs','--stack',$envPath) -Environment @{
+    COMPOSE_PROJECT_NAME = $project
 }
-$start.ArgumentList.Add('-f')
-$start.ArgumentList.Add('compose.web.yaml')
-$start.ArgumentList.Add('--profile')
-$start.ArgumentList.Add('local')
-switch ($Action) {
-    'up' { foreach ($arg in 'up','-d','--build') { $start.ArgumentList.Add($arg) } }
-    'down' { $start.ArgumentList.Add('down') }
-    'status' { $start.ArgumentList.Add('ps') }
-}
-$process = [Diagnostics.Process]::Start($start)
-$process.WaitForExit()
-if ($process.ExitCode) { throw "Docker Compose terminó con código $($process.ExitCode)" }
+Invoke-StackCommand -Arguments ($compose + @('up','-d','--build','--wait','--wait-timeout','300'))

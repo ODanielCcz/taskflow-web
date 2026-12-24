@@ -1,15 +1,11 @@
 package com.danidev.taskflow.task.integration
 
-import com.danidev.taskflow.notification.application.port.output.CurrentReminder
-import com.danidev.taskflow.task.api.Receipt
-import com.danidev.taskflow.task.api.ReminderReceipts
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
@@ -112,6 +108,41 @@ class SchedulingApiTest {
     }
 
     @Test
+    fun `a moved reminder publishes the same first instant as a direct booking in a repeated hour`() {
+        val sunday = LocalDate.of(2040, 10, 1).with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY))
+        val saturday = sunday.minusDays(1)
+        val id = create("""{"dueDate":"$saturday"}""")
+        val body = """{"localTime":"${sunday}T02:30","timeZone":"Europe/Madrid"}"""
+        call("PUT", "/$id/reminder", 204, body)
+        val direct = call("GET", "/reminders", 200).single()["remindAt"].asString()
+        assertEquals("${sunday}T00:30:00Z", direct)
+        call("PUT", "/$id/reminder", 204, body.replace(sunday.toString(), saturday.toString()))
+        call("PATCH", "/$id/due-date", 204, """{"dueDate":"$sunday","expectedVersion":1}""")
+        val moved = call("GET", "/reminders", 200).single()
+        assertEquals(direct, moved["remindAt"].asString())
+        val published = db.queryForObject(
+            "SELECT due_at FROM task_event_outbox WHERE kind='REMINDER_SCHEDULED' AND reminder_id=?",
+            java.sql.Timestamp::class.java, UUID.fromString(moved["id"].asString()),
+        )
+        assertEquals(direct, published?.toInstant().toString())
+    }
+
+    @Test
+    fun `a thirty minute overlap uses the first offset and an ordinary date keeps local time`() {
+        val zone = java.time.ZoneId.of("Australia/Lord_Howe")
+        val sunday = LocalDate.of(2040, 4, 1).with(TemporalAdjusters.firstInMonth(DayOfWeek.SUNDAY))
+        val local = sunday.atTime(1, 45)
+        assertEquals(2, zone.rules.getValidOffsets(local).size)
+        for (day in listOf(local, local.plusDays(1))) {
+            val start = java.sql.Timestamp.from(day.minusDays(1).atZone(zone).toInstant())
+            val moved = db.queryForObject(
+                "SELECT shifted_reminder(?, ?, 1)", java.sql.Timestamp::class.java, start, zone.id,
+            )
+            assertEquals(day.atZone(zone).toInstant(), moved?.toInstant())
+        }
+    }
+
+    @Test
     fun `trash and restore leave a reminder cancelled and daily completion advances across years`() {
         val id = create("""{"dueDate":"2039-12-31","recurrence":"DAILY"}""")
         call("PUT", "/$id/reminder", 204, """{"localTime":"2039-12-31T12:00","timeZone":"UTC"}""")
@@ -120,37 +151,6 @@ class SchedulingApiTest {
         assertTrue(call("GET", "/reminders", 200).isEmpty)
         call("PATCH", "/$id/complete", 204)
         assertEquals("2040-01-01", pending()["dueDate"].asString())
-    }
-
-    @Test
-    @Transactional
-    fun `only current eligible content is available and a sent receipt cannot be reclaimed`(
-        @Autowired current: CurrentReminder,
-        @Autowired receipts: ReminderReceipts,
-    ) {
-        val id = UUID.fromString(create())
-        val user = db.queryForObject("SELECT owner_id FROM tasks WHERE id=?", UUID::class.java, id)!!
-        val alert = UUID.randomUUID()
-        db.update(
-            """INSERT INTO task_reminders(id, task_id, user_id, remind_at, time_zone)
-               VALUES (?,?,?,now()-interval '2 minutes','UTC')""", alert, id, user,
-        )
-        db.update("INSERT INTO user_preferences(user_id,email_notifications) VALUES (?,true)", user)
-        assertNull(current.lookup(alert))
-        db.update("UPDATE users SET verified=true WHERE id=?", user)
-        db.update("UPDATE task_reminders SET remind_at=now()-interval '16 minutes' WHERE id=?", alert)
-        assertNull(current.lookup(alert))
-        db.update("UPDATE task_reminders SET remind_at=now()-interval '1 minute' WHERE id=?", alert)
-        assertEquals("Riego", current.lookup(alert)?.title)
-        assertTrue(receipts.start(alert, retry = false))
-        assertFalse(receipts.start(alert, retry = false))
-        db.update("UPDATE user_preferences SET email_notifications=false WHERE user_id=?", user)
-        assertNull(current.lookup(alert))
-        db.update("UPDATE user_preferences SET email_notifications=true WHERE user_id=?", user)
-        assertEquals("Riego", current.lookup(alert)?.title)
-        receipts.resolve(alert, Receipt.SENT)
-        assertEquals("SENT", db.queryForObject("SELECT email_status FROM task_reminders WHERE id=?", String::class.java, alert))
-        assertFalse(receipts.start(alert, retry = true))
     }
 
     @Test

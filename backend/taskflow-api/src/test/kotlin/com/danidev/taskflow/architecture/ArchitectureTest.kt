@@ -30,13 +30,13 @@ class ArchitectureTest {
         noClasses().that().resideInAPackage("com.danidev.taskflow.shared..")
             .should().dependOnClassesThat().resideInAnyPackage(
                 "com.danidev.taskflow.user..", "com.danidev.taskflow.task..", "com.danidev.taskflow.auth..",
-                "com.danidev.taskflow.notification.."
+                "com.danidev.taskflow.delivery.."
             ).check(production)
     }
 
     @Test
     fun `adapters and configuration are private to their owning module`() {
-        for (feature in listOf("auth", "shared", "task", "user", "notification")) {
+        for (feature in listOf("auth", "shared", "task", "user", "delivery")) {
             classes().that().resideInAPackage("com.danidev.taskflow.$feature.infrastructure..")
                 .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.$feature..")
                 .check(production)
@@ -146,29 +146,29 @@ class ArchitectureTest {
     fun `only the delivery adapter can look up opted in mail recipients`() {
         classes().that().haveFullyQualifiedName("com.danidev.taskflow.user.api.NotificationRecipient")
             .should().onlyHaveDependentClassesThat().resideInAnyPackage(
-                "com.danidev.taskflow.user..", "com.danidev.taskflow.notification.infrastructure.adapter.output..",
+                "com.danidev.taskflow.user..", "com.danidev.taskflow.delivery.infrastructure.adapter.output..",
             ).check(production)
     }
 
     @Test
-    fun `the notification module consumes only the public contracts of tasks and users`() {
+    fun `the delivery module consumes only the public contracts of tasks and users`() {
         classes().that().resideInAPackage("com.danidev.taskflow.task..")
             .and().resideOutsideOfPackage("com.danidev.taskflow.task.api..")
             .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.task..")
             .check(production)
-        noClasses().that().resideInAPackage("com.danidev.taskflow.notification..")
+        noClasses().that().resideInAPackage("com.danidev.taskflow.delivery..")
             .should().dependOnClassesThat().resideInAPackage("com.danidev.taskflow.auth..")
             .check(production)
         classes().that().resideInAPackage("com.danidev.taskflow.task.api..")
             .should().onlyHaveDependentClassesThat().resideInAnyPackage(
-                "com.danidev.taskflow.task..", "com.danidev.taskflow.notification..",
+                "com.danidev.taskflow.task..", "com.danidev.taskflow.delivery..",
             ).check(production)
     }
 
     @Test
-    fun `the event source never depends on its notification consumer`() {
-        classes().that().resideInAPackage("com.danidev.taskflow.notification..")
-            .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.notification..")
+    fun `the event source never depends on the internal delivery API`() {
+        classes().that().resideInAPackage("com.danidev.taskflow.delivery..")
+            .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.delivery..")
             .check(production)
         noClasses().that().resideInAPackage("com.danidev.taskflow.task..")
             .should().dependOnClassesThat().resideInAnyPackage(
@@ -177,15 +177,13 @@ class ArchitectureTest {
     }
 
     @Test
-    fun `output adapters cannot send mail from persistence or reach JDBC from mail`() {
-        noClasses().that().resideInAPackage("..notification.infrastructure.adapter.output.persistence..")
-            .should().dependOnClassesThat().resideInAnyPackage(
-                "org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus..", "..adapter.output.mail..",
-            ).check(production)
-        noClasses().that().resideInAPackage("..notification.infrastructure.adapter.output.mail..")
-            .should().dependOnClassesThat().resideInAnyPackage(
-                "..adapter.output.persistence..", "org.springframework.transaction..",
-            ).check(production)
+    fun `SMTP for reminders and notification persistence are outside the API`() {
+        noClasses().should().resideInAPackage("com.danidev.taskflow.notification..").check(production)
+        noClasses().that().resideOutsideOfPackage("..user.infrastructure.adapter.output..")
+            .should().dependOnClassesThat().resideInAnyPackage("org.springframework.mail..", "jakarta.mail..")
+            .check(production)
+        noClasses().that().resideOutsideOfPackages("..adapter.output.messaging..", "..transport.amqp..")
+            .should().dependOnClassesThat().resideInAnyPackage("com.rabbitmq..", "..transport.amqp..").check(production)
     }
 
     @Test

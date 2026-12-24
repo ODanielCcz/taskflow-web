@@ -68,6 +68,9 @@ class JdbcTaskOutbox(private val db: JdbcTemplate) : TaskOutbox, ExpiredRecords,
             "TASK_COMPLETED" -> TaskCompleted(task)
             else -> error("Unsupported task event")
         }
-        return TaskMessage(row.uuid("event_id"), row.getTimestamp("occurred_at").toInstant(), event, row.getInt("schema_version"))
+        return TaskMessage(
+            row.uuid("event_id"), row.getTimestamp("occurred_at").toInstant(), event,
+            row.getInt("schema_version"), row.getLong("id"),
+        )
     }
 }

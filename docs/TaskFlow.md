@@ -1,10 +1,10 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 2 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 3 · 24 de diciembre de 2026**
 
-TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy agrupa el cliente Angular y la API Kotlin en un monorepo. En la fase 2, Tareas comunica los cambios a Notificaciones mediante eventos persistentes. El envío de avisos se puede recuperar después de una interrupción sin cambiar la API del navegador.
+TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
-Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [los cambios de la fase 2](fase-2.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
+Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [los cambios de la fase 3](fase-3.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
 
 ## Índice
 
@@ -25,11 +25,12 @@ Para trabajar con el código, empieza por [la guía de la raíz](../README.md), 
 | Componente | Revisión de partida | Ubicación actual |
 | --- | --- | --- |
 | API | `46b0cab` y cambios locales de JDBC y del bloque E | [backend/taskflow-api](../backend/taskflow-api/README.md) |
+| Notificaciones | Módulo de avisos de la fase 2, integrado en `3e08a1c` | [backend/taskflow-notifications](../backend/taskflow-notifications/README.md) |
 | Web | `012acc9` y cambios locales de Angular modular y del bloque E | [frontend/taskflow-web](../frontend/taskflow-web/README.md) |
 
 ### Cómo empezar
 
-1. Abre la raíz del monorepo. Si tienes una instalación anterior, sigue [la actualización a V12](fase-2.md#actualizar-desde-v10) antes de ejecutar los comandos siguientes.
+1. Abre la raíz del monorepo. Si tienes una instalación anterior, sigue [la actualización desde V12](fase-3.md#actualizar-desde-v12) antes de ejecutar los comandos siguientes.
 2. Instala las dependencias con `npm run setup` y ejecuta `npm start`. El [inicio rápido](../README.md) explica los requisitos.
 3. Para probar las funciones del [bloque E](#10-bloque-e), usa dos cuentas locales y el buzón de Mailpit. Las invitaciones están dentro de la aplicación.
 
@@ -82,17 +83,18 @@ task/
     adapter/input/rest/                   HTTP y validación del transporte
     adapter/output/persistence/           Adaptadores de Spring JDBC
   api/                                    Consultas, recibos y eventos de tareas
-notification/                             Recepción de eventos y envío de avisos
-  application/                            Programar, cancelar y procesar entregas
-  domain/                                 Reglas de reintento y resultados
-  infrastructure/adapter/                 Planificador, JDBC, SMTP y métricas
+delivery/                                 Autorizaciones y recibos de los recordatorios
+  application/                            Consultar permisos y registrar resultados
+  infrastructure/adapter/                 HTTP privado y acceso a task.api y user.api
 user/                                     Usuarios y preferencias de cuenta
 shared/                                   Identidad actual, reloj y validaciones comunes
 auth/                                     Autenticación, sesiones y seguridad
 infrastructure/                           Configuración de OpenAPI
 ```
 
-Los scripts de base de datos residen en `src/main/resources/db/migration`. Las pruebas se organizan en `src/test/kotlin`. La configuración en Spring enlaza las implementaciones con los contratos.
+En `backend/taskflow-notifications`, el paquete `notification` contiene la programación de avisos, la entrega y los recibos. Sus adaptadores se conectan a RabbitMQ, PostgreSQL, la API interna y SMTP. La [guía de Notificaciones](../backend/taskflow-notifications/README.md) relaciona casos de uso y clases.
+
+En cada proyecto los scripts de base de datos residen en `src/main/resources/db/migration`. Las pruebas se organizan en `src/test/kotlin`. La configuración en Spring enlaza las implementaciones con los contratos.
 
 ### Persistencia después de la revisión
 
@@ -114,7 +116,12 @@ Los scripts de base de datos residen en `src/main/resources/db/migration`. Las p
 | V9 | Preferencias de cuenta, zona horaria, vista inicial, semana, tema y canales |
 | V10 | Versiones, recurrencia, creación idempotente y recordatorios privados |
 | V11 | Eventos de tareas y actualización segura de avisos al mover una fecha |
-| V12 | Bandeja de entrada de Notificaciones y entregas de correo |
+| V12 | Bandeja de entrada y entregas de correo dentro de la antigua API |
+| V13 | Identidad de entrega y cierre de recibos de la API |
+| V14 | Validación del traslado y archivo de las dos tablas de V12 en `taskflow_v12` |
+| V15 | Al mover un aviso a una hora repetida, usar la primera aparición tanto en la tarea como en el evento |
+
+La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
 V4 se preparó teniendo en cuenta que las tareas previas necesitarían propietario. La base de desarrollo estaba vacía de tareas en esa etapa. V7 se verificó con un usuario y una tarea antes y después.
 
@@ -124,9 +131,9 @@ Para la fase 2, se verificaron las filas de las 17 tablas de V10 antes y despué
 
 ### Cómo se envía ahora un aviso
 
-Una persona programa un aviso. El módulo de tareas guarda el recordatorio y registra el evento en la misma transacción. Un trabajador entrega el evento al módulo de notificaciones. Si el proceso cae antes de confirmar el recibo, se puede repetir la publicación porque la bandeja de entrada reconoce el identificador.
+Al programar un aviso, Tareas guarda el recordatorio y el evento en la misma transacción. El publicador espera la confirmación de RabbitMQ. Notificaciones registra el evento en su base y confirma al intermediario que lo procesó. El identificador estable permite reconocer una publicación repetida. Los detalles están en [Eventos de tareas](architecture/eventos-rabbitmq.md).
 
-A la hora indicada, Notificaciones pide a Tareas el título y el acceso vigentes. Usuarios comprueba la cuenta, la dirección y la preferencia de correo. La llamada SMTP se realiza al terminar la transacción. Un fallo temporal confirmado permite reintentar. Un resultado incierto queda para revisión. El [manual de operación](operations/notificaciones-smtp.md) explica cómo distinguir ambos casos en PostgreSQL y Grafana.
+A la hora indicada, Notificaciones pide autorización a la [API interna](architecture/api-interna-recordatorios.md). Tareas comprueba la fecha y el acceso. Usuarios valida la cuenta y su preferencia de correo. Solo una autorización vigente proporciona la dirección y el título. Después del intento SMTP, Notificaciones registra el resultado y guarda el recibo pendiente en una transacción local. Si el recibo se retrasa, puede volver a comunicarlo sin repetir el envío. El [manual de operación](operations/notificaciones-smtp.md) explica cómo revisar un resultado incierto.
 
 ## 3. Cómo evolucionó el código
 
@@ -367,14 +374,16 @@ npm start
 | --- | --- |
 | Web con recarga automática | `http://127.0.0.1:4200/login` |
 | Estado de la API | `http://127.0.0.1:8080/actuator/health` |
-| PostgreSQL 17 | `127.0.0.1:55432` |
+| Estado de Notificaciones | `http://127.0.0.1:8081/actuator/health` |
+| PostgreSQL 17 de API y Notificaciones | `127.0.0.1:55432` y `127.0.0.1:55436` |
+| RabbitMQ | `127.0.0.1:5672` |
 | SMTP y buzón de Mailpit | `127.0.0.1:1025` y `http://127.0.0.1:8025` |
 
-Pulsa Ctrl+C y luego ejecuta `npm stop`. La base usa un volumen y conserva las credenciales de `.local/dev.env` entre arranques. La guía de [fase 1](fase-1.md) explica cómo reutilizar las claves y datos anteriores.
+Pulsa Ctrl+C y luego ejecuta `npm stop`. Los dos PostgreSQL y RabbitMQ conservan sus volúmenes. Resguarda `.local/dev.env` y revisa [la migración](fase-3.md#actualizar-desde-v12) antes de actualizar una instalación anterior.
 
 ### Aplicación completa por HTTPS
 
-Desde la raíz, ejecuta `./infrastructure/ops/Start-TaskFlow.ps1` con PowerShell 7.2 o posterior. Abre `https://localhost:8443/login`. La [guía de operación](operations/modulos-9-14.md) describe la configuración local y el apagado. Este entorno usa sus propias claves, certificado y volumen. Si mantienes también desarrollo, elige otro puerto para uno de los buzones.
+Desde la raíz, ejecuta `./infrastructure/ops/Start-TaskFlow.ps1` con PowerShell 7.2 o posterior. Abre `https://localhost:8443/login`. La [guía de operación](operations/modulos-9-14.md) describe la configuración local y el apagado. Este entorno usa sus propias claves, certificado y volúmenes. Si mantienes también desarrollo, elige otro puerto para uno de los buzones.
 
 ### Ejemplo de registro y acceso por PowerShell
 
@@ -408,7 +417,7 @@ Este ejemplo usa el contrato JSON. La aplicación Angular gestiona su propia coo
 | 400 al registrarte | Revisa longitud de contraseña, correo y formato del JSON. |
 | Recarga que devuelve al login | Comprueba que el backend contiene el bloque C y que se utiliza el mismo host. Una sesión anterior al cambio puede necesitar un nuevo login. |
 | No llegan correos de prueba | Revisa Mailpit. Tras una pausa se encontró detenido y se volvió a iniciar. |
-| DBeaver no conecta | Revisa el puerto 55432 para desarrollo o 55433 para la pila HTTPS, el estado de PostgreSQL y la configuración local de Compose. |
+| DBeaver no conecta | Para API y Notificaciones los puertos son 55432 y 55436 en desarrollo o 55433 y 55435 en HTTPS. Revisa el usuario de cada base y los puertos configurados en Compose. |
 | Desplazamiento accidental | Reproduce la vista en escritorio y móvil, comprueba el ancho del documento y distingue desplazamiento interno de desbordamiento de toda la página. |
 
 ```powershell
@@ -423,9 +432,9 @@ docker start taskflow-stack-mail-1
 
 ### Verificación del monorepo
 
-La [bitácora de fase 2](fase-2.md#verificación) recoge el ensayo de recuperación, las pruebas de concurrencia y las comprobaciones de las colas. OpenAPI conserva 49 rutas y 61 operaciones. Se ejecutaron 287 pruebas de la API, 96 unitarias de Angular, 121 comprobaciones de arquitectura web, seis de carga por ruta y PWA, siete del entorno de desarrollo y 24 recorridos de navegador. La integración también verifica colaboración, correo y reinicio de la JVM. Las mediciones anteriores permanecen en [la fase 1](fase-1.md#comprobaciones-de-la-integración).
+La [bitácora de fase 3](fase-3.md#verificación) recoge las pruebas del contrato HTTP, la migración desde V12, la recuperación ante fallos, el navegador, las dos JVM y el ensayo de carga con varios consumidores. Los resultados previos se conservan en [fase 2](fase-2.md#verificación) y [fase 1](fase-1.md#comprobaciones-de-la-integración).
 
-En una copia nueva usa `npm run setup` y `npm test`. La suite levanta una API temporal, PostgreSQL y Mailpit, abre Chromium y libera los recursos que creó al terminar.
+En una copia nueva usa `npm run setup` y `npm test`. La suite levanta ambos servicios, dos bases temporales, RabbitMQ y Mailpit, abre Chromium y libera los recursos que creó al terminar.
 
 ### Medición histórica de la migración de Angular
 
@@ -465,7 +474,7 @@ Consulta los pasos de [organización](../frontend/taskflow-web/ORGANIZACION.md),
 
 ### Mediciones históricas del bloque D
 
-Estos resultados y comandos corresponden al cierre del bloque D. Los resultados actuales están en la [guía de fase 2](fase-2.md). Para probar la solución actual usa las guías de cada funcionalidad.
+Estos resultados y comandos corresponden al cierre del bloque D. Los resultados actuales están en la [guía de fase 3](fase-3.md). Para probar la solución actual usa las guías de cada funcionalidad.
 
 | Comprobación local | Resultado |
 |---|---:|
@@ -477,7 +486,7 @@ Estos resultados y comandos corresponden al cierre del bloque D. Los resultados 
 
 También pasaron las verificaciones de Gradle, Detekt, Ktlint, JaCoCo, lint, compilación e imagen web. La [ejecución final de GitHub Actions del frontend](https://github.com/ODanielCcz/taskflow-web/actions/runs/51263808457) terminó correctamente.
 
-Para repetir las pruebas actuales desde la raíz usa `npm test`. La carga del dashboard se ejecuta con `./infrastructure/ops/Test-Load.ps1` después de generar el JAR.
+Para repetir las pruebas actuales desde la raíz usa `npm test`. La carga del dashboard se ejecuta con `./infrastructure/ops/Test-Load.ps1` después de generar ambos JAR con `npm run build:backend`.
 
 En el bloque D se ejecutaron siete recorridos de Playwright con Chrome y una API de pruebas en 127.0.0.1:8080 con una base desechable. El flujo completo crea una cuenta y datos.
 
@@ -505,9 +514,9 @@ EXPLAIN ANALYZE utilizó `tasks_active_priority` en la consulta de prioridad y `
 
 ### Alcance de la entrega actual
 
-El monorepo conserva los cambios locales previos junto con la refactorización de esta fase. La descarga de Git incluye los historiales disponibles y el ZIP permite abrir el código directamente. La licencia del frontend se tomó del material adjunto porque la revisión de partida local de la web es anterior a la incorporación de ese archivo.
+La rama de trabajo principal es `main`. El monorepo conserva la licencia de TaskFlow en la raíz y en cada aplicación. El código de desarrollo y el de los contenedores comparten los contratos de transporte y las migraciones.
 
-GitHub Actions ejecuta la verificación del backend y del frontend y utiliza el JAR probado para la integración. El paso de publicación de la imagen de la API conserva su activación manual en la rama predeterminada. Los resultados de la fase 1 corresponden a pruebas locales.
+El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el frontend y los dos servicios. La integración consume los dos JAR verificados. La publicación de las imágenes y el despliegue mantienen activación manual desde la rama predeterminada. Las mediciones de fase 3 se ejecutaron localmente.
 
 ### Commits relevantes del backend
 
@@ -538,12 +547,13 @@ GitHub Actions ejecuta la verificación del backend y del frontend y utiliza el 
 ### Licencia y materiales
 
 - [Guía del monorepo](../README.md)
+- [Fase 3 y migración de notificaciones](fase-3.md)
 - [Cambios de fase 2 y hoja de ruta](fase-2.md)
 - [Contratos de notificaciones](architecture/contratos-recordatorios.md)
 - [Colas, reintentos y operación de SMTP](operations/notificaciones-smtp.md)
 - [Cambios de fase 1](fase-1.md)
 - [Prototipo original de organización y decisiones](architecture/prototipo-backend.md)
-- [Monolito hexagonal](architecture/monolito-hexagonal.md)
+- [Arquitectura hexagonal de ambos servicios](architecture/monolito-hexagonal.md)
 
 El backend contiene [MIT + NO CLAUDE, MITNC-1.0](../backend/taskflow-api/LICENSE). El texto incluye una exclusión expresa para las partes definidas en su sección 2, entre ellas Anthropic. Se identifica mediante `LicenseRef-MITNC-1.0`. Conviene consultar el texto íntegro antes de redistribuir. La [licencia de la web](../frontend/taskflow-web/LICENSE) adjunta al material original contiene el mismo texto.
 
@@ -599,9 +609,9 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 
 ## 11. Próximas entregas
 
-### Después de la fase 2
+### Después de la fase 3
 
-La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. El monorepo y las entregas recuperables ya están implementados. Antes de extraer Notificaciones en la fase 3 conviene medir cuánto tiempo se acumulan los avisos, dónde se concentra la demora y si hace falta desplegar o escalar por separado. Conservamos el proceso único hasta contar con esa evidencia.
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios. La fase 4 se centra en la operación en producción. Hay que definir el tiempo de entrega esperado, medirlo con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
 
 Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
 

@@ -5,3 +5,10 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["api:9091"]
+  - job_name: notifications
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notifications:9091"]
+  - job_name: broker
+    static_configs:
+      - targets: ["broker:15692"]

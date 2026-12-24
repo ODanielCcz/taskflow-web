@@ -23,8 +23,8 @@ La [guía de organización](bloque-e-organizacion.md) contiene la matriz de perm
 - El proyecto es la unidad que se puede compartir. Empieza como privado. El propietario controla la membresía. Los editores colaboran sobre las tareas de ese proyecto. Los lectores pueden consultar. Las tareas sin proyecto siguen siendo personales.
 - Al archivar se conservan tareas e historial. La API obtiene el usuario del contexto autenticado. El cliente nunca elige el propietario.
 - Las fechas de vencimiento representan días civiles. Los avisos se convierten en instantes a partir de una hora local y una zona IANA. El día que se usa para los contadores depende de la preferencia del usuario.
-- Las migraciones se aplican después de V7. V8 agrega organización, V9 preferencias y V10 planificación, control de versiones y deduplicación. La [fase 2](fase-2.md) añade eventos y entregas persistentes con V11 y V12.
-- La base de desarrollo de este entorno usa almacenamiento temporal. Se validó una copia antes de actualizar el esquema y se cotejaron los datos después. Para conservar los datos al recrear el contenedor usa el volumen de Compose y configura copias de seguridad.
+- Las migraciones se aplican después de V7. V8 agrega organización, V9 preferencias y V10 planificación, control de versiones y deduplicación. La [fase 2](fase-2.md) añade eventos y entregas persistentes con V11 y V12. La [fase 3](fase-3.md) traslada estos avisos a otro proceso con V13 a V15 en la API y V1 y V2 en Notificaciones.
+- Al cierre del bloque E se validó una copia antes de actualizar el esquema. En desarrollo con el monorepo se conservan los volúmenes. Configura también [copias de seguridad](fase-3.md#actualizar-desde-v12).
 
 ## Bitácora
 
@@ -83,14 +83,14 @@ La recurrencia puede ser `DAILY`, `WEEKLY`, `MONTHLY` o `null`. Requiere fecha y
 
 ### Avisos personales
 
-- `PUT /api/tasks/{id}/reminder` crea o sustituye el aviso propio. Admite por ejemplo `{"localTime":"2028-01-31T09:30","timeZone":"America/Mexico_City"}`. El servidor rechaza fechas pasadas y horas inexistentes por un cambio de horario. Para horas duplicadas toma el primer instante.
+- `PUT /api/tasks/{id}/reminder` crea o sustituye el aviso propio. Admite por ejemplo `{"localTime":"2028-01-31T09:30","timeZone":"America/Mexico_City"}`. El servidor rechaza fechas pasadas y horas inexistentes por un cambio de horario. Para horas duplicadas toma el primer instante, también al mover un vencimiento.
 - `GET /api/tasks/reminders` consulta avisos programados y vencidos del usuario. `DELETE /api/tasks/reminders/{id}` descarta solo esa versión del aviso. Una pestaña que conserva el identificador anterior no puede borrar el nuevo.
 - Cada persona puede programar un aviso sobre una tarea pendiente que pueda leer. Mover un vencimiento desplaza el aviso pendiente la misma cantidad de días, manteniendo su hora local. Quitar un vencimiento, completar, eliminar o perder acceso cancela los avisos afectados. Una restauración nunca vuelve a enviar avisos.
 - El correo requiere una dirección verificada, la preferencia activada y acceso vigente a la tarea. Dentro de los 15 minutos desde el vencimiento se permiten hasta tres intentos en caso de rechazo temporal confirmado. Una reserva caducada se recupera. Un intento cuyo resultado se desconoce requiere revisión. La campana sigue disponible en ambos casos. Consulta la [política SMTP](operations/notificaciones-smtp.md).
 
 ## Medición histórica al cierre del bloque E
 
-La tabla conserva los resultados anteriores al monorepo. Para las mediciones actuales consulta [la fase 2](fase-2.md).
+La tabla conserva los resultados anteriores al monorepo. Para las mediciones actuales consulta [la fase 3](fase-3.md).
 
 | Verificación | Resultado |
 | --- | --- |
