@@ -13,15 +13,41 @@ function newKeys() {
   };
 }
 
-function developmentKeys(create) {
+const defaultPorts = {
+  TASKFLOW_API_PORT: '8080',
+  TASKFLOW_WEB_PORT: '4200',
+  TASKFLOW_DB_PORT: '55432',
+  SMTP_PORT: '1025',
+  MAIL_PORT: '8025',
+};
+
+export function developmentSettings(local, shell) {
+  const settings = {};
+  for (const [key, fallback] of Object.entries(defaultPorts)) {
+    const value = shell[key] || local[key] || fallback;
+    if (!/^[1-9][0-9]{0,4}$/.test(value) || Number(value) > 65535)
+      throw new Error(key + ' debe estar entre 1 y 65535.');
+    settings[key] = value;
+  }
+  const project = shell.COMPOSE_PROJECT_NAME || local.COMPOSE_PROJECT_NAME || 'taskflow';
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(project))
+    throw new Error('COMPOSE_PROJECT_NAME debe usar minúsculas, números, guiones o guiones bajos.');
+  return { ...settings, COMPOSE_PROJECT_NAME: project };
+}
+
+function developmentFile(mode) {
   if (!existsSync(localFile)) {
-    if (!create) throw new Error('Este directorio aún no tiene un entorno de desarrollo.');
+    if (mode === 'web') return {};
+    if (mode === 'stop') throw new Error('Este directorio aún no tiene un entorno de desarrollo.');
     mkdirSync(new URL('.local/', root), { recursive: true, mode: 0o700 });
     const lines = Object.entries(newKeys()).map(([name, value]) => name + '=' + value);
     writeFileSync(localFile, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
     console.log('Claves locales guardadas en .local/dev.env. Consérvalas junto al volumen.');
   }
-  const { TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET } = parseEnv(readFileSync(localFile, 'utf8'));
+  return parseEnv(readFileSync(localFile, 'utf8'));
+}
+
+function developmentKeys({ TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET }) {
   if (!TASKFLOW_DB_PASSWORD || Buffer.from(TASKFLOW_JWT_SECRET || '', 'base64').length !== 32) {
     throw new Error('Revisa la contraseña y la clave JWT de 32 bytes en .local/dev.env.');
   }
@@ -31,12 +57,17 @@ function developmentKeys(create) {
 // Keep the disposable test project and its keys independent of any running development stack.
 export function services(mode) {
   const test = mode === 'test';
+  const local = test ? {} : developmentFile(mode);
+  const settings = test ? developmentSettings({}, {}) : developmentSettings(local, process.env);
+  const ports = { apiPort: settings.TASKFLOW_API_PORT, webPort: settings.TASKFLOW_WEB_PORT };
+  if (mode === 'web') return ports;
   const name = test
     ? 'taskflow-test-' + randomBytes(8).toString('hex')
-    : process.env.COMPOSE_PROJECT_NAME || 'taskflow';
-  const keys = test ? newKeys() : developmentKeys(mode !== 'stop');
+    : settings.COMPOSE_PROJECT_NAME;
+  const keys = test ? newKeys() : developmentKeys(local);
   const env = {
     ...process.env,
+    ...settings,
     TASKFLOW_DB_PASSWORD: keys.TASKFLOW_DB_PASSWORD,
     ...(test && { TASKFLOW_DB_PORT: '0', SMTP_PORT: '0', MAIL_PORT: '0' }),
   };
@@ -57,6 +88,7 @@ export function services(mode) {
   }
 
   return {
+    ...ports,
     up() {
       compose('up', '-d', '--wait', 'db', 'mail');
       return {

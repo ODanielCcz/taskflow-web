@@ -6,14 +6,15 @@
     "setup": "npm --prefix frontend/taskflow-web ci",
     "start": "npm run build:api && node infrastructure/dev/run.mjs dev",
     "start:api": "npm run build:api && node infrastructure/dev/run.mjs api",
-    "start:web": "npm --prefix frontend/taskflow-web start",
+    "start:web": "node infrastructure/dev/run.mjs web",
     "stop": "node infrastructure/dev/run.mjs stop",
     "build": "npm run build:api && npm run build:web",
     "build:api": "node infrastructure/dev/gradle.mjs build",
     "build:web": "npm --prefix frontend/taskflow-web run build -- --stats-json",
     "check:api": "node infrastructure/dev/gradle.mjs check",
     "check:web": "npm --prefix frontend/taskflow-web run check",
-    "check": "npm run check:api && npm run check:web",
+    "check:dev": "node --test infrastructure/dev/environment.test.mjs",
+    "check": "npm run check:dev && npm run check:api && npm run check:web",
     "test:e2e": "npm run build:api && node infrastructure/dev/run.mjs test",
     "test": "npm run check && node infrastructure/dev/run.mjs test"
   }

@@ -17,7 +17,7 @@ En una instalación nueva, `npm start` compila el JAR, genera las claves en `.lo
 
 **Si ya tienes una base de datos**, guarda una copia y revisa [la migración desde dos repositorios](docs/fase-1.md#usar-una-instalación-anterior) antes del primer arranque. Conserva las claves anteriores. Los archivos de `.local` son privados.
 
-Si algún puerto está ocupado, puedes configurar `TASKFLOW_WEB_PORT` (4200), `TASKFLOW_API_PORT` (8080), `TASKFLOW_DB_PORT` (55432), `SMTP_PORT` (1025) y `MAIL_PORT` (8025) en tu terminal. El proxy de desarrollo de Angular sigue el puerto de la API. Para otra instalación independiente puedes cambiar `COMPOSE_PROJECT_NAME` y usar otro directorio de trabajo.
+Si algún puerto está ocupado, puedes configurar `TASKFLOW_WEB_PORT` (4200), `TASKFLOW_API_PORT` (8080), `TASKFLOW_DB_PORT` (55432), `SMTP_PORT` (1025) y `MAIL_PORT` (8025) en tu terminal. El proxy de desarrollo de Angular sigue el puerto de la API. Para otra instalación independiente puedes cambiar `COMPOSE_PROJECT_NAME` y usar otro directorio de trabajo. Después del primer inicio puedes guardar esos ajustes en `.local/dev.env`, una línea por variable. La terminal tiene prioridad sobre el archivo.
 
 ## Mapa del repositorio
 
@@ -38,6 +38,7 @@ Ejecuta `npm run setup` después de obtener el código o cambiar el archivo de b
 | `npm run start:api` | Inicia PostgreSQL, Mailpit y el backend. |
 | `npm run start:web` | Inicia solo Angular y su proxy local. |
 | `npm run build` | Genera el JAR y la aplicación Angular de producción. |
+| `npm run check:dev` | Comprueba los puertos, el nombre del proyecto y la prioridad de los ajustes locales. |
 | `npm run check:api` | JUnit, ArchUnit, Testcontainers, Detekt, ktlint, JaCoCo y JAR. |
 | `npm run check:web` | Lint, tipos, reglas de dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
 | `npm run test:e2e` | Compila la API y ejecuta los recorridos de navegador, colaboración y correo en un entorno temporal. |

@@ -75,6 +75,7 @@ jobs:
         with:
           name: taskflow
           path: backend/taskflow-api/build/libs
+      - run: npm run check:dev
       - run: npm run setup
       - name: Chromium, API real, PostgreSQL y Mailpit
         run: node infrastructure/dev/run.mjs test

@@ -8,7 +8,8 @@ const root = new URL('../../', import.meta.url);
 const web = new URL('frontend/taskflow-web/', root);
 const api = new URL('backend/taskflow-api/', root);
 const mode = process.argv[2];
-if (!['dev', 'api', 'test', 'stop'].includes(mode)) throw new Error('Usa dev, api, test o stop.');
+if (!['dev', 'api', 'web', 'test', 'stop'].includes(mode))
+  throw new Error('Usa dev, api, web, test o stop.');
 const test = mode === 'test';
 const stack = services(mode);
 const children = new Set();
@@ -56,35 +57,8 @@ async function ready(url, check) {
   if (!stopping) throw new Error('El servicio no respondió a tiempo en ' + url);
 }
 
-async function run() {
-  const apiPort = await port(process.env.TASKFLOW_API_PORT || 8080);
-  const webPort = mode === 'api' ? null : await port(process.env.TASKFLOW_WEB_PORT || 4200);
-  if (stopping) return;
-  if (apiPort === webPort) throw new Error('La API y la web necesitan puertos distintos.');
-  const config = stack.up();
-  const url = 'http://127.0.0.1:' + webPort;
-  const system = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => !/^(SPRING_|TASKFLOW_|SMTP_|SERVER_|MAIL_PORT$)/i.test(key),
-    ),
-  );
-  const javaEnv = {
-    ...system,
-    ...config,
-    SERVER_ADDRESS: '127.0.0.1',
-    SERVER_PORT: apiPort,
-    SPRING_PROFILES_ACTIVE: 'local',
-    SPRING_DATASOURCE_USERNAME: 'taskflow',
-    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_DB_PASSWORD,
-    SMTP_AUTH: 'false',
-    SMTP_TLS: 'false',
-    // Chromium creates multiple accounts from one loopback address in under a minute.
-    ...(test && { TASKFLOW_AUTH_LIMIT: '120' }),
-  };
-  const webEnv = { ...system, TASKFLOW_API_PORT: apiPort };
-  const java = launch(api, 'java', ['-jar', 'build/libs/taskflow.jar'], javaEnv);
-  if (mode === 'api') return java;
-  const angular = launch(
+function startWeb(webPort, webEnv) {
+  return launch(
     web,
     process.execPath,
     [
@@ -100,6 +74,38 @@ async function run() {
     ],
     webEnv,
   );
+}
+
+async function run() {
+  const system = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(SPRING_|TASKFLOW_|SMTP_|SERVER_|MAIL_PORT$)/i.test(key),
+    ),
+  );
+  const webPort = mode === 'api' ? null : await port(stack.webPort);
+  const apiPort = mode === 'web' ? stack.apiPort : await port(stack.apiPort);
+  const webEnv = { ...system, TASKFLOW_API_PORT: apiPort };
+  if (stopping) return;
+  if (apiPort === webPort) throw new Error('La API y la web necesitan puertos distintos.');
+  if (mode === 'web') return startWeb(webPort, webEnv);
+  const config = stack.up();
+  const url = 'http://127.0.0.1:' + webPort;
+  const javaEnv = {
+    ...system,
+    ...config,
+    SERVER_ADDRESS: '127.0.0.1',
+    SERVER_PORT: apiPort,
+    SPRING_PROFILES_ACTIVE: 'local',
+    SPRING_DATASOURCE_USERNAME: 'taskflow',
+    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_DB_PASSWORD,
+    SMTP_AUTH: 'false',
+    SMTP_TLS: 'false',
+    // Chromium creates multiple accounts from one loopback address in under a minute.
+    ...(test && { TASKFLOW_AUTH_LIMIT: '120' }),
+  };
+  const java = launch(api, 'java', ['-jar', 'build/libs/taskflow.jar'], javaEnv);
+  if (mode === 'api') return java;
+  const angular = startWeb(webPort, webEnv);
   const servers = Promise.race([java, angular]).then(() => {
     if (!stopping) throw new Error('Un servidor se detuvo antes de terminar.');
   });
