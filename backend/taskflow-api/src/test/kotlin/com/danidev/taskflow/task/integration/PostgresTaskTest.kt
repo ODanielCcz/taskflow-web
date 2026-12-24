@@ -22,7 +22,7 @@ import java.util.UUID
 import java.util.concurrent.*
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///pagination", "server.address=127.0.0.1"])
+    properties = ["spring.datasource.url=jdbc:tc:taskflowpg:17-bookworm:///pagination", "server.address=127.0.0.1"])
 class PostgresTaskTest {
     @Autowired private lateinit var repository: TaskRepository
     @Autowired private lateinit var jdbc: JdbcTemplate

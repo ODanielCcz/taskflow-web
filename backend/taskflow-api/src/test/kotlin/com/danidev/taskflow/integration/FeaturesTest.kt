@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Import(FeaturesTest.TestInbox::class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///features"])
+    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:taskflowpg:17-bookworm:///features"])
 class FeaturesTest {
     @LocalServerPort private var port = 0
     @Autowired private lateinit var db: JdbcTemplate

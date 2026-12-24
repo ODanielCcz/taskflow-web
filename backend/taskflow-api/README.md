@@ -34,4 +34,4 @@ bash gradlew check jacocoTestReport bootJar
 bash gradlew test --tests '*ArchitectureTest'
 ```
 
-Las pruebas de integración usan PostgreSQL real mediante Testcontainers. Los informes quedan en `build/reports` y el ejecutable en `build/libs/taskflow.jar`. Para validar el cliente contra este backend, ejecuta `npm run test:e2e` en la raíz.
+Las pruebas de integración usan PostgreSQL real mediante Testcontainers. El prefijo de pruebas `jdbc:tc:taskflowpg:` selecciona un proveedor que permite hasta tres intentos de inicio del contenedor. Con ello Docker puede resolver colisiones de puertos. Las pruebas se ejecutan una sola vez. Los informes quedan en `build/reports` y el ejecutable en `build/libs/taskflow.jar`. Para validar el cliente contra este backend, ejecuta `npm run test:e2e` en la raíz.

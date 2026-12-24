@@ -15,7 +15,7 @@ import java.util.UUID
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///users_test"],
+    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:taskflowpg:17-bookworm:///users_test"],
 )
 class PreferencesApiTest {
     @LocalServerPort private var port = 0

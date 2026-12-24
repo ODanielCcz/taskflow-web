@@ -13,7 +13,7 @@ import java.net.http.*
 import java.util.UUID
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///login_test"])
+    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:taskflowpg:17-bookworm:///login_test"])
 class LoginApiTest {
     @Autowired private lateinit var decoder: org.springframework.security.oauth2.jwt.JwtDecoder
     @LocalServerPort private var port = 0

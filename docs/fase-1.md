@@ -52,6 +52,8 @@ La nueva estructura conserva byte por byte las diez migraciones de Flyway. Una i
 | Carga local | 876 solicitudes válidas de 876 en k6. Con 10.000 tareas y 5 usuarios virtuales durante 20 segundos, el percentil 95 fue de 37,48 ms. Es un ensayo de lecturas HTTP locales sin TLS ni renderizado. |
 | Integración continua | Los archivos de GitHub Actions se validaron localmente con actionlint. La ejecución remota depende de la publicación del código. |
 
+En un clon limpio, Docker asignó a PostgreSQL un puerto ocupado. El proveedor de Testcontainers admite ahora hasta tres intentos de arranque. En la comprobación se reservó un puerto a propósito, se observó el segundo arranque y se ejecutó una consulta real. Se conservó una sola ejecución de cada prueba.
+
 El entorno temporal de `npm run test:e2e` admite 120 solicitudes de autenticación por minuto para ejecutar todas las cuentas desde una sola IP. El valor predeterminado del servidor sigue en 30. Las pruebas de integración de la API comprueban la respuesta 429. La verificación de contraseñas conserva su límite separado de diez solicitudes.
 
 Consulta [el diseño de los módulos](architecture/monolito-hexagonal.md) y [el flujo de verificación desde la raíz](../README.md#verificar-los-cambios).

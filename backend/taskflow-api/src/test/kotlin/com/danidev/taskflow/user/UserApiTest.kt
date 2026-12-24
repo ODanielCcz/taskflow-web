@@ -16,7 +16,7 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///users_test"])
+    properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:taskflowpg:17-bookworm:///users_test"])
 class UserApiTest {
     @LocalServerPort private var port = 0
     @Autowired private lateinit var jdbc: JdbcTemplate
