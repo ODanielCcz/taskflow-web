@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.integration
 
+import com.danidev.taskflow.task.application.organization.collaboration.CollaborationRepository
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -206,6 +207,22 @@ class OrganizationApiTest {
         val replacement = owner.invite(project, guest)
         assertNotEquals(expired, replacement)
         guest.accept(replacement)
+    }
+
+    @Test
+    @Transactional
+    fun `the final write rejects an invitation that expires after the project lock`(
+        @Autowired access: CollaborationRepository,
+    ) {
+        val owner = Person()
+        val guest = Person()
+        val project = owner.project()
+        val invitation = UUID.fromString(owner.invite(project, guest))
+        val actor = UUID.fromString(guest.id)
+        assertNotNull(access.lockForAcceptance(actor, invitation))
+        db.update("UPDATE project_invitations SET expires_at=clock_timestamp() WHERE id=?", invitation)
+        assertFalse(access.accept(actor, invitation))
+        assertTrue(access.members(actor, UUID.fromString(project)).isEmpty())
     }
 
     @Test

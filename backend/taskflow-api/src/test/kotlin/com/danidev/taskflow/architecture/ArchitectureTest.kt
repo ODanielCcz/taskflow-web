@@ -34,6 +34,22 @@ class ArchitectureTest {
     }
 
     @Test
+    fun `adapters and configuration are private to their owning module`() {
+        for (feature in listOf("auth", "shared", "task", "user")) {
+            classes().that().resideInAPackage("com.danidev.taskflow.$feature.infrastructure..")
+                .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.$feature..")
+                .check(production)
+        }
+    }
+
+    @Test
+    fun `organization controllers call use cases instead of their storage contracts`() {
+        classes().that().areInterfaces().and().resideInAPackage("..application.organization..")
+            .should().onlyHaveDependentClassesThat().resideOutsideOfPackage("..adapter.input..")
+            .check(production)
+    }
+
+    @Test
     fun `HTTP endpoints and scheduled jobs belong to input adapters`() {
         classes().that().areAnnotatedWith(RestController::class.java)
             .should().resideInAPackage("..adapter.input.rest..").check(production)
