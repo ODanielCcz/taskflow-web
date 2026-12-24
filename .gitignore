@@ -12,7 +12,10 @@
 
 # Herramientas del monorepo
 /.idea/
-/.vscode/
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/launch.json
+!/.vscode/tasks.json
 /node_modules/
 /build/
 .DS_Store

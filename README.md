@@ -19,6 +19,8 @@ En una instalación nueva, `npm start` compila el JAR, genera las claves en `.lo
 
 Si algún puerto está ocupado, puedes configurar `TASKFLOW_WEB_PORT` (4200), `TASKFLOW_API_PORT` (8080), `TASKFLOW_DB_PORT` (55432), `SMTP_PORT` (1025) y `MAIL_PORT` (8025) en tu terminal. El proxy de desarrollo de Angular sigue el puerto de la API. Para otra instalación independiente puedes cambiar `COMPOSE_PROJECT_NAME` y usar otro directorio de trabajo. Después del primer inicio puedes guardar esos ajustes en `.local/dev.env`, una línea por variable. La terminal tiene prioridad sobre el archivo.
 
+En VS Code, abre la raíz y ejecuta la tarea **TaskFlow · Preparar** una vez. La configuración **TaskFlow · Web y API locales** usa Chrome y el puerto web predeterminado 4200. Si personalizas el puerto, usa `npm start` y abre la dirección que imprime la terminal. La tarea **TaskFlow · Verificar** ejecuta `npm test`.
+
 ## Mapa del repositorio
 
 | Carpeta | Contenido |

@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TaskFlow · Web y API locales",
+      "type": "chrome",
+      "request": "launch",
+      "preLaunchTask": "TaskFlow · Iniciar",
+      "url": "http://127.0.0.1:4200/login",
+      "webRoot": "${workspaceFolder}/frontend/taskflow-web"
+    }
+  ]
+}

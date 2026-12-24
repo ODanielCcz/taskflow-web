@@ -1,0 +1,39 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TaskFlow · Preparar",
+      "type": "npm",
+      "script": "setup",
+      "problemMatcher": []
+    },
+    {
+      "label": "TaskFlow · Iniciar",
+      "type": "npm",
+      "script": "start",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "typescript",
+        "pattern": "$tsc",
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^> start$",
+          "endsPattern": "TaskFlow disponible en http://127[.]0[.]0[.]1:[0-9]+/login"
+        }
+      }
+    },
+    {
+      "label": "TaskFlow · Verificar",
+      "type": "npm",
+      "script": "test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "TaskFlow · Detener contenedores",
+      "type": "npm",
+      "script": "stop",
+      "problemMatcher": []
+    }
+  ]
+}
