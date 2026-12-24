@@ -46,7 +46,7 @@ class SmtpReminderMailerTlsTest {
     @Test
     fun `neither an unknown CA nor a mismatched SAN receives credentials or a reminder`() {
         for ((host, ca) in listOf("127.0.0.1" to tls.otherCa, "127.0.0.1" to null, "localhost" to tls.ca)) {
-            val probe = SmtpFixture(tls)
+            val probe = SmtpFixture(tls, rejectCertificate = true)
             var outcome: MailOutcome? = null
             probe.submit(host, ca) { outcome = deliver(it) }
             assertEquals(listOf("EHLO", "STARTTLS"), probe.commands)

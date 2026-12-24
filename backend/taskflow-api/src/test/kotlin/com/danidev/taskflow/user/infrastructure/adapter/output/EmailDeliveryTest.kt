@@ -52,7 +52,7 @@ class EmailDeliveryTest {
     @Test
     fun `verification credentials and codes stay private if the TLS peer cannot be verified`(output: CapturedOutput) {
         for ((host, ca) in listOf("127.0.0.1" to tls.otherCa, "localhost" to tls.ca)) {
-            val probe = SmtpFixture(tls)
+            val probe = SmtpFixture(tls, rejectCertificate = true)
             probe.submit(host, ca) { deliver(it, Purpose.VERIFY) }
             assertEquals(listOf("EHLO", "STARTTLS"), probe.commands)
             assertNull(probe.message)

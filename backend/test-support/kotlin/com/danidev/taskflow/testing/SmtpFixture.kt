@@ -3,6 +3,7 @@ package com.danidev.taskflow.testing
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.nio.file.Path
 import java.util.Base64
 import java.util.UUID
@@ -15,6 +16,7 @@ import org.springframework.context.ApplicationContext
 // One disposable loopback server per submission. Record only verbs, never the AUTH argument.
 class SmtpFixture(
     private val tls: TlsFixture,
+    private val rejectCertificate: Boolean = false,
     private val offerTls: Boolean = true,
     private val offerAuth: Boolean = true,
     private val dropAfterData: Boolean = false,
@@ -112,10 +114,15 @@ class SmtpFixture(
             it.useClientMode = false
             try {
                 it.startHandshake()
-                exchange(it, secure = true)
-            } catch (_: SSLException) {
-                // A peer rejecting our CA or hostname may close during the handshake.
+            } catch (failure: SSLException) {
+                if (!rejectCertificate) throw failure
+                return
+            } catch (failure: SocketException) {
+                // A client rejecting the certificate may close TCP before the TLS alert is written.
+                if (!rejectCertificate) throw failure
+                return
             }
+            exchange(it, secure = true)
         }
     }
 }
