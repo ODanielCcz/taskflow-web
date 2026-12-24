@@ -1,7 +1,8 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
-import com.danidev.taskflow.task.domain.TaskStatus
+import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.Task
+import com.danidev.taskflow.task.domain.TaskStatus
 import java.time.Instant
 import java.util.UUID
 
@@ -12,6 +13,7 @@ internal data class TaskSnapshot(
     val description: String?,
     val createdAt: Instant,
     val status: TaskStatus,
+    val plan: Plan,
 )
 
 internal fun Task.toSnapshot(): TaskSnapshot =
@@ -22,6 +24,7 @@ internal fun Task.toSnapshot(): TaskSnapshot =
         description = description,
         createdAt = createdAt,
         status = status,
+        plan = plan,
     )
 
 internal fun TaskSnapshot.toDomain(): Task =
@@ -32,4 +35,5 @@ internal fun TaskSnapshot.toDomain(): Task =
         description = description,
         createdAt = createdAt,
         status = status,
+        plan = plan,
     )

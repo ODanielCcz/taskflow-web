@@ -1,5 +1,6 @@
 package com.danidev.taskflow.user.application.service
 
+import com.danidev.taskflow.shared.application.port.output.CurrentUser
 import com.danidev.taskflow.user.application.command.RegisterUserCommand
 import com.danidev.taskflow.user.application.command.RenameUserCommand
 import com.danidev.taskflow.user.application.exception.EditDenied
@@ -21,6 +22,7 @@ class UserService(
     private val users: UserRepository,
     private val passwords: PasswordHasher,
     private val clock: Clock,
+    private val actor: CurrentUser,
 ) : RegisterUserUseCase,
     FindUserUseCase,
     RenameUserUseCase {
@@ -50,28 +52,26 @@ class UserService(
         return user.id
     }
 
-    override fun find(id: UUID): UserProfile {
-        val user = active(id)
+    override fun me(): UserProfile = profile(actor.id())
 
-        return UserProfile(
-            id = user.id,
-            name = user.name,
-        )
+    override fun find(id: UUID): UserProfile {
+        checkOwner(id)
+        return profile(id)
+    }
+
+    private fun profile(id: UUID): UserProfile {
+        val user = active(id)
+        return UserProfile(user.id, user.name)
+    }
+
+    private fun checkOwner(id: UUID) {
+        if (actor.id() != id) throw EditDenied()
     }
 
     override fun rename(command: RenameUserCommand) {
+        checkOwner(command.id)
         val user = active(command.id)
-
-        if (
-            command.currentPassword.length > 256 ||
-            !passwords.matches(
-                command.currentPassword,
-                user.passwordHash,
-            )
-        ) {
-            throw EditDenied()
-        }
-
+        passwords.confirm(command.currentPassword, user.passwordHash)
         user.rename(command.name)
 
         if (!users.updateName(user)) {

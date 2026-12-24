@@ -53,6 +53,7 @@ class OperationalSecurity(
     fun cleanup() {
         db.update("DELETE FROM refresh_sessions WHERE expires_at <= now()")
         db.update("DELETE FROM account_codes WHERE expires_at <= now()")
+        db.update("DELETE FROM project_invitations WHERE expires_at <= now()")
         db.update("DELETE FROM auth_limits WHERE expires_at <= now()")
         db.update("DELETE FROM security_audit WHERE occurred_at < now() - interval '90 days'")
     }

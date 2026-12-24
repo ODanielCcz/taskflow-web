@@ -1,10 +1,10 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
-import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Task
+import com.danidev.taskflow.task.fixture.TaskRepositoryDouble
 import java.util.UUID
 
-class InMemoryTaskRepository : TaskRepository {
+class InMemoryTaskRepository : TaskRepositoryDouble {
 
     private val tasks = mutableMapOf<UUID, TaskSnapshot>()
 

@@ -5,3 +5,4 @@ class EmailTaken : RuntimeException()
 class UserMissing : RuntimeException()
 
 class EditDenied : RuntimeException()
+class InvalidAccountCode : RuntimeException("Código inválido o caducado")

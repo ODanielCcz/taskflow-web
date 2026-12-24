@@ -3,17 +3,17 @@ package com.danidev.taskflow.task.application.service
 import com.danidev.taskflow.task.application.command.*
 import com.danidev.taskflow.task.application.double.FailingTaskRepository
 import com.danidev.taskflow.task.application.exception.TaskNotFoundException
-import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Task
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.domain.exception.BlankTaskTitleException
 import com.danidev.taskflow.task.domain.exception.TaskAlreadyCompletedException
+import com.danidev.taskflow.task.fixture.TaskRepositoryDouble
 import com.danidev.taskflow.task.fixture.createTask
 import com.danidev.taskflow.task.fixture.fixtureUser
-import java.util.UUID
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.UUID
 
 class TaskCommandsTest {
     private val work = createTask()
@@ -137,7 +137,7 @@ class TaskCommandsTest {
         assertTrue(repository.saved.isEmpty())
     }
 
-    private class RecordingRepository(private val task: Task) : TaskRepository {
+    private class RecordingRepository(private val task: Task) : TaskRepositoryDouble {
         val saved = mutableListOf<Task>()
         var deleted: UUID? = null
 

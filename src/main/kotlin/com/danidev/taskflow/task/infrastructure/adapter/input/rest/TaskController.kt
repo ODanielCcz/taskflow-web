@@ -15,10 +15,13 @@ import com.danidev.taskflow.task.application.port.input.RenameTaskUseCase
 import com.danidev.taskflow.task.application.query.FindTaskByIdQuery
 import com.danidev.taskflow.task.application.query.ListTasksQuery
 import com.danidev.taskflow.task.application.result.TaskResult
+import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.swagger.v3.oas.annotations.Operation
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
+import org.springframework.http.HttpStatus.CREATED
 import org.springframework.http.HttpStatus.NO_CONTENT
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -34,7 +38,6 @@ import org.springframework.web.bind.annotation.RestController
 import java.net.URI
 import java.time.Instant
 import java.util.UUID
-import org.springframework.http.HttpStatus.CREATED
 
 // --------------------------------------------------
 // REQUESTS
@@ -45,6 +48,7 @@ data class CreateRequest(
     val title: String,
 
     val description: String? = null,
+    val plan: Plan = Plan(),
 )
 
 data class RenameRequest(
@@ -71,6 +75,8 @@ data class TaskResponse(
     val description: String?,
     val status: TaskStatus,
     val createdAt: Instant,
+    val version: Long,
+    val plan: Plan,
 )
 
 // --------------------------------------------------
@@ -84,6 +90,8 @@ private fun TaskResult.response(): TaskResponse {
         description = description,
         status = status,
         createdAt = createdAt,
+        version = version,
+        plan = plan,
     )
 }
 
@@ -103,17 +111,23 @@ class TaskController(
     private val delete: DeleteTaskUseCase,
 ) {
 
-    // Crear una tarea
-
+    @Operation(
+        summary = "Crear una tarea y su planificación",
+        description = "Idempotency-Key admite un UUID por cuenta. Un reintento con el mismo contenido recupera el ID original. " +
+            "Si cambia el contenido, la API devuelve 409. Se requiere vencimiento para las tareas con repetición.",
+    )
     @PostMapping
     @ResponseStatus(CREATED)
     fun create(
         @Valid @RequestBody body: CreateRequest,
+        @RequestHeader("Idempotency-Key", required = false) key: UUID?,
     ): ResponseEntity<CreatedTask> {
 
         val command = CreateTaskCommand(
             title = body.title,
             description = body.description,
+            plan = body.plan,
+            requestKey = key,
         )
 
         val id = create.execute(command)

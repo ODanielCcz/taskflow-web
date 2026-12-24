@@ -12,7 +12,6 @@ import org.springframework.security.core.userdetails.UserDetailsService
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.web.SecurityFilterChain
-import java.util.UUID
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -61,6 +60,9 @@ class SecurityConfiguration {
                 ).permitAll()
 
                 it.requestMatchers(
+                    "/api/projects", "/api/projects/**",
+                    "/api/invitations", "/api/invitations/**",
+                    "/api/tags", "/api/tags/**", "/api/activity",
                     "/api/tasks",
                     "/api/tasks/**",
                     "/api/users/**",
@@ -89,37 +91,6 @@ class SecurityConfiguration {
         provider.setPasswordEncoder(encoder)
 
         return ProviderManager(provider)
-    }
-
-    @Bean
-    fun verifier(
-        manager: AuthenticationManager,
-        db: org.springframework.jdbc.core.JdbcTemplate,
-    ) = CredentialVerifier { email, password ->
-
-        val token =
-            UsernamePasswordAuthenticationToken
-                .unauthenticated(
-                    email,
-                    password
-                )
-
-        try {
-            val account = db.queryForList(
-                "SELECT id, credential_version FROM users WHERE email=? AND status='ACTIVE'", email
-            ).singleOrNull()
-            val id = account?.get("id") as? UUID
-            val request = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
-            if (id != null) request?.setAttribute("loginActor", id, 0)
-            if (UUID.fromString(manager.authenticate(token).name) != id) {
-                throw InvalidCredentials()
-            }
-            VerifiedAccount(id, account["credential_version"] as Long)
-        } catch (_: BadCredentialsException) {
-            throw InvalidCredentials()
-        } finally {
-            token.eraseCredentials()
-        }
     }
 
     @Bean

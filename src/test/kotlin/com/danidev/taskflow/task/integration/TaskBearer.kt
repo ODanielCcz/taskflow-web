@@ -6,11 +6,13 @@ import java.util.UUID
 import tools.jackson.databind.json.JsonMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 
-internal fun taskBearer(port: Int): String {
+internal fun taskBearer(
+    port: Int,
+    email: String = "${UUID.randomUUID()}@example.org",
+    password: String = UUID.randomUUID().toString(),
+): String {
     val client = HttpClient.newHttpClient()
     val json = JsonMapper()
-    val email = "${UUID.randomUUID()}@example.org"
-    val password = UUID.randomUUID().toString()
     fun post(route: String, expected: Int): String {
         val data = mutableMapOf("email" to email, "password" to password)
         if (route == "register") data["name"] = "Ana"

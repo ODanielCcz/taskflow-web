@@ -2,6 +2,7 @@ package com.danidev.taskflow.user.infrastructure.adapter.input.rest
 
 import com.danidev.taskflow.user.application.exception.EditDenied
 import com.danidev.taskflow.user.application.exception.EmailTaken
+import com.danidev.taskflow.user.application.exception.InvalidAccountCode
 import com.danidev.taskflow.user.application.exception.UserMissing
 import com.danidev.taskflow.user.domain.InvalidUser
 import org.springframework.core.annotation.Order
@@ -21,8 +22,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 )
 class UserErrors {
     @ExceptionHandler
-    fun status(error: org.springframework.web.server.ResponseStatusException): ProblemDetail =
-        ProblemDetail.forStatusAndDetail(error.statusCode, error.reason ?: "Operación de cuenta denegada")
+    fun invalidCode(error: InvalidAccountCode): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(BAD_REQUEST, error.message.orEmpty())
 
     @ExceptionHandler(
         HttpMessageNotReadableException::class,

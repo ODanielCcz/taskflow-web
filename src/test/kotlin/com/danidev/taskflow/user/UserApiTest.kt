@@ -1,6 +1,8 @@
 package com.danidev.taskflow.user
 
+import com.danidev.taskflow.user.application.port.output.ActiveUserLookup
 import com.danidev.taskflow.user.application.port.output.PasswordHasher
+import com.danidev.taskflow.user.application.port.output.UserRepository
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -19,6 +21,8 @@ class UserApiTest {
     @LocalServerPort private var port = 0
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var passwords: PasswordHasher
+    @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var activeUsers: ActiveUserLookup
     private val json = JsonMapper()
     private val client = HttpClient.newHttpClient()
     private val email = "${UUID.randomUUID()}@example.org"
@@ -137,5 +141,23 @@ class UserApiTest {
         assertEquals(403, request("GET", "users/$id").statusCode())
         assertEquals(403, rename(id, secret).statusCode())
         assertEquals("Ana", jdbc.queryForObject("select name from users where id=?", String::class.java, id))
+    }
+
+    @Test
+    fun `profile writes require current credentials and an active account at write time`() {
+        val id = create()
+        val stale = requireNotNull(users.get(id))
+        assertEquals(0L, activeUsers.version(id))
+        jdbc.update("UPDATE users SET password_hash=?, credential_version=1 WHERE id=?", passwords.hash("new test password"), id)
+        stale.rename("Obsolete")
+        assertFalse(users.updateName(stale))
+        assertEquals(1L, activeUsers.version(id))
+        val current = requireNotNull(users.get(id))
+        assertEquals("Ana", current.name)
+        jdbc.update("UPDATE users SET status='DISABLED' WHERE id=?", id)
+        current.rename("Disabled")
+        assertFalse(users.updateName(current))
+        assertNull(activeUsers.version(id))
+        assertEquals("Ana", users.get(id)?.name)
     }
 }

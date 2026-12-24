@@ -1,6 +1,9 @@
 package com.danidev.taskflow.task.integration
 
+import com.danidev.taskflow.task.application.exception.TaskNotFoundException
 import com.danidev.taskflow.task.application.port.output.TaskRepository
+import com.danidev.taskflow.task.domain.Plan
+import com.danidev.taskflow.task.domain.Priority
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.fixture.createTask
 import org.junit.jupiter.api.Assertions.*
@@ -10,12 +13,13 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.jdbc.core.JdbcTemplate
+import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.*
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.*
-import tools.jackson.databind.json.JsonMapper
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///pagination", "server.address=127.0.0.1"])
@@ -143,5 +147,37 @@ class PostgresTaskTest {
         } finally {
             repository.deleteById(task.id, ownerId)
         }
+    }
+
+    @Test
+    fun `repository preserves instants dates and PostgreSQL text arrays including special characters`() {
+        val created = Instant.parse("2026-03-29T00:59:59.123456Z")
+        val task = createTask(ownerId = ownerId, createdAt = created, description = null)
+        val plan = Plan(Priority.HIGH, LocalDate.of(2028, 2, 29), "Diseño", setOf("a\\b", "a\"b", "{x}", "NULL", "🎨"))
+        task.changePlan(plan)
+        repository.save(task)
+        val persisted = requireNotNull(repository.findById(task.id, ownerId))
+        assertEquals(created, persisted.createdAt)
+        assertNull(persisted.description)
+        assertEquals(plan, persisted.plan)
+        repository.update(task.id, ownerId) { it.changePlan(Plan()) }
+        assertEquals(Plan(), repository.search(ownerId, null, 0, 10).single().plan)
+        assertEquals(created, repository.search(ownerId, null, 0, 10).single().createdAt)
+    }
+
+    @Test
+    fun `deletion hides tasks on every read path and a stale write cannot restore them`() {
+        val task = createTask(ownerId = ownerId)
+        repository.save(task)
+        assertTrue(repository.deleteById(task.id, ownerId))
+        assertFalse(repository.deleteById(task.id, ownerId))
+        assertNull(repository.findById(task.id, ownerId))
+        assertTrue(repository.search(ownerId, null, 0, 10).isEmpty())
+        assertTrue(repository.search(ownerId, TaskStatus.PENDING, 0, 10).isEmpty())
+        assertThrows<TaskNotFoundException> {
+            repository.update(task.id, ownerId) { it.rename("Too late") }
+        }
+        assertThrows<org.springframework.dao.DataIntegrityViolationException> { repository.save(task) }
+        assertNull(repository.findById(task.id, ownerId))
     }
 }

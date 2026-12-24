@@ -1,12 +1,12 @@
 package com.danidev.taskflow.task.application.double
 
-import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.domain.Task
+import com.danidev.taskflow.task.fixture.TaskReaderDouble
 import java.util.UUID
 
 class TaskRepositoryStub(
     vararg tasks: Task,
-) : TaskReader {
+) : TaskReaderDouble {
 
     private val tasks = tasks.toList()
 

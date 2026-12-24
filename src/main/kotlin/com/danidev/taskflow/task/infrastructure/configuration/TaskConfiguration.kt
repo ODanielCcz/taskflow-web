@@ -1,33 +1,27 @@
 package com.danidev.taskflow.task.infrastructure.configuration
 
-import com.danidev.taskflow.task.application.port.output.CurrentUser
+import com.danidev.taskflow.shared.application.port.output.CurrentUser
+import com.danidev.taskflow.task.application.Reminders
+import com.danidev.taskflow.task.application.port.output.ReminderRepository
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.application.service.ChangeTaskDescriptionService
 import com.danidev.taskflow.task.application.service.CompleteTaskService
 import com.danidev.taskflow.task.application.service.CreateTaskService
 import com.danidev.taskflow.task.application.service.DeleteTaskService
+import com.danidev.taskflow.task.application.service.EditTaskService
 import com.danidev.taskflow.task.application.service.FindTaskByIdService
 import com.danidev.taskflow.task.application.service.ListTasksService
 import com.danidev.taskflow.task.application.service.RenameTaskService
-import java.time.Clock
-import java.util.UUID
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
-import org.springframework.security.core.context.SecurityContextHolder
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import java.time.Clock
+import java.util.UUID
 
 @Configuration(proxyBeanMethods = false)
 class TaskConfiguration {
-
     @Bean
-    fun currentUser() = CurrentUser {
-        val auth = SecurityContextHolder.getContext().authentication
-        if (auth !is JwtAuthenticationToken || !auth.isAuthenticated) {
-            throw AuthenticationCredentialsNotFoundException("Se requiere un usuario autenticado")
-        }
-        UUID.fromString(auth.name)
-    }
+    fun reminders(actor: CurrentUser, repository: ReminderRepository, clock: Clock) =
+        Reminders(actor, repository, clock)
 
     @Bean
     fun create(
@@ -60,6 +54,9 @@ class TaskConfiguration {
     }
 
     @Bean
+    fun edit(repository: TaskRepository, currentUser: CurrentUser) = EditTaskService(repository, currentUser)
+
+    @Bean
     fun rename(
         repository: TaskRepository,
         currentUser: CurrentUser,
@@ -79,8 +76,9 @@ class TaskConfiguration {
     fun complete(
         repository: TaskRepository,
         currentUser: CurrentUser,
+        clock: Clock,
     ): CompleteTaskService {
-        return CompleteTaskService(repository, currentUser)
+        return CompleteTaskService(repository, currentUser, clock)
     }
 
     @Bean

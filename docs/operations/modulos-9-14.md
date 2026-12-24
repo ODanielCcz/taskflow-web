@@ -37,17 +37,29 @@ El apagado conserva los volúmenes. Si cambias código, vuelve a generar el JAR 
 
 ## Módulo 9 · Planificación
 
-Usa el JWT como Bearer. Primero crea la tarea con POST /api/tasks y guarda su id. La planificación es independiente del contrato básico de tareas.
+Usa el JWT como Bearer. Crea la tarea con `POST /api/tasks` y guarda su identificador. Puedes enviar solamente el título o incluir descripción y planificación en la misma petición.
+
+```json
+{
+  "title": "Estudiar JDBC",
+  "description": null,
+  "plan": { "priority": "HIGH", "dueDate": "2028-02-29", "category": "Estudio", "tags": ["kotlin", "api"] }
+}
+```
+
+Para editar título, descripción y planificación juntos, envía la misma estructura a `PUT /api/tasks/{id}`. Incluye siempre `description` y `plan`. Usa `null` para borrar la descripción y `{}` para restablecer el plan. La web añade `expected`, una copia de esos tres campos con los valores al abrir el editor, y `expectedVersion`, el número de versión de la fila. Un cambio previo produce 409 y se conserva la versión almacenada. Un cliente que omite ambos controles puede reemplazar los valores vigentes. La edición conserva el estado de finalización.
 
 | Operación | Ruta y cuerpo |
 | --- | --- |
+| Cambiar solo prioridad | PATCH /api/tasks/{id}/priority con {"priority":"HIGH","expectedVersion":1} |
+| Mover fecha | PATCH /api/tasks/{id}/due-date con {"dueDate":"2028-03-01","expectedVersion":1} |
 | Reemplazar planificación | PUT /api/tasks/{id}/plan con el JSON de abajo |
 | Detalle y subtareas | GET /api/tasks/{id}/plan |
 | Nueva subtarea | POST /api/tasks/{id}/subtasks con {"title":"Leer capítulo"} |
 | Completar o reabrir | PATCH /api/tasks/{id}/subtasks/{item} con {"done":true} o {"done":false} |
 | Quitar subtarea | DELETE /api/tasks/{id}/subtasks/{item} |
 | Filtros | GET /api/tasks/search?q=leer&priority=HIGH&category=Estudio&tag=kotlin&dueBefore=2027-01-01&status=PENDING&page=0&size=20 |
-| Estadísticas propias | GET /api/tasks/stats |
+| Estadísticas de tareas visibles | GET /api/tasks/stats |
 | Enviar a papelera | DELETE /api/tasks/{id} |
 | Consultar papelera | GET /api/tasks/trash con los mismos filtros |
 | Restaurar | POST /api/tasks/{id}/restore |
@@ -61,7 +73,7 @@ Usa el JWT como Bearer. Primero crea la tarea con POST /api/tasks y guarda su id
 }
 ```
 
-Prioridades LOW, NORMAL y HIGH. El vencimiento es una fecha sin hora. dueBefore excluye la fecha indicada. La búsqueda de texto ignora mayúsculas en título y descripción. Categoría y etiqueta requieren coincidencia exacta. Máximo 20 etiquetas sin comas y páginas de 1 a 100 resultados. El borrado conserva el plan y las subtareas hasta la restauración o la eliminación definitiva de la cuenta.
+Prioridades LOW, NORMAL y HIGH. El vencimiento es una fecha sin hora. dueBefore excluye la fecha indicada. La búsqueda de texto ignora mayúsculas en título, descripción, categoría y etiquetas. Categoría y etiqueta requieren coincidencia exacta. Máximo 20 etiquetas sin comas y páginas de 1 a 100 resultados. Las etiquetas forman un conjunto sin orden garantizado. El borrado conserva el plan y las subtareas hasta la restauración o la eliminación definitiva de la cuenta.
 
 ## Módulos 10 y 11 · Cuentas y seguridad
 

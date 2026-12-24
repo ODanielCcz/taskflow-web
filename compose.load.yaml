@@ -25,4 +25,8 @@ services:
     volumes: ["./ops/load/dashboard.js:/dashboard.js:ro"]
     environment:
       BENCH_ACCESS: ${BENCH_ACCESS:-}
+      # La API pertenece a esta red de Compose y no debe pasar por el proxy del host.
+      NO_PROXY: api
+      no_proxy: api
+      K6_NO_USAGE_REPORT: "true"
     command: ["run", "--quiet", "/dashboard.js"]

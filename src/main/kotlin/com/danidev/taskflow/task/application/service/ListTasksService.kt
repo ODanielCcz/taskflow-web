@@ -1,7 +1,7 @@
 package com.danidev.taskflow.task.application.service
 
+import com.danidev.taskflow.shared.application.port.output.CurrentUser
 import com.danidev.taskflow.task.application.port.input.ListTasksUseCase
-import com.danidev.taskflow.task.application.port.output.CurrentUser
 import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.application.query.ListTasksQuery
 import com.danidev.taskflow.task.application.result.TaskResult

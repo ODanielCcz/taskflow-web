@@ -1,11 +1,8 @@
 package com.danidev.taskflow.user.infrastructure.adapter.output.security
 
 import com.danidev.taskflow.user.application.port.output.PasswordHasher
-import com.danidev.taskflow.user.domain.UserStatus
-import com.danidev.taskflow.user.infrastructure.adapter.output.persistence.UserRows
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.security.core.userdetails.*
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
@@ -30,28 +27,4 @@ class ArgonHasher(
         raw: String,
         hash: String
     ) = encoder.matches(raw, hash)
-}
-
-@Component
-class LoginDetails(
-    private val rows: UserRows
-) : UserDetailsService {
-
-    override fun loadUserByUsername(
-        username: String
-    ): UserDetails {
-
-        val row = rows.findByEmailAndStatus(
-            username,
-            UserStatus.ACTIVE
-        ) ?: throw UsernameNotFoundException(
-            "Credenciales inválidas"
-        )
-
-        return User(
-            row.id.toString(),
-            row.passwordHash,
-            emptyList()
-        )
-    }
 }

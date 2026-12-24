@@ -1,7 +1,7 @@
 package com.danidev.taskflow.user.infrastructure.adapter.output
 
-import com.danidev.taskflow.user.application.AccountMail
-import com.danidev.taskflow.user.application.Purpose
+import com.danidev.taskflow.user.application.port.output.AccountMail
+import com.danidev.taskflow.user.application.port.output.Purpose
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value

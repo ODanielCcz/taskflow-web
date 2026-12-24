@@ -30,9 +30,15 @@ class ApiDocumentation {
                     operation.description = "Sin encabezado web indica refreshToken en JSON. En web se usa la cookie."
                 }
                 operation.summary = when (path) {
-                    "/api/tasks/page" -> "Filtrar tareas del usuario y devolver items y hasMore"
-                    "/api/tasks/counters" -> "Totales del usuario para la fecha local indicada"
+                    "/api/tasks/page" -> "Filtrar tareas visibles por proyecto, etiqueta, fecha o texto y devolver items y hasMore"
+                    "/api/tasks/counters" -> "Totales accesibles para la fecha local, proyecto y etiqueta indicados"
                     "/api/tasks/month" -> "Cantidad de tareas por día del mes"
+                    "/api/tasks/{id}/due-date" -> "Mover el vencimiento si coincide expectedVersion. Una versión antigua produce 409"
+                    "/api/tasks/{id}/complete" -> "Completar y generar, en su caso, la siguiente ocurrencia en una transacción"
+                    "/api/tasks/{id}/reminder" -> "Programar o sustituir mi aviso con fecha y hora locales y zona IANA"
+                    "/api/tasks/reminders" -> "Consultar mis avisos programados y vencidos"
+                    "/api/tasks/reminders/{id}" -> "Cancelar o descartar la versión indicada de mi aviso"
+                    "/api/users/me/preferences/theme" -> "Sincronizar el tema sin alterar las demás preferencias"
                     "/api/auth/login", "/api/auth/refresh", "/api/auth/logout" ->
                         "Sesión JSON o cookie HttpOnly con X-TaskFlow-Web igual a 1"
                     else -> operation.summary

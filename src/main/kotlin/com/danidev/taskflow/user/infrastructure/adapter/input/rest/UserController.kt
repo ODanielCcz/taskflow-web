@@ -9,10 +9,8 @@ import com.danidev.taskflow.user.application.result.UserProfile
 import org.springframework.http.HttpStatus.CREATED
 import org.springframework.http.HttpStatus.NO_CONTENT
 import org.springframework.http.ResponseEntity
-import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.*
 import java.net.URI
-import java.security.Principal
 import java.util.UUID
 
 class RegisterRequest(
@@ -57,48 +55,18 @@ class UserController(
     }
 
     @GetMapping("/api/users/me")
-    fun me(
-        principal: Principal
-    ): UserProfile {
-
-        return profiles.find(
-            UUID.fromString(principal.name)
-        )
-    }
-
-    private fun checkOwner(
-        id: UUID,
-        principal: Principal
-    ) {
-
-        if (id.toString() != principal.name) {
-            throw AccessDeniedException(
-                "Acceso denegado"
-            )
-        }
-    }
+    fun me(): UserProfile = profiles.me()
 
     @GetMapping("/api/users/{id}")
-    fun profile(
-        principal: Principal,
-        @PathVariable("id") id: UUID,
-    ): UserProfile {
-
-        checkOwner(id, principal)
-
-        return profiles.find(id)
-    }
+    fun profile(@PathVariable id: UUID): UserProfile = profiles.find(id)
 
     @ConfirmsPassword
     @PatchMapping("/api/users/{id}/name")
     @ResponseStatus(NO_CONTENT)
     fun rename(
-        principal: Principal,
         @PathVariable("id") id: UUID,
         @RequestBody body: RenameUserRequest,
     ) {
-
-        checkOwner(id, principal)
 
         val command = RenameUserCommand(
             id = id,

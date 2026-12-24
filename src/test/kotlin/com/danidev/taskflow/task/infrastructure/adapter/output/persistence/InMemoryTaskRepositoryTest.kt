@@ -1,19 +1,18 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
-import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.fixture.createTask
 import com.danidev.taskflow.task.fixture.fixtureOwner
-import java.util.UUID
-import kotlin.test.assertNotNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.UUID
+import kotlin.test.assertNotNull
 
 class InMemoryTaskRepositoryTest {
 
-    private lateinit var repository: TaskRepository
+    private lateinit var repository: InMemoryTaskRepository
 
     @BeforeEach
     fun setUp() {

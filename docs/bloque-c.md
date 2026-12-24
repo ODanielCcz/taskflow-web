@@ -8,7 +8,7 @@ La web usa el proxy del mismo origen. Envía `X-TaskFlow-Web: 1` al iniciar sesi
 - `GET /api/tasks/counters?day=2026-12-18` devuelve los totales del usuario y el desglose por prioridad, independientes de la página visible.
 - `GET /api/tasks/month?day=2026-12-18` agrupa las tareas por día del mes. Una fecha ausente equivale a cero.
 
-La web envía la fecha local en formato ISO. El caso de uso Dashboard obtiene el propietario desde CurrentUser y consulta el puerto DashboardReader. JdbcPlanning implementa los filtros y agregaciones en PostgreSQL.
+La web envía el día de la zona elegida por la persona en formato ISO. El caso de uso Dashboard obtiene la identidad activa desde CurrentUser y consulta el puerto DashboardReader. Desde el [bloque E](bloque-e.md), el listado, los contadores y el mes se limitan a tareas propias y proyectos accesibles. Admiten los filtros `projectId`, `unassigned` y `tag`. `JdbcDashboard` implementa los filtros y agregaciones en PostgreSQL. `JdbcPlanning` se ocupa del detalle, las subtareas y la restauración.
 
 ## Comprobación local en PowerShell
 

@@ -12,6 +12,7 @@ interface RegisterUserUseCase {
 
 interface FindUserUseCase {
 
+    fun me(): UserProfile
     fun find(id: UUID): UserProfile
 }
 

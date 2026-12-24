@@ -19,11 +19,6 @@ spring:
         timeout: 5000
         writetimeout: 5000
 
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-
 management:
   health.mail.enabled: false
   endpoints.web.exposure.include: health,prometheus

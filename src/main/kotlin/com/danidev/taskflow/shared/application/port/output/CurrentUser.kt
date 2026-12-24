@@ -1,4 +1,4 @@
-package com.danidev.taskflow.task.application.port.output
+package com.danidev.taskflow.shared.application.port.output
 
 import java.util.UUID
 

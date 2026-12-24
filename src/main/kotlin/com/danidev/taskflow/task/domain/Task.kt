@@ -1,8 +1,6 @@
 package com.danidev.taskflow.task.domain
 
-import com.danidev.taskflow.task.domain.exception.BlankTaskTitleException
 import com.danidev.taskflow.task.domain.exception.TaskAlreadyCompletedException
-import com.danidev.taskflow.task.domain.exception.TaskTitleTooLongException
 import java.time.Instant
 import java.util.UUID
 
@@ -13,7 +11,16 @@ class Task private constructor(
     description: String?,
     val createdAt: Instant,
     status: TaskStatus,
+    plan: Plan,
+    val version: Long,
+    anchor: Int?,
 ) {
+    var monthlyAnchor: Int? = anchor ?: plan.anchor()
+        private set
+
+    var plan = plan.normalized()
+        private set
+
     var title: String = title
         private set
 
@@ -24,8 +31,8 @@ class Task private constructor(
         private set
 
     init {
-        validateText(description)
-        validateTitle(title)
+        validateTaskText(description)
+        validateTaskTitle(title)
     }
 
     constructor(
@@ -34,23 +41,35 @@ class Task private constructor(
         title: String,
         description: String?,
         createdAt: Instant,
+        plan: Plan = Plan(),
     ) : this(
         id = id,
         ownerId = ownerId,
         title = title,
         description = description,
         createdAt = createdAt,
-        status = TaskStatus.PENDING
+        status = TaskStatus.PENDING,
+        plan = plan,
+        version = 1,
+        anchor = null,
     )
 
     fun rename(newTitle: String) {
-        validateTitle(newTitle)
+        validateTaskTitle(newTitle)
         title = newTitle
     }
 
     fun changeDescription(newDescription: String?) {
-        validateText(newDescription)
+        validateTaskText(newDescription)
         description = newDescription
+    }
+
+    fun changePlan(newPlan: Plan) {
+        val normalized = newPlan.normalized()
+        if (plan.dueDate != normalized.dueDate || plan.recurrence != normalized.recurrence) {
+            monthlyAnchor = normalized.anchor()
+        }
+        plan = normalized
     }
 
     fun complete() {
@@ -61,6 +80,27 @@ class Task private constructor(
         status = TaskStatus.COMPLETED
     }
 
+    /** A short month clips the date, but does not move the requested day for the next month. */
+    fun nextOccurrence(now: Instant): Task? {
+        check(status == TaskStatus.COMPLETED)
+        val repeat = plan.recurrence ?: return null
+        val date = requireNotNull(plan.dueDate)
+        val next = when (repeat) {
+            Recurrence.DAILY -> date.plusDays(1)
+            Recurrence.WEEKLY -> date.plusWeeks(1)
+            Recurrence.MONTHLY -> date.plusMonths(1).let {
+                it.withDayOfMonth(minOf(requireNotNull(monthlyAnchor), it.lengthOfMonth()))
+            }
+        }
+        if (next.year > 9999) return null
+        return Task(
+            UUID.randomUUID(), ownerId, title, description, now, TaskStatus.PENDING,
+            plan.copy(dueDate = next), 1, monthlyAnchor,
+        )
+    }
+
+    private fun Plan.anchor() = dueDate?.dayOfMonth?.takeIf { recurrence == Recurrence.MONTHLY }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is Task) return false
@@ -70,24 +110,7 @@ class Task private constructor(
 
     override fun hashCode(): Int = id.hashCode()
 
-    private fun validateText(value: String?) {
-        if (value?.contains('\u0000') == true) throw com.danidev.taskflow.task.domain.exception.InvalidTaskText()
-    }
-
-    private fun validateTitle(title: String) {
-        validateText(title)
-        if (title.isBlank()) {
-            throw BlankTaskTitleException()
-        }
-
-        if (title.length > MAX_TITLE_LENGTH) {
-            throw TaskTitleTooLongException(MAX_TITLE_LENGTH)
-        }
-    }
-
     companion object {
-        private const val MAX_TITLE_LENGTH = 150
-
         internal fun restore(
             id: UUID,
             ownerId: UUID,
@@ -95,6 +118,9 @@ class Task private constructor(
             description: String?,
             createdAt: Instant,
             status: TaskStatus,
+            plan: Plan,
+            version: Long = 1,
+            anchor: Int? = null,
         ): Task = Task(
             id = id,
             ownerId = ownerId,
@@ -102,7 +128,9 @@ class Task private constructor(
             description = description,
             createdAt = createdAt,
             status = status,
+            plan = plan,
+            version = version,
+            anchor = anchor,
         )
     }
-
 }

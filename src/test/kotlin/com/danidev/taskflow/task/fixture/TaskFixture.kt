@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.UUID
 
 internal val fixtureOwner = UUID(0, 123)
-internal val fixtureUser = com.danidev.taskflow.task.application.port.output.CurrentUser { fixtureOwner }
+internal val fixtureUser = com.danidev.taskflow.shared.application.port.output.CurrentUser { fixtureOwner }
 
 internal fun createTask(
     id: UUID = UUID.randomUUID(),

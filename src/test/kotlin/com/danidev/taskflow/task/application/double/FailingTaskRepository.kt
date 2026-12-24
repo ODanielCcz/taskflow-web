@@ -1,12 +1,12 @@
 package com.danidev.taskflow.task.application.double
 
-import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Task
+import com.danidev.taskflow.task.fixture.TaskRepositoryDouble
 import java.util.UUID
 
 class FailingTaskRepository(
     private val failure: RuntimeException
-) : TaskRepository {
+) : TaskRepositoryDouble {
 
     override fun save(task: Task) {
         throw failure

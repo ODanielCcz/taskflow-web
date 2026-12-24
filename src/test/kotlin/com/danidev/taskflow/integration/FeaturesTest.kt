@@ -1,16 +1,23 @@
 package com.danidev.taskflow.integration
 
+import com.danidev.taskflow.user.application.port.input.FindUserUseCase
+import com.danidev.taskflow.user.infrastructure.adapter.output.Delivery
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Import
+import org.springframework.context.event.EventListener
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.*
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
+@Import(FeaturesTest.TestInbox::class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["server.address=127.0.0.1", "spring.datasource.url=jdbc:tc:postgresql:17-bookworm:///features"])
 class FeaturesTest {
@@ -44,6 +51,64 @@ class FeaturesTest {
             """{"name":"Ana","email":"$address","password":"$password"}""")
         login(address)
         return json.readTree(response).path("id").asString()
+    }
+
+    class TestInbox {
+        private val deliveries = ConcurrentHashMap<String, Delivery>()
+
+        @EventListener
+        fun capture(delivery: Delivery) {
+            deliveries[delivery.address] = delivery
+        }
+
+        fun code(address: String) = requireNotNull(deliveries.remove(address)).code
+    }
+
+    @Autowired private lateinit var inbox: TestInbox
+    @Autowired private lateinit var profiles: FindUserUseCase
+
+    @Test
+    fun `profile use case requires an authenticated actor even without the HTTP adapter`() {
+        val id = UUID.fromString(register())
+        assertThrows(AuthenticationCredentialsNotFoundException::class.java) { profiles.find(id) }
+    }
+
+    @Test
+    fun `verification and recovery consume distinct codes only after a successful transaction`() {
+        register()
+        call("POST", "api/users/me/verification", 202)
+        val verification = """{"code":"${inbox.code(email)}"}"""
+        call("POST", "api/auth/verify", 204, verification)
+        call("POST", "api/auth/verify", 400, verification)
+        assertTrue(json.readTree(call("GET", "api/users/me/settings", 200)).path("verified").asBoolean())
+
+        call("POST", "api/auth/recovery", 202, """{"email":"$email"}""")
+        val code = inbox.code(email)
+        call("POST", "api/auth/verify", 400, """{"code":"$code"}""")
+        call("POST", "api/auth/reset", 400, """{"code":"$code","newPassword":"short"}""")
+        val next = UUID.randomUUID().toString()
+        val replacement = """{"code":"$code","newPassword":"$next"}"""
+        call("POST", "api/auth/reset", 204, replacement)
+        call("GET", "api/users/me", 401)
+        token = ""
+        call("POST", "api/auth/reset", 400, replacement)
+        login(secret = next)
+        call("GET", "api/users/me", 200)
+    }
+
+    @Test
+    fun `session expiry is a portable ISO instant`() {
+        register()
+        val session = json.readTree(call("GET", "api/users/me/sessions", 200)).single()
+        assertTrue(java.time.Instant.parse(session.path("expiresAt").asString()).isAfter(java.time.Instant.now()))
+    }
+
+    @Test
+    fun `dashboard rejects page offsets outside the list contract`() {
+        register()
+        for (path in listOf("page", "search", "trash")) {
+            call("GET", "api/tasks/$path?page=2147483647&size=2", 400)
+        }
     }
 
     @Test
@@ -279,5 +344,4 @@ class FeaturesTest {
         assertFalse(paths.toString().contains("!X-TaskFlow-Web"))
         assertTrue(spec.path("paths").path("/api/tasks/page").path("get").path("security").toString().contains("bearer"))
     }
-
 }

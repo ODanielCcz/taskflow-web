@@ -1,81 +1,79 @@
 package com.danidev.taskflow.task.infrastructure.adapter.input.rest
 
-import com.danidev.taskflow.task.application.*
-import org.springframework.http.HttpStatus.*
+import com.danidev.taskflow.task.application.Planning
+import com.danidev.taskflow.task.application.command.EditTaskCommand
+import com.danidev.taskflow.task.application.command.TaskDraft
+import com.danidev.taskflow.task.application.port.input.EditTaskUseCase
+import com.danidev.taskflow.task.domain.Plan
+import com.danidev.taskflow.task.domain.Priority
+import com.fasterxml.jackson.annotation.JsonProperty
+import org.springframework.http.HttpStatus.CREATED
+import org.springframework.http.HttpStatus.NO_CONTENT
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
-import org.springframework.web.server.ResponseStatusException
+import java.net.URI
+import java.time.LocalDate
 import java.util.UUID
-import org.springdoc.core.annotations.ParameterObject
 
 @RestController
 @RequestMapping("/api/tasks")
-class PlanningController(private val plans: Planning, private val dashboard: Dashboard) {
+class PlanningController(private val plans: Planning, private val edits: EditTaskUseCase) {
     class Item(val title: String)
     class Toggle(val done: Boolean)
+    class PriorityChange(val priority: Priority, val expectedVersion: Long? = null)
+    class DateChange(@param:JsonProperty(required = true) val dueDate: LocalDate?, val expectedVersion: Long)
+    class EditRequest(
+        val title: String,
+        @param:JsonProperty(required = true)
+        val description: String?,
+        val plan: Plan,
+        val expected: TaskDraft? = null,
+        val expectedVersion: Long? = null,
+    )
 
-    private fun valid(ok: Boolean) {
-        if (!ok) throw ResponseStatusException(BAD_REQUEST)
+    @PutMapping("/{id}")
+    @ResponseStatus(NO_CONTENT)
+    fun edit(@PathVariable id: UUID, @RequestBody body: EditRequest) {
+        val draft = TaskDraft(body.title, body.description, body.plan)
+        edits.edit(EditTaskCommand(id, draft, body.expected, body.expectedVersion))
     }
+
+    @PatchMapping("/{id}/priority")
+    @ResponseStatus(NO_CONTENT)
+    fun prioritize(@PathVariable id: UUID, @RequestBody body: PriorityChange) =
+        edits.prioritize(id, body.priority, body.expectedVersion)
+
+    @PatchMapping("/{id}/due-date")
+    @ResponseStatus(NO_CONTENT)
+    fun reschedule(@PathVariable id: UUID, @RequestBody body: DateChange) =
+        edits.reschedule(id, body.dueDate, body.expectedVersion)
 
     @GetMapping("/{id}/plan")
     fun details(@PathVariable id: UUID) = plans.details(id)
 
     @PutMapping("/{id}/plan")
     @ResponseStatus(NO_CONTENT)
-    fun plan(@PathVariable id: UUID, @RequestBody body: Plan) {
-        valid((body.tags + listOfNotNull(body.category)).none { '\u0000' in it })
-        valid(body.category == null || body.category.trim().length in 1..60)
-        valid(body.tags.size <= 20 && body.tags.all { it.trim().length in 1..40 && ',' !in it })
-        plans.update(id, body)
-    }
+    fun plan(@PathVariable id: UUID, @RequestBody body: Plan) = edits.plan(id, body)
 
     @PostMapping("/{id}/subtasks")
     @ResponseStatus(CREATED)
-    fun add(@PathVariable id: UUID, @RequestBody item: Item): Map<String, UUID> {
-        valid('\u0000' !in item.title && item.title.trim().length in 1..150)
-        return mapOf("id" to plans.add(id, item.title))
+    fun add(@PathVariable id: UUID, @RequestBody item: Item): ResponseEntity<CreatedSubtask> {
+        val created = CreatedSubtask(plans.add(id, item.title))
+        return ResponseEntity.created(URI.create("/api/tasks/$id/subtasks/${created.id}")).body(created)
     }
 
     @PatchMapping("/{id}/subtasks/{item}")
     @ResponseStatus(NO_CONTENT)
     fun change(@PathVariable id: UUID, @PathVariable item: UUID, @RequestBody body: Toggle) =
-        plans.change(id, item, body.done)
+        plans.check(id, item, body.done)
 
     @DeleteMapping("/{id}/subtasks/{item}")
     @ResponseStatus(NO_CONTENT)
-    fun remove(@PathVariable id: UUID, @PathVariable item: UUID) = plans.change(id, item, null)
-
-    @GetMapping("/counters")
-    fun counters(@RequestParam day: java.time.LocalDate) = dashboard.counters(day)
-
-    @GetMapping("/month")
-    fun month(@RequestParam day: java.time.LocalDate, @ParameterObject @ModelAttribute filter: Filter): Map<String, Long> {
-        validate(filter)
-        return dashboard.month(day, filter)
-    }
-
-    @GetMapping("/page")
-    fun page(@ParameterObject @ModelAttribute filter: Filter, @RequestParam(defaultValue = "false") trash: Boolean): TaskPage {
-        validate(filter)
-        return dashboard.page(filter, trash)
-    }
-
-    private fun validate(filter: Filter) {
-        valid(listOfNotNull(filter.q, filter.tag, filter.category).none { '\u0000' in it })
-        valid(filter.size in 1..100 && filter.page >= 0 && filter.q.length <= 250)
-        valid(listOfNotNull(filter.agenda, filter.after, filter.on).size <= 1)
-    }
-
-    @GetMapping("/stats")
-    fun stats() = plans.stats()
-
-    @GetMapping("/search", "/trash")
-    fun search(@ParameterObject @ModelAttribute filter: Filter, request: jakarta.servlet.http.HttpServletRequest): List<Map<String, Any?>> {
-        validate(filter)
-        return plans.search(filter, request.servletPath.endsWith("/trash"))
-    }
+    fun remove(@PathVariable id: UUID, @PathVariable item: UUID) = plans.remove(id, item)
 
     @PostMapping("/{id}/restore")
     @ResponseStatus(NO_CONTENT)
     fun restore(@PathVariable id: UUID) = plans.restore(id)
 }
+
+data class CreatedSubtask(val id: UUID)

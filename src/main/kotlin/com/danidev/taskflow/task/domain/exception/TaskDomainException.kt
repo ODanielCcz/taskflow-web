@@ -5,3 +5,5 @@ sealed class TaskDomainException(
 ) : RuntimeException(message)
 
 class InvalidTaskText : TaskDomainException("El texto contiene un carácter no permitido")
+
+class InvalidPlan(message: String) : TaskDomainException(message)

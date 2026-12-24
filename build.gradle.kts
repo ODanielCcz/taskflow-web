@@ -28,7 +28,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
 
     // Persistencia
-    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
 
     // Migraciones
     implementation("org.springframework.boot:spring-boot-starter-flyway")
@@ -72,8 +72,8 @@ kotlin {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
-val detektCli by configurations.creating
-val ktlintCli by configurations.creating
+val detektCli = configurations.create("detektCli")
+val ktlintCli = configurations.create("ktlintCli")
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")

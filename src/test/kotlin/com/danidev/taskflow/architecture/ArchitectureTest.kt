@@ -51,4 +51,23 @@ class ArchitectureTest {
             ).check(production)
     }
 
+    @Test
+    fun `persistence has no HTTP knowledge or implicit user context`() {
+        noClasses().that().resideInAPackage("..adapter.output.persistence..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "org.springframework.web..", "org.springframework.http..",
+                "org.springframework.security..", "jakarta.servlet.."
+            ).check(production)
+        noClasses().that().resideInAPackage("..task.infrastructure.adapter.output..")
+            .should().dependOnClassesThat().haveFullyQualifiedName(
+                "com.danidev.taskflow.shared.application.port.output.CurrentUser"
+            ).check(production)
+    }
+
+    @Test
+    fun `persistence uses JDBC without an ORM`() {
+        noClasses().should().dependOnClassesThat().resideInAnyPackage(
+            "jakarta.persistence..", "org.hibernate..", "org.springframework.data.jpa..", "org.springframework.orm.jpa.."
+        ).check(production)
+    }
 }
