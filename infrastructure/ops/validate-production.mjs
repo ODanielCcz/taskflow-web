@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { validateSmtpConfig } from './smtp-check.mjs';
 
 export function validateProduction({ api, notifications, grafana }, env) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || ''))
@@ -22,7 +23,7 @@ export function validateProduction({ api, notifications, grafana }, env) {
       throw new Error('TASKFLOW_OTLP_ENDPOINT debe usar el Collector privado o permanecer vacío.');
     if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(rate))
       throw new Error('TASKFLOW_TRACE_SAMPLE_RATE debe estar entre 0 y 1.');
-    if (service.environment.SMTP_TLS !== 'true') throw new Error('Producción requiere STARTTLS.');
+    validateSmtpConfig(service.environment);
   }
   const config = api.environment;
   for (const [service, role] of [
@@ -54,6 +55,7 @@ export function validateProduction({ api, notifications, grafana }, env) {
     notifications.environment.TASKFLOW_RABBIT_PASSWORD,
     config.TASKFLOW_SERVICE_KEY,
     config.TASKFLOW_JWT_SECRET,
+    ...new Set([config.SMTP_PASSWORD, notifications.environment.SMTP_PASSWORD]),
     grafana.environment.GF_SECURITY_ADMIN_PASSWORD,
     config.TASKFLOW_RABBIT_PASSWORD,
     config.SPRING_DATASOURCE_PASSWORD,

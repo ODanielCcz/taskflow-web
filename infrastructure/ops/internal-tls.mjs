@@ -19,7 +19,12 @@ function readPem(directory, name) {
   const path = join(directory, name + '.pem');
   const info = lstatSync(path);
   const key = name.endsWith('-key');
-  if (!info.isFile() || info.size > 65536 || (key && !windows && info.mode & 0o077))
+  // Mailpit reads the individual bind mount as a different uid. Its host directory stays private.
+  const localMount =
+    name === 'mail-key' &&
+    (info.mode & 0o777) === 0o444 &&
+    (lstatSync(directory).mode & 0o077) === 0;
+  if (!info.isFile() || info.size > 65536 || (key && !windows && !localMount && info.mode & 0o077))
     throw new Error('Comprueba el tipo y los permisos del archivo de ' + name + '.');
   const data = readFileSync(path, 'utf8').trim();
   const type = key ? 'PRIVATE KEY' : 'CERTIFICATE';
@@ -40,7 +45,7 @@ function certificate(data, service) {
   return x509;
 }
 
-function material(directory) {
+function material(directory, services = ['api', 'broker']) {
   const source = lstatSync(directory);
   if (!source.isDirectory()) throw new Error('La carpeta de certificados internos debe ser local.');
   const files = new Map();
@@ -49,7 +54,7 @@ function material(directory) {
   const ca = certificate(authority, 'la CA');
   if (!ca.ca) throw new Error('Se requiere la CA que firma los certificados internos.');
   files.set('ca.pem', authority);
-  for (const service of ['api', 'broker']) {
+  for (const service of services) {
     const pem = readPem(directory, service);
     const privatePem = readPem(directory, service + '-key');
     const cert = certificate(pem, service);
@@ -58,7 +63,7 @@ function material(directory) {
       !cert.checkIssued(ca) ||
       !cert.verify(ca.publicKey) ||
       !cert.checkHost(service, { subject: 'never', wildcards: false }) ||
-      (service === 'api' && !cert.checkIP('127.0.0.1')) ||
+      (service !== 'broker' && !cert.checkIP('127.0.0.1')) ||
       !cert.checkPrivateKey(createPrivateKey(privatePem)) ||
       (cert.keyUsage && !cert.keyUsage.includes('1.3.6.1.5.5.7.3.1'))
     )
@@ -148,5 +153,6 @@ function credentials(mode, output) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, source, output] = process.argv.slice(2);
   if (mode === '--check') material(source);
+  else if (mode === '--check-mail') material(source, ['mail']);
   else installSecurity(source, output, credentials(mode, output));
 }

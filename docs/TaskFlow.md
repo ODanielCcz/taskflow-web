@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 4, bloque 4.4 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.5 · 24 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -438,6 +438,8 @@ El [bloque 4.1](fase-4-1.md) incorpora trazas y registros de operación con Open
 El [bloque 4.3](fase-4-3.md) exige HTTPS hacia la API y AMQPS en la pila, con dos cuentas de RabbitMQ de permisos distintos. Permite rotar la clave interna mientras Notificaciones sigue usando la anterior. Los procesos que se ejecutan con `npm start` conservan la configuración de desarrollo.
 
 Prometheus observa ocho objetivos y evalúa once [alertas de diagnóstico](operations/metricas-alertas.md) y ocho [de disponibilidad y puntualidad](operations/objetivos-servicio.md). Grafana permite pasar de un registro de Loki a una traza de Tempo y volver a los registros del servicio. La [guía de diagnóstico](operations/telemetria.md) muestra cómo localizar un envío y cómo distinguir un problema de telemetría de un problema de entrega.
+
+El [bloque 4.5](fase-4-5.md) prueba la negociación de STARTTLS y la autenticación en las dos aplicaciones. El [comprobador de SMTP](operations/proveedor-smtp.md) verifica la sesión sin entregar mensajes. La pila HTTPS usa un buzón de laboratorio con credenciales propias.
 
 ### Verificación del monorepo
 

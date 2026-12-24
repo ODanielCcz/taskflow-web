@@ -2,11 +2,11 @@
 using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
 
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory, [switch]$Mail)
 $ErrorActionPreference = 'Stop'
 
 # Local certificates are never silently renewed. Replacing just the root would disconnect workers.
-$names = @('api', 'broker')
+$names = if ($Mail) { @('mail') } else { @('api', 'broker') }
 $files = @('ca.pem') + @($names | ForEach-Object { "$_.pem"; "$_-key.pem" })
 if (Test-Path $Directory) {
     if (@($files | Where-Object { !(Test-Path (Join-Path $Directory $_) -PathType Leaf) }).Count) {
@@ -34,7 +34,8 @@ function New-TaskFlowRequest([string]$Name, [RSA]$Key, [bool]$Authority) {
 $start = [DateTimeOffset]::UtcNow.AddMinutes(-5)
 $rootKey = [RSA]::Create(3072)
 try {
-    $root = New-TaskFlowRequest 'TaskFlow local' $rootKey $true
+    $issuer = if ($Mail) { 'TaskFlow SMTP local' } else { 'TaskFlow local' }
+    $root = New-TaskFlowRequest $issuer $rootKey $true
     $ca = $root.CreateSelfSigned($start, $start.AddYears(1))
     $ca.ExportCertificatePem() | Set-Content (Join-Path $Directory 'ca.pem') -Encoding ascii
     foreach ($name in $names) {
@@ -43,7 +44,7 @@ try {
             $request = New-TaskFlowRequest $name $key $false
             $san = [SubjectAlternativeNameBuilder]::new()
             $san.AddDnsName($name)
-            if ($name -eq 'api') { $san.AddIpAddress([Net.IPAddress]::Loopback) }
+            if ($name -eq 'api' -or $name -eq 'mail') { $san.AddIpAddress([Net.IPAddress]::Loopback) }
             $request.CertificateExtensions.Add($san.Build())
             $purposes = [OidCollection]::new()
             [void]$purposes.Add([Oid]::new('1.3.6.1.5.5.7.3.1'))

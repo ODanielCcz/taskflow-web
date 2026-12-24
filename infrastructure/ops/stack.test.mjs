@@ -33,6 +33,9 @@ const settings = {
   GRAFANA_PASSWORD: secret(),
   TASKFLOW_MAIL_FROM: 'mail@example.org',
   SMTP_HOST: 'mail',
+  SMTP_USER: 'smtp-user',
+  SMTP_PASSWORD: secret(),
+  TASKFLOW_LAB_SMTP_PASSWORD: secret(),
 };
 
 function config(files, extra = []) {
@@ -67,6 +70,7 @@ function copyTools(scripts) {
   copyFileSync(join(root, 'compose.stack.yaml'), join(scripts, '../..', 'compose.stack.yaml'));
   for (const name of [
     'New-LocalStack.ps1',
+    'New-LocalMail.ps1',
     'StackTools.ps1',
     'New-InternalTls.ps1',
     'internal-tls.mjs',
@@ -281,6 +285,8 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
   const old = {
     TASKFLOW_MAIL_FROM: 'example@example.org',
     SMTP_HOST: 'mail',
+    SMTP_USER: 'smtp-user',
+    SMTP_PASSWORD: secret(),
     TASKFLOW_DB_PASSWORD: secret(),
     TASKFLOW_JWT_SECRET: secret(),
     GRAFANA_PASSWORD: secret(),
@@ -407,6 +413,18 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
     edit(altered);
     assert.throws(() => validateProduction(altered, env));
   }
+  for (const [field, value] of [
+    ['SMTP_AUTH', 'false'],
+    ['SMTP_PORT', '465'],
+    ['SMTP_HOST', 'https://mail.invalid'],
+    ['SMTP_USER', ''],
+    ['SMTP_PASSWORD', ''],
+    ['TASKFLOW_MAIL_FROM', 'from@example.org,other@example.org'],
+  ]) {
+    const altered = structuredClone(services);
+    altered.notifications.environment[field] = value;
+    assert.throws(() => validateProduction(altered, env));
+  }
   const disabled = structuredClone(services);
   for (const name of ['api', 'notifications'])
     disabled[name].environment.TASKFLOW_OTLP_ENDPOINT = '';
@@ -431,6 +449,11 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   shared.grafana.environment.GF_SECURITY_ADMIN_PASSWORD =
     services.api.environment.TASKFLOW_SERVICE_KEY;
   assert.throws(() => validateProduction(shared, env), /secretos distintos/);
+  const sharedMail = structuredClone(services);
+  for (const service of [sharedMail.api, sharedMail.notifications]) {
+    service.environment.SMTP_PASSWORD = services.api.environment.TASKFLOW_JWT_SECRET;
+  }
+  assert.throws(() => validateProduction(sharedMail, env), /secretos distintos/);
   const insecure = structuredClone(services);
   insecure.notifications.environment.SMTP_TLS = 'false';
   assert.throws(() => validateProduction(insecure, env));
@@ -438,4 +461,67 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
     service.environment.TASKFLOW_SERVICE_KEY = services.api.environment.TASKFLOW_JWT_SECRET;
   }
   assert.throws(() => validateProduction(services, env));
+});
+
+test('el ensayo de SMTP usa STARTTLS y credenciales exclusivas para Mailpit en ambas JVM', () => {
+  const services = config(['stack', 'smtp'], ['--profile', 'local']);
+  const { mail, api, notifications } = services;
+  assert.equal(mail.environment.MP_SMTP_REQUIRE_STARTTLS, 'true');
+  assert.ok(!mail.environment.MP_SMTP_AUTH_ACCEPT_ANY);
+  assert.equal(mail.environment.MP_SMTP_AUTH_FILE, '/run/smtp/auth');
+  assert.ok(mail.ports.every((p) => Number(p.target) !== 1025));
+  for (const app of [api, notifications]) {
+    assert.equal(app.environment.SMTP_HOST, 'mail');
+    assert.equal(app.environment.SMTP_AUTH, 'true');
+    assert.equal(app.environment.SMTP_TLS, 'true');
+    assert.equal(app.environment.TASKFLOW_SMTP_CA, '/run/smtp/ca.pem');
+    assert.ok(app.environment.SMTP_PASSWORD === settings.TASKFLOW_LAB_SMTP_PASSWORD);
+    assert.ok(app.volumes.some((v) => v.target === '/run/smtp/ca.pem' && v.read_only));
+    assert.ok(
+      !app.volumes.some(
+        (v) => v.target.startsWith('/run/smtp/') && v.target !== '/run/smtp/ca.pem',
+      ),
+    );
+  }
+});
+
+test('Mailpit conserva su identidad y rechaza archivos parciales o claves diferentes', () => {
+  const folder = join(temp, 'smtp');
+  const scripts = join(folder, 'infrastructure', 'ops');
+  const local = join(folder, '.local');
+  copyTools(scripts);
+  mkdirSync(local);
+  writeFileSync(join(local, 'stack.env'), '');
+  const prepare = () =>
+    execFileSync('pwsh', ['-NoProfile', '-File', join(scripts, 'New-LocalMail.ps1')], {
+      cwd: folder,
+      stdio: 'pipe',
+    });
+  prepare();
+  const path = join(local, 'smtp.env');
+  const auth = join(local, 'smtp', 'auth');
+  const key = join(local, 'smtp', 'mail-key.pem');
+  const password = parseEnv(readFileSync(path, 'utf8')).TASKFLOW_LAB_SMTP_PASSWORD;
+  const credentials = readFileSync(auth, 'utf8');
+  const original = readFileSync(key);
+  assert.ok(password?.length === 44 && credentials.trim() === 'taskflow-lab:' + password);
+  prepare();
+  assert.ok(original.equals(readFileSync(key)) && credentials === readFileSync(auth, 'utf8'));
+  if (process.platform !== 'win32') {
+    for (const file of [path, local, join(local, 'smtp')]) {
+      assert.equal(statSync(file).mode & 0o077, 0);
+    }
+  }
+  const leaf = join(local, 'smtp', 'mail.pem');
+  const cert = readFileSync(leaf);
+  chmodSync(leaf, 0o600);
+  writeFileSync(leaf, readFileSync(join(local, 'smtp', 'ca.pem')));
+  assert.throws(prepare);
+  writeFileSync(leaf, cert);
+  prepare();
+  writeFileSync(path, 'TASKFLOW_LAB_SMTP_PASSWORD=' + secret());
+  assert.throws(prepare);
+  rmSync(path);
+  assert.throws(prepare);
+  assert.ok(credentials === readFileSync(auth, 'utf8'));
 });

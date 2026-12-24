@@ -53,9 +53,12 @@ class NotificationsArchitectureTest {
     fun `persistence and network transports are isolated from each other`() {
         val boundaries = mapOf(
             "..adapter.output.persistence.." to arrayOf("org.springframework.jdbc..", "org.springframework.transaction..", "java.sql.."),
-            "..adapter.output.mail.." to arrayOf("org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus.."),
             "..adapter.output.http.." to arrayOf("java.net.http.."),
         )
+        noClasses().that().resideOutsideOfPackages("..adapter.output.mail..", "..transport.mail..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus..", "..transport.mail..",
+            ).check(production)
         noClasses().that().resideOutsideOfPackages("..adapter.input.messaging..", "..transport.amqp..")
             .should().dependOnClassesThat().resideInAnyPackage("com.rabbitmq..", "..transport.amqp..")
             .check(production)

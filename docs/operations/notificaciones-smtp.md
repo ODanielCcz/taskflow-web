@@ -6,7 +6,9 @@
 
 En desarrollo, ambos servicios usan el servidor SMTP de Mailpit en el puerto 1025 de la máquina local. Los dos archivos de Compose configuran `MP_SMTP_DISABLE_RDNS=true` para que el saludo del buzón de laboratorio no dependa de DNS inverso en la red de Docker. El remitente predeterminado es `no-reply@taskflow.local`.
 
-En producción, configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` y `SMTP_PASSWORD` mediante el mecanismo de secretos del despliegue. Usa un remitente autorizado por el proveedor en `TASKFLOW_MAIL_FROM`. Activa `SMTP_AUTH=true` y `SMTP_TLS=true` en un puerto con STARTTLS. Ambos servicios exigen STARTTLS al activar esta última opción. Los tiempos de espera de conexión, lectura y escritura son de cinco segundos cada uno.
+En la [pila HTTPS de laboratorio](../fase-4-5.md) las dos aplicaciones usan STARTTLS y autenticación obligatorios con Mailpit. La configuración común rechaza credenciales sin cifrado y solo permite SMTP en claro en los destinos locales de desarrollo y carga.
+
+En producción, configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` y `SMTP_PASSWORD` mediante el mecanismo de secretos del despliegue. Usa un remitente autorizado por el proveedor en `TASKFLOW_MAIL_FROM`. Activa `SMTP_AUTH=true` y `SMTP_TLS=true` en un puerto con STARTTLS. Ambos servicios exigen STARTTLS al activar esta última opción. Sigue el [procedimiento de validación del proveedor](proveedor-smtp.md) para comprobar la sesión antes de habilitar envíos. Los tiempos de espera de conexión, lectura y escritura son de cinco segundos cada uno.
 
 ## Cómo interpretar el resultado
 

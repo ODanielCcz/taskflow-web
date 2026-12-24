@@ -87,6 +87,7 @@ La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de ser
 
 ## Guías
 
+- [Correo autenticado y Mailpit](docs/fase-4-5.md) · [Preparar y comprobar el proveedor SMTP](docs/operations/proveedor-smtp.md)
 - [Copia y restauración de las dos bases](docs/operations/copias-recuperacion.md) · [Ensayo de recuperación](docs/fase-4-4.md)
 - [Objetivos y alertas de servicio](docs/operations/objetivos-servicio.md) · [Sonda HTTPS](docs/operations/sonda-https.md)
 - [Bloque 4.1](docs/fase-4-1.md) · [Métricas y alertas](docs/operations/metricas-alertas.md) · [Diagnóstico con Loki y Tempo](docs/operations/telemetria.md) · [Instrumentación de los adaptadores](docs/architecture/trazas-adaptadores.md)

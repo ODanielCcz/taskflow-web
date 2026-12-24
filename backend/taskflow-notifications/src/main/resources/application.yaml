@@ -8,7 +8,10 @@ spring:
   # Separate timers for SMTP, receipts, RabbitMQ reconnects and maintenance.
   task.scheduling.pool.size: 4
 
+  # Only the SMTP STARTTLS socket uses this CA. An empty bundle uses the JDK roots.
+  ssl.bundle.pem.taskflow-smtp.truststore.certificate: ${TASKFLOW_SMTP_CA:}
   mail:
+    ssl.bundle: taskflow-smtp
     host: ${SMTP_HOST:127.0.0.1}
     port: ${SMTP_PORT:1025}
     username: ${SMTP_USER:}
@@ -18,6 +21,8 @@ spring:
         auth: ${SMTP_AUTH:false}
         starttls.enable: ${SMTP_TLS:false}
         starttls.required: ${SMTP_TLS:false}
+        ssl.checkserveridentity: true
+        socketFactory.fallback: false
         connectiontimeout: 5000
         timeout: 5000
         writetimeout: 5000

@@ -46,13 +46,15 @@ jobs:
           docker build -t taskflow-notifications:local ./backend/taskflow-notifications
       - name: Generar certificados y claves de prueba
         shell: pwsh
-        run: ./infrastructure/ops/New-LocalStack.ps1
+        run: |
+          ./infrastructure/ops/New-LocalStack.ps1
+          ./infrastructure/ops/New-LocalMail.ps1
       - name: Probar HTTPS, cuentas y una entrega con trazas y registros de ambas JVM
         id: stack
         env:
           COMPOSE_PROJECT_NAME: taskflow-ci
         run: |
-          stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file .local/stack.env -f compose.stack.yaml --profile local)
+          stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file .local/stack.env --env-file .local/smtp.env -f compose.stack.yaml -f compose.smtp.yaml --profile local)
           "${stack[@]}" up -d --wait --wait-timeout 120 db notifications-db
           node infrastructure/dev/transfer.mjs --stack .local/stack.env
           "${stack[@]}" up -d --no-build --wait --wait-timeout 300

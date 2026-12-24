@@ -4,7 +4,11 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/StackTools.ps1"
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $envPath = Join-Path $root '.local/stack.env'
-if ($Action -eq 'up') { & "$PSScriptRoot/New-LocalStack.ps1" }
+$mailPath = Join-Path $root '.local/smtp.env'
+if ($Action -eq 'up') {
+    & "$PSScriptRoot/New-LocalStack.ps1"
+    & "$PSScriptRoot/New-LocalMail.ps1"
+}
 if (!(Test-Path $envPath)) { throw 'Ejecuta primero infrastructure/ops/New-LocalStack.ps1' }
 
 $project = 'taskflow-stack'
@@ -13,6 +17,9 @@ $compose = @(
     '-f', 'compose.stack.yaml', '-f', 'compose.dbeaver.yaml', '-f', 'compose.web.yaml',
     '--profile', 'local'
 )
+if (Test-Path $mailPath -PathType Leaf) {
+    $compose += @('--env-file', $mailPath, '-f', 'compose.smtp.yaml')
+}
 if ($Action -ne 'up') {
     # Compose also interpolates new secrets on ps and down for a V12 stack.
     $unused = @{
@@ -40,7 +47,7 @@ Invoke-StackCommand -Program node -Arguments @('infrastructure/dev/transfer.mjs'
 }
 if ($RefreshTransport) {
     # Individual file bind mounts refer to the previous inode until the container is recreated.
-    Invoke-StackCommand -Arguments ($compose + @('up','-d','--no-deps','--force-recreate','--wait','broker'))
+    Invoke-StackCommand -Arguments ($compose + @('up','-d','--no-deps','--force-recreate','--wait','broker','mail'))
     Invoke-StackCommand -Arguments ($compose + @('up','-d','--build','--force-recreate','--wait','--wait-timeout','300','api','notifications','proxy'))
 }
 Invoke-StackCommand -Arguments ($compose + @('up','-d','--build','--wait','--wait-timeout','300'))

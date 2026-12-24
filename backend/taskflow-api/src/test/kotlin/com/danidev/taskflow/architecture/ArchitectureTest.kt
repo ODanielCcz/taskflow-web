@@ -186,8 +186,10 @@ class ArchitectureTest {
     @Test
     fun `SMTP for reminders and notification persistence are outside the API`() {
         noClasses().should().resideInAPackage("com.danidev.taskflow.notification..").check(production)
-        noClasses().that().resideOutsideOfPackage("..user.infrastructure.adapter.output..")
-            .should().dependOnClassesThat().resideInAnyPackage("org.springframework.mail..", "jakarta.mail..")
+        noClasses().that().resideOutsideOfPackages("..user.infrastructure.adapter.output..", "..transport.mail..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus..", "..transport.mail..",
+            )
             .check(production)
         noClasses().that().resideOutsideOfPackages("..adapter.output.messaging..", "..transport.amqp..")
             .should().dependOnClassesThat().resideInAnyPackage("com.rabbitmq..", "..transport.amqp..").check(production)
