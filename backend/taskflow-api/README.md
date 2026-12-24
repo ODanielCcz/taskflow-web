@@ -6,7 +6,7 @@ El [inicio del monorepo](../../README.md) levanta el entorno completo. Consulta 
 
 ## Trabajar solo con la API
 
-Con Node 24, JDK 21 y Docker activos, ejecuta desde la raíz del monorepo el comando siguiente. Arranca PostgreSQL, Mailpit y la API. El primer inicio crea las claves locales. Si hay datos previos, [configura las claves anteriores](../../docs/fase-1.md#usar-una-instalación-anterior).
+Si tienes datos previos, sigue [la actualización desde V10](../../docs/fase-2.md#actualizar-desde-v10) antes de iniciar la API. En una instalación nueva, con Node 24, JDK 21 y Docker activos, el siguiente comando en la raíz del monorepo levanta PostgreSQL, Mailpit y la API y crea las claves locales.
 
 ```bash
 npm run start:api
@@ -19,9 +19,10 @@ El perfil local conecta con PostgreSQL en `127.0.0.1:55432` y escucha en `127.0.
 Los módulos viven en `src/main/kotlin/com/danidev/taskflow`. El dominio expresa las reglas del negocio y la aplicación ofrece casos de uso. Spring enlaza los adaptadores HTTP, JDBC, correo y seguridad con los puertos que implementan.
 
 - Sigue la edición de una tarea desde `PlanningController.edit` por `EditTaskService` hasta `JdbcTaskRepository.update`. La comparación de versiones y la escritura se ejecutan bajo un bloqueo de fila.
-- Para estudiar la recurrencia, sigue `CompleteTaskService` hasta `Task.nextOccurrence` y `JdbcTaskRepository.complete`. Se escriben la tarea original y su sucesora en una transacción.
+- Para estudiar la recurrencia, sigue `CompleteTaskService` hasta `Task.nextOccurrence` y `JdbcTaskRepository.complete`. La tarea, la sucesora y el evento `TaskCompleted` se escriben en la misma transacción.
 - `ActivityController` llama a `ActivityHistory`. El lector `JdbcActivity` filtra los eventos visibles antes de paginar.
-- `ReminderWorker` activa `DispatchReminders`. El puerto `ReminderQueue` reserva un envío y `ReminderOutbox` vuelve a validar los permisos antes de contactar con SMTP.
+- `task` publica eventos mediante `TaskEventWorker` y `PublishTaskEvents`. `notification` recibe cada evento en `ScheduleNotifications` y guarda el identificador del evento y la operación en una sola transacción.
+- `ReminderWorker` activa `DispatchReminders`. El puerto `DeliveryQueue` coordina la reserva y la comprobación de [los permisos vigentes](../../docs/architecture/contratos-recordatorios.md). `SmtpReminderMailer` contacta con SMTP cuando ya se liberaron los bloqueos. Consulta [las migraciones V11 y V12](../../docs/fase-2.md) y [cómo observar y recuperar las colas](../../docs/operations/notificaciones-smtp.md).
 - El registro pasa de `UserController` a `UserService` y `JdbcUserRepository.insert`. La restricción de correo único de PostgreSQL resuelve los registros simultáneos.
 - Para cambiar el esquema agrega una migración en `src/main/resources/db/migration`. La [guía de persistencia](../../docs/architecture/modulos-7-8.md) explica la asignación de propietario en instalaciones antiguas.
 

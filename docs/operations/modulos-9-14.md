@@ -26,7 +26,7 @@ LocalStack usa el archivo ignorado `.local/stack.env` y no imprime sus claves. E
 | Prometheus | Red de Compose, puerto 9090 |
 | Métricas de la API | Red de Compose, puerto 9091 |
 
-Grafana usa el usuario admin y la clave GRAFANA_PASSWORD del archivo local. El panel muestra disponibilidad, tráfico, memoria, autenticación, latencia y límites. Las series de eventos aparecen después del primer evento.
+Grafana usa el usuario `admin` y la clave `GRAFANA_PASSWORD` del archivo local. Sus diez paneles muestran disponibilidad, tráfico, memoria, autenticación, latencia, límites, estado de las colas, publicación, entrega de avisos y tiempo de SMTP. Consulta [los indicadores y cómo atender incidencias](notificaciones-smtp.md).
 
 ```powershell
 .\infrastructure\ops\LocalStack.ps1 status
@@ -91,7 +91,7 @@ Prioridades LOW, NORMAL y HIGH. El vencimiento es una fecha sin hora. dueBefore 
 | Eliminar cuenta, tareas y sesiones definitivamente | DELETE /api/users/me con {"currentPassword":"…"} |
 | Consultar últimos 100 eventos como ADMIN | GET /api/admin/audit |
 
-Los códigos llegan por correo, vencen en 15 minutos y admiten un uso. Cada solicitud sustituye el código anterior del mismo tipo. Un 202 indica aceptación, no garantiza entrega SMTP. La entrega se intenta después del commit sin cola persistente. La verificación es opcional para mantener compatible el login actual.
+Los códigos llegan por correo, vencen en 15 minutos y admiten un uso. Cada solicitud sustituye el código anterior del mismo tipo. Un 202 indica aceptación, no garantiza entrega SMTP. Los códigos de cuenta se envían tras confirmar la transacción. La cola persistente de la [fase 2](../fase-2.md) se aplica a los recordatorios personales. La verificación es opcional para mantener compatible el login actual.
 
 Cambiar o recuperar la contraseña incrementa la versión de credenciales e invalida todas las sesiones y JWT anteriores. Revocar una sola sesión conserva la vigencia restante del JWT. El registro asigna USER. La promoción a ADMIN es una operación controlada de base de datos sobre un UUID verificado. No se promociona automáticamente a ninguna cuenta. El administrador tiene acceso al registro de auditoría y sigue sujeto al aislamiento de tareas.
 

@@ -1,10 +1,10 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 1 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 2 · 24 de diciembre de 2026**
 
-TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy agrupa el cliente Angular y la API Kotlin en una sola copia de Git. La fase 1 mantiene un único proceso de Spring Boot, separa los casos de uso de organización y verifica los límites entre módulos.
+TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy agrupa el cliente Angular y la API Kotlin en un monorepo. En la fase 2, Tareas comunica los cambios a Notificaciones mediante eventos persistentes. El envío de avisos se puede recuperar después de una interrupción sin cambiar la API del navegador.
 
-Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [los cambios de la fase 1](fase-1.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
+Para trabajar con el código, empieza por [la guía de la raíz](../README.md), [los cambios de la fase 2](fase-2.md) y [la arquitectura hexagonal](architecture/monolito-hexagonal.md). El [curso de 14 módulos](TaskFlow.pdf) conserva la primera versión. Las secciones históricas describen los pasos previos, incluidos los ensayos de rendimiento realizados en su momento.
 
 ## Índice
 
@@ -29,7 +29,7 @@ Para trabajar con el código, empieza por [la guía de la raíz](../README.md), 
 
 ### Cómo empezar
 
-1. Abre la raíz del monorepo. Si tienes una instalación anterior, consulta [claves y datos existentes](fase-1.md#usar-una-instalación-anterior).
+1. Abre la raíz del monorepo. Si tienes una instalación anterior, sigue [la actualización a V12](fase-2.md#actualizar-desde-v10) antes de ejecutar los comandos siguientes.
 2. Instala las dependencias con `npm run setup` y ejecuta `npm start`. El [inicio rápido](../README.md) explica los requisitos.
 3. Para probar las funciones del [bloque E](#10-bloque-e), usa dos cuentas locales y el buzón de Mailpit. Las invitaciones están dentro de la aplicación.
 
@@ -81,6 +81,11 @@ task/
   infrastructure/
     adapter/input/rest/                   HTTP y validación del transporte
     adapter/output/persistence/           Adaptadores de Spring JDBC
+  api/                                    Consultas, recibos y eventos de tareas
+notification/                             Recepción de eventos y envío de avisos
+  application/                            Programar, cancelar y procesar entregas
+  domain/                                 Reglas de reintento y resultados
+  infrastructure/adapter/                 Planificador, JDBC, SMTP y métricas
 user/                                     Usuarios y preferencias de cuenta
 shared/                                   Identidad actual, reloj y validaciones comunes
 auth/                                     Autenticación, sesiones y seguridad
@@ -108,10 +113,20 @@ Los scripts de base de datos residen en `src/main/resources/db/migration`. Las p
 | V8 | Proyectos, invitaciones, miembros, etiquetas con color y registro de actividad |
 | V9 | Preferencias de cuenta, zona horaria, vista inicial, semana, tema y canales |
 | V10 | Versiones, recurrencia, creación idempotente y recordatorios privados |
+| V11 | Eventos de tareas y actualización segura de avisos al mover una fecha |
+| V12 | Bandeja de entrada de Notificaciones y entregas de correo |
 
 V4 se preparó teniendo en cuenta que las tareas previas necesitarían propietario. La base de desarrollo estaba vacía de tareas en esa etapa. V7 se verificó con un usuario y una tarea antes y después.
 
 Para comprobar la transición se restauró una base V7 en PostgreSQL aislado. Se cotejaron todas las filas y se aplicaron V8 a V10. Las cinco cuentas de prueba conservaron sus datos. Las dos tareas siguieron sin proyecto. Se mantuvieron las subtareas, y una prueba con etiquetas anteriores comprobó que `APP` y `app` seguían siendo nombres distintos.
+
+Para la fase 2, se verificaron las filas de las 17 tablas de V10 antes y después de migrar a V12 en una copia restaurada, en un segundo arranque y en el entorno de desarrollo. Se añadieron las tres tablas descritas en [los contratos de recordatorios](architecture/contratos-recordatorios.md).
+
+### Cómo se envía ahora un aviso
+
+Una persona programa un aviso. El módulo de tareas guarda el recordatorio y registra el evento en la misma transacción. Un trabajador entrega el evento al módulo de notificaciones. Si el proceso cae antes de confirmar el recibo, se puede repetir la publicación porque la bandeja de entrada reconoce el identificador.
+
+A la hora indicada, Notificaciones pide a Tareas el título y el acceso vigentes. Usuarios comprueba la cuenta, la dirección y la preferencia de correo. La llamada SMTP se realiza al terminar la transacción. Un fallo temporal confirmado permite reintentar. Un resultado incierto queda para revisión. El [manual de operación](operations/notificaciones-smtp.md) explica cómo distinguir ambos casos en PostgreSQL y Grafana.
 
 ## 3. Cómo evolucionó el código
 
@@ -408,7 +423,7 @@ docker start taskflow-stack-mail-1
 
 ### Verificación del monorepo
 
-La [bitácora de fase 1](fase-1.md#comprobaciones-de-la-integración) contiene las cifras de las pruebas, métricas, navegación móvil y ensayo de carga. El contrato de OpenAPI conserva 49 rutas y 61 operaciones. Se ejecutaron 229 pruebas de la API, 92 unitarias de Angular y cuatro del entorno de desarrollo.
+La [bitácora de fase 2](fase-2.md#verificación) recoge el ensayo de recuperación, las pruebas de concurrencia y las comprobaciones de las colas. OpenAPI conserva 49 rutas y 61 operaciones. Se ejecutaron 287 pruebas de la API, 96 unitarias de Angular, 121 comprobaciones de arquitectura web, seis de carga por ruta y PWA, siete del entorno de desarrollo y 24 recorridos de navegador. La integración también verifica colaboración, correo y reinicio de la JVM. Las mediciones anteriores permanecen en [la fase 1](fase-1.md#comprobaciones-de-la-integración).
 
 En una copia nueva usa `npm run setup` y `npm test`. La suite levanta una API temporal, PostgreSQL y Mailpit, abre Chromium y libera los recursos que creó al terminar.
 
@@ -450,7 +465,7 @@ Consulta los pasos de [organización](../frontend/taskflow-web/ORGANIZACION.md),
 
 ### Mediciones históricas del bloque D
 
-Estos resultados y comandos corresponden al cierre del bloque D. Los resultados actuales están en la guía de fase 1. Para probar la solución actual usa las guías de cada funcionalidad.
+Estos resultados y comandos corresponden al cierre del bloque D. Los resultados actuales están en la [guía de fase 2](fase-2.md). Para probar la solución actual usa las guías de cada funcionalidad.
 
 | Comprobación local | Resultado |
 |---|---:|
@@ -523,6 +538,9 @@ GitHub Actions ejecuta la verificación del backend y del frontend y utiliza el 
 ### Licencia y materiales
 
 - [Guía del monorepo](../README.md)
+- [Cambios de fase 2 y hoja de ruta](fase-2.md)
+- [Contratos de notificaciones](architecture/contratos-recordatorios.md)
+- [Colas, reintentos y operación de SMTP](operations/notificaciones-smtp.md)
 - [Cambios de fase 1](fase-1.md)
 - [Prototipo original de organización y decisiones](architecture/prototipo-backend.md)
 - [Monolito hexagonal](architecture/monolito-hexagonal.md)
@@ -576,14 +594,14 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 ### Alcance de esta versión
 
 - Un proyecto es la unidad compartida. Una invitación se muestra en TaskFlow cuando el destinatario verifica su dirección. Caduca después de 14 días y no genera un correo de invitación.
-- Cada persona dispone de un aviso por tarea pendiente. La campana funciona dentro de TaskFlow. El correo requiere SMTP, verificación y activación. Una reserva de envío evita duplicados, aunque una interrupción después de reservar puede dejar un mensaje sin entregar.
+- Cada persona dispone de un aviso por tarea pendiente. La campana funciona dentro de TaskFlow. El correo requiere SMTP, verificación y activación. La entrega se intenta hasta tres veces en los primeros 15 minutos si hay rechazos temporales. Si se desconoce la respuesta del servidor se conserva el caso para revisión y se detienen los reintentos.
 - El trabajo sin red cubre la captura de títulos. Las consultas de tareas, los cambios de permisos y la edición requieren conexión. La cola se guarda en texto claro en el dispositivo. Cerrar la sesión o cambiar de cuenta descarta los borradores de la sesión anterior.
 
 ## 11. Próximas entregas
 
-### Después de la fase 1
+### Después de la fase 2
 
-El repositorio ya contiene el inicio integrado y una prueba conjunta con datos temporales. El siguiente paso propuesto es medir la entrega de notificaciones, los reintentos y las necesidades de despliegue independiente antes de extraer el primer servicio. El punto de partida es `DispatchReminders` y su puerto `ReminderQueue`.
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. El monorepo y las entregas recuperables ya están implementados. Antes de extraer Notificaciones en la fase 3 conviene medir cuánto tiempo se acumulan los avisos, dónde se concentra la demora y si hace falta desplegar o escalar por separado. Conservamos el proceso único hasta contar con esa evidencia.
 
 Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
 

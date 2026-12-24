@@ -1,5 +1,7 @@
 # Fase 1 · Monorepo y monolito modular
 
+> Esta guía conserva los resultados de la primera fase. Consulta [la fase 2](fase-2.md) para las colas de notificaciones y las migraciones V11 y V12.
+
 ## Alcance
 
 Angular y la API se desarrollan en un único repositorio. El navegador sigue usando el contrato HTTP de TaskFlow. Spring Boot despliega un proceso sobre PostgreSQL. Se mantienen los datos, los permisos, las cookies de sesión y las diez migraciones ya publicadas.
@@ -32,10 +34,10 @@ Las primeras reglas de ArchUnit detectaron acceso JDBC en el filtro de sesión, 
 1. Guarda una copia verificable de PostgreSQL. Identifica el nombre del proyecto Compose que creó el volumen. El perfil de desarrollo conserva el nombre `taskflow` y el volumen `data`. La pila HTTPS usa `taskflow-stack` y el volumen `postgres`. Son bases independientes.
 2. Si reutilizas el volumen de desarrollo, crea `.local/dev.env` en la raíz **antes** de arrancar. Conserva los valores anteriores de `TASKFLOW_DB_PASSWORD` y `TASKFLOW_JWT_SECRET`, uno por línea en formato `NOMBRE=valor`. La segunda clave representa 32 bytes en Base64. Restringe los permisos del archivo a tu usuario. Cambiar la contraseña en el archivo por sí solo deja intacta la contraseña del rol PostgreSQL existente.
 3. Si usabas la pila HTTPS, traslada el directorio privado `.local` de la API a la raíz de la nueva copia. Conserva `stack.env` y el subdirectorio `tls`. Mantén los secretos fuera de Git. Para otra instalación nueva, el generador de PowerShell prepara sus propios valores.
-4. Detén los procesos anteriores que utilicen los puertos de la nueva instalación. Los comandos de arranque se ejecutan desde la raíz. Para desarrollo, ejecuta `npm run setup` y `npm start`. Para HTTPS, sigue [la guía de Docker](operations/bloque-d.md).
+4. Con el código actual, continúa en [actualizar desde V10](fase-2.md#actualizar-desde-v10). Detén cualquier instancia que escriba en esa base y valida la restauración antes del arranque. Para reproducir exclusivamente la fase 1, usa su revisión histórica.
 5. Comprueba que la API indique `UP`, inicia sesión y valida las tareas de una cuenta conocida. Si aparece una base vacía, confirma el nombre del proyecto Compose y su volumen antes de seguir escribiendo datos.
 
-La nueva estructura conserva byte por byte las diez migraciones de Flyway. Una instalación que ya estaba en V10 conserva su esquema. Para datos anteriores a V4 consulta [la guía de propiedad](architecture/modulos-7-8.md). Evita usar la opción de borrado de volúmenes en una instalación con datos.
+Al cerrar la fase 1 las diez migraciones anteriores se conservaron byte por byte y la instalación quedó en V10. La fase 2 añade dos migraciones. Para datos anteriores a V4 consulta [la guía de propiedad](architecture/modulos-7-8.md). Evita usar la opción de borrado de volúmenes en una instalación con datos.
 
 ## Comprobaciones de la integración
 

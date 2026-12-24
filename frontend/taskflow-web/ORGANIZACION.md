@@ -1,6 +1,6 @@
 # Organización de tareas y colaboración
 
-La organización se incorporó en V8. Usa la API completa del bloque E con las migraciones V8 a V10. Actualiza primero la API y después la web. Las tareas que ya existían permanecen sin proyecto y las etiquetas de texto conservan sus nombres.
+La organización se incorporó en V8. La [fase 2](../../docs/fase-2.md) requiere la API completa y las migraciones hasta V12. Actualiza primero la API y después la web. Las tareas que ya existían permanecen sin proyecto y las etiquetas de texto conservan sus nombres.
 
 ## Cómo trabajar en equipo
 

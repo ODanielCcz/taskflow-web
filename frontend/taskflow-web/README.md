@@ -20,7 +20,7 @@ npm ci
 npm start
 ```
 
-Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --proxy-config proxy.stack.local.json`. El cliente requiere las migraciones de Flyway hasta V10, las consultas del dashboard y la sesión con `X-TaskFlow-Web`. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
+Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --proxy-config proxy.stack.local.json`. El cliente requiere las migraciones de Flyway hasta V12, las consultas del dashboard y la sesión con `X-TaskFlow-Web`. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
 
 ## Docker
 
