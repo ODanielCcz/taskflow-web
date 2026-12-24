@@ -6,6 +6,8 @@ RUN --mount=type=secret,id=npm_ca \
     && npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
+# Nginx workers need to read copied assets even when the checkout uses umask 077.
+RUN chmod -R a+rX dist/taskflow-web/browser
 FROM nginx:1.28-alpine
 EXPOSE 8080
 COPY nginx.conf /etc/nginx/conf.d/default.conf

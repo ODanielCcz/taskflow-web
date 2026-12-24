@@ -19,11 +19,14 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: docker build -t taskflow-web .
-      - name: Validar rutas de Angular en Nginx
+      - name: Validar Angular y los recursos de la PWA en Nginx
         run: |
           docker run --name web -d -p 127.0.0.1:8088:8080 taskflow-web
           for attempt in {1..20}; do
             if curl -fsS --max-time 3 http://127.0.0.1:8088/hoy -o /tmp/hoy.html && grep -q '<app-root' /tmp/hoy.html; then
+              for asset in sw.js offline.js offline.html drafts.js manifest.webmanifest icons/taskflow-{192,512}.png; do
+                curl -fsS --max-time 3 "http://127.0.0.1:8088/$asset" -o /dev/null || exit 1
+              done
               exit 0
             fi
             sleep 1
