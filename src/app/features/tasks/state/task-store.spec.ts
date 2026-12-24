@@ -1,0 +1,363 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Session } from '@core/session';
+import { Ui } from '@core/ui';
+import { taskProviders } from '../providers';
+import { TaskStore } from './task-store';
+import { Task } from '../domain/task';
+
+const first: Task = {
+  id: '1',
+  title: 'Vuelo',
+  description: 'Reservar',
+  status: 'PENDING',
+  priority: 'NORMAL',
+  dueDate: '2028-02-29',
+  category: 'Viaje',
+  tags: ['avión'],
+};
+const plan = {
+  priority: 'NORMAL',
+  dueDate: '2028-02-29',
+  category: 'Viaje',
+  tags: ['avión'],
+};
+const today = '2028-01-01';
+const counters = {
+  today: 0,
+  upcoming: 1,
+  total: 1,
+  completed: 0,
+  overdue: 0,
+  pending: 1,
+  trash: 0,
+  priorities: { HIGH: 0, NORMAL: 1, LOW: 0 },
+};
+
+function setup(authenticated = false) {
+  const profile = authenticated ? { id: 'u', name: 'Test' } : null;
+  const session = { owner: 'first', profile: () => profile };
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      ...taskProviders,
+      { provide: Session, useValue: session },
+    ],
+  });
+  const store = TestBed.inject(TaskStore);
+  const http = TestBed.inject(HttpTestingController);
+  async function load(task: Task) {
+    const loaded = store.load({ today, filter: { q: task.title } });
+    http.expectOne((r) => r.url.includes('/page?')).flush({ items: [task], hasMore: false });
+    http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+    await loaded;
+  }
+  return { http, store, load, session };
+}
+
+afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+it('descarta resultados de la lista y el detalle al cambiar de sesión', async () => {
+  const { store, http, session } = setup(true);
+  const loading = store.load({ today, filter: {} });
+  const selecting = store.select(first.id);
+  session.owner = 'second';
+  http.expectOne((r) => r.url.includes('/page?')).flush({ items: [first], hasMore: true });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  http
+    .expectOne('/api/tasks/1/plan')
+    .flush({ plan, subtasks: [{ id: 's', title: 'Pagar', done: false }] });
+  await Promise.all([loading, selecting]);
+  expect(store.rows()).toEqual([]);
+  expect(store.stats()).toBeNull();
+  expect(store.items()).toEqual([]);
+});
+
+it('no traslada el aviso de deshacer ni recarga datos de una sesión posterior', async () => {
+  const { store, http, load, session } = setup(true);
+  await load(first);
+  const deleting = store.change(first.id, 'trash');
+  session.owner = 'second';
+  http.expectOne({ method: 'DELETE', url: '/api/tasks/1' }).flush(null);
+  await nextTurn();
+  const reloads = http.match((r) => r.url.startsWith('/api/tasks'));
+  for (const call of reloads) call.flush({}, { status: 401, statusText: 'Unauthorized' });
+  await deleting;
+  expect(store.undo.pending()).toEqual([]);
+  expect(reloads).toHaveLength(0);
+});
+
+it('un fallo del detalle no deja avisos en una vista nueva', async () => {
+  const { http } = setup(true);
+  const page = createEnvironmentInjector(taskProviders, TestBed.inject(EnvironmentInjector));
+  const loading = page.get(TaskStore).select(first.id);
+  page.destroy();
+  http.expectOne('/api/tasks/1/plan').flush({}, { status: 503, statusText: 'Unavailable' });
+  await loading;
+  expect(TestBed.inject(Ui).notice()).toBe('');
+});
+
+it('incluye los datos de planificación en la creación y mantiene abierto el borrador rechazado', async () => {
+  const { store, http, load } = setup();
+  await load(first);
+  const result = store.save({ ...first, title: 'Otro vuelo' });
+  const request = http.expectOne({ url: '/api/tasks', method: 'POST' });
+  expect(request.request.body).toEqual({ title: 'Otro vuelo', description: 'Reservar', plan });
+  request.flush({}, { status: 400, statusText: 'Bad Request' });
+  expect(await result).toBe(false);
+  expect(store.rows()).toEqual([first]);
+});
+
+it('envía una edición completa con la versión abierta y recarga la versión actual si hay conflicto', async () => {
+  const { store, http, load } = setup(true);
+  await load(first);
+  const result = store.save({ ...first, title: 'Bus', description: null, priority: 'HIGH' }, first);
+  const request = http.expectOne((r) => r.method !== 'GET');
+  expect(request.request.url).toBe('/api/tasks/1');
+  expect(request.request.method).toBe('PUT');
+  expect(request.request.body).toEqual({
+    title: 'Bus',
+    description: null,
+    plan: { ...plan, priority: 'HIGH' },
+    expected: { title: 'Vuelo', description: 'Reservar', plan },
+  });
+  request.flush({}, { status: 409, statusText: 'Conflict' });
+  await nextTurn();
+  const latest = { ...first, title: 'Vuelo directo' };
+  http.expectOne((r) => r.url.includes('/page?')).flush({ items: [latest], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  expect(await result).toBe(false);
+  expect(store.rows()).toEqual([latest]);
+});
+
+it('un cambio de prioridad rechazado no repone filas de otro filtro', async () => {
+  const { store, http, load } = setup();
+  await load(first);
+  const moved = store.move(first, 'HIGH');
+  const request = http.expectOne((r) => r.method !== 'GET');
+  const second = { ...first, title: 'Otra', id: '2' };
+  await load(second);
+  request.flush({}, { status: 404, statusText: 'Not Found' });
+  await moved;
+  expect(store.rows()).toEqual([second]);
+  expect(request.request.body).toEqual({ priority: 'HIGH' });
+});
+
+function nextTurn() {
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+it('bloquea el segundo guardado hasta que termine la recarga de la lista', async () => {
+  const { store, http, load } = setup(true);
+  await load(first);
+  const result = store.save(first);
+  http.expectOne({ url: '/api/tasks', method: 'POST' }).flush({ id: '2' });
+  await nextTurn();
+  const page = http.expectOne((r) => r.url.includes('/page?'));
+  const stats = http.expectOne('/api/tasks/counters?day=' + today);
+  expect(store.busy()).toBe(true);
+  expect(await store.save(first)).toBe(false);
+  http.expectNone({ url: '/api/tasks', method: 'POST' });
+  page.flush({ items: [first, { ...first, id: '2' }], hasMore: false });
+  stats.flush({ ...counters, total: 2 });
+  expect(await result).toBe(true);
+  expect(store.busy()).toBe(false);
+  expect(store.rows()).toHaveLength(2);
+});
+
+it('comparte la clave de reintento del mismo borrador y guarda proyecto y recurrencia', async () => {
+  const { store, http } = setup(true);
+  const draft = { ...first, projectId: 'plan', recurrence: 'WEEKLY' as const };
+  const attempt = store.save(draft);
+  const sent = http.expectOne({ url: '/api/tasks', method: 'POST' });
+  const key = sent.request.headers.get('Idempotency-Key');
+  sent.error(new ProgressEvent('error'));
+  expect(await attempt).toBe(false);
+  const retry = store.save({ ...draft });
+  const again = http.expectOne({ url: '/api/tasks', method: 'POST' });
+  again.flush({ id: '2' });
+  expect(await retry).toBe(true);
+  expect(key).toMatch(/^[a-f0-9-]{36}$/);
+  expect(again.request.headers.get('Idempotency-Key')).toBe(key);
+  expect(again.request.body.plan).toEqual({ ...plan, projectId: 'plan', recurrence: 'WEEKLY' });
+  const next = store.save(draft);
+  const fresh = http.expectOne('/api/tasks');
+  fresh.flush({ id: '3' });
+  await next;
+  expect(fresh.request.headers.get('Idempotency-Key')).not.toBe(key);
+});
+
+it('el calendario y los contadores aplican los filtros del proyecto y la etiqueta', async () => {
+  const { store, http } = setup();
+  const ready = store.load({
+    today,
+    calendar: today,
+    filter: { projectId: 'abc', tag: 'casa', on: today },
+  });
+  const calls = http.match((r) => r.method === 'GET');
+  for (const req of calls)
+    req.flush(req.request.url.includes('page?') ? { items: [], hasMore: false } : {});
+  await ready;
+  expect(calls).toHaveLength(3);
+  for (const req of calls) {
+    const parsed = new URL(req.request.url, 'https://example.org');
+    expect(parsed.searchParams.get('projectId')).toBe('abc');
+    expect(parsed.searchParams.get('tag')).toBe('casa');
+    if (!parsed.pathname.endsWith('/page')) expect(parsed.searchParams.has('on')).toBe(false);
+  }
+});
+
+it('deshace un cambio de fecha solo sobre la versión que dejó el movimiento', async () => {
+  const { store, http } = setup(true);
+  const task = { ...first, version: 6 };
+  const change = store.reschedule(task, '2028-03-01');
+  const sent = http.expectOne('/api/tasks/1/due-date');
+  expect(sent.request.method).toBe('PATCH');
+  expect(sent.request.body).toEqual({ dueDate: '2028-03-01', expectedVersion: 6 });
+  sent.flush(null);
+  await change;
+  expect(store.dateUndo()?.title).toBe(task.title);
+  const undo = store.undoDate();
+  const revert = http.expectOne('/api/tasks/1/due-date');
+  expect(revert.request.body).toEqual({ dueDate: task.dueDate, expectedVersion: 7 });
+  revert.flush({ detail: 'La tarea cambió.' }, { status: 409, statusText: 'Conflict' });
+  await undo;
+  expect(store.dateUndo()).toBeNull();
+  await store.reschedule({ ...task, editable: false }, '2028-04-01');
+  http.expectNone('/api/tasks/1/due-date');
+});
+
+it('no reutiliza una tarea compartida al volver a abrirla tras una retirada de acceso', async () => {
+  const { store, http } = setup(true);
+  const task = { ...first, projectId: 'club', editable: true };
+  const firstRead = store.select(task.id, task);
+  http.expectOne('/api/tasks/1/plan').flush({
+    plan: { ...plan, projectId: 'club' },
+    subtasks: [{ id: 's', title: 'Material', done: false }],
+  });
+  await firstRead;
+  await store.select(null);
+  const again = store.select(task.id, task);
+  http.expectOne('/api/tasks/1/plan').flush({}, { status: 404, statusText: 'Not Found' });
+  await again;
+  expect(store.selected()).toBeNull();
+  expect(store.current()).toBeUndefined();
+  expect(store.items()).toEqual([]);
+});
+
+it('vuelve a consultar las páginas compartidas al cambiar de vista antes de vencer la caché', async () => {
+  const { store, http, load } = setup(true);
+  const task = { ...first, projectId: 'club' };
+  await load(task);
+  const repeat = store.load();
+  http.expectOne((r) => r.url.includes('/page?')).flush({ items: [], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush({ ...counters, total: 0, pending: 0 });
+  await repeat;
+  expect(store.rows()).toEqual([]);
+});
+
+it('retira el aviso de deshacer solo al cambiar la misma tarea', async () => {
+  const { store, http } = setup(true);
+  const change = store.reschedule({ ...first, version: 6 }, '2028-03-01');
+  http.expectOne('/api/tasks/1/due-date').flush(null);
+  await change;
+  const other = store.change('2', 'complete');
+  http.expectOne('/api/tasks/2/complete').flush(null);
+  await other;
+  expect(store.dateUndo()?.id).toBe('1');
+  const complete = store.change('1', 'complete');
+  http.expectOne('/api/tasks/1/complete').flush(null);
+  await complete;
+  expect(store.dateUndo()).toBeNull();
+});
+
+it('descarta el detalle y los avisos si se pierde el acceso durante una escritura', async () => {
+  const { store, http } = setup(true);
+  const task = { ...first, projectId: 'club', editable: true, version: 6 };
+  const selected = store.select(task.id, task);
+  http.expectOne('/api/tasks/1/plan').flush({
+    plan: { ...plan, projectId: 'club' },
+    subtasks: [{ id: 's', title: 'Material', done: false }],
+  });
+  await selected;
+  const move = store.reschedule({ ...task, dueDate: null, version: 5 }, task.dueDate!);
+  http.expectOne('/api/tasks/1/due-date').flush(null);
+  await move;
+  expect(store.dateUndo()?.version).toBe(6);
+  const edit = store.save({ ...task, title: 'Otro título' }, task);
+  http.expectOne('/api/tasks/1').flush({}, { status: 403, statusText: 'Forbidden' });
+  expect(await edit).toBe(false);
+  expect(store.current()).toBeUndefined();
+  expect(store.items()).toEqual([]);
+  expect(store.dateUndo()).toBeNull();
+});
+
+it('distingue un error temporal al paginar de la retirada de acceso al proyecto', async () => {
+  const { store, http } = setup(true);
+  const task = { ...first, projectId: 'club' };
+  const loaded = store.load({ today, filter: { projectId: 'club' } });
+  http
+    .expectOne((request) => request.url.includes('/page?'))
+    .flush({ items: [task], hasMore: true });
+  http.expectOne('/api/tasks/counters?day=' + today + '&projectId=club').flush(counters);
+  await loaded;
+  const selected = store.select(task.id);
+  http.expectOne('/api/tasks/1/plan').flush({
+    plan: { ...plan, projectId: 'club' },
+    subtasks: [{ id: '1', title: 'Club', done: false }],
+  });
+  await selected;
+  const next = '/api/tasks/page?page=1&size=30&projectId=club';
+  const temporary = store.next();
+  await store.next();
+  http.expectOne(next).flush({}, { status: 503, statusText: 'Offline' });
+  await temporary;
+  expect(store.more()).toBe(true);
+  expect(store.current()?.id).toBe(task.id);
+  expect(store.items()).toHaveLength(1);
+  const revoked = store.next();
+  http.expectOne(next).flush({}, { status: 403, statusText: 'Forbidden' });
+  await revoked;
+  expect(store.rows()).toEqual([]);
+  expect(store.options()).toEqual([]);
+  expect(store.more()).toBe(false);
+  expect(store.stats()).toBeNull();
+  expect(store.current()).toBeUndefined();
+  expect(store.items()).toEqual([]);
+  expect(store.unavailable()?.id).toBe(task.id);
+  expect(store.error()).toBeTruthy();
+});
+
+it('ignora una denegación de otra página y conserva el detalle del filtro nuevo', async () => {
+  const { store, http, load } = setup(true);
+  const old = store.load({ today, filter: { projectId: 'old' } });
+  const page = http.expectOne((req) => req.url.includes('/page?'));
+  http.expectOne('/api/tasks/counters?day=' + today + '&projectId=old').flush(counters);
+  await load(first);
+  const selected = store.select(first.id);
+  http.expectOne('/api/tasks/1/plan').flush({ plan, subtasks: [] });
+  await selected;
+  page.flush({}, { status: 404, statusText: 'Not found' });
+  await old;
+  expect(store.current()?.id).toBe(first.id);
+  expect(store.rows()).toEqual([first]);
+  expect(store.error()).toBe('');
+  expect(store.unavailable()).toBeNull();
+});
+
+it('descarta el aviso de fecha si otra edición detecta un conflicto de versión', async () => {
+  const { store, http } = setup();
+  const move = store.reschedule({ ...first, version: 3 }, '2028-03-01');
+  http.expectOne('/api/tasks/1/due-date').flush(null);
+  await move;
+  expect(store.dateUndo()?.version).toBe(4);
+  const save = store.save({ ...first, title: 'Nuevo' }, { ...first, version: 4 });
+  http.expectOne('/api/tasks/1').flush({}, { status: 409, statusText: 'Conflict' });
+  expect(await save).toBe(false);
+  expect(store.dateUndo()).toBeNull();
+  await store.undoDate();
+  http.expectNone('/api/tasks/1/due-date');
+});

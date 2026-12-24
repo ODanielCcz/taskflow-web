@@ -1,3 +1,4 @@
+import { deskDefaults, loginDemo, mockWorkspace } from './workspace';
 import { test, expect } from '@playwright/test';
 test('carga, navegación con contadores y vencimiento sin desfase', async ({ page: p }) => {
   const today = await p.evaluate(() => new Date().toLocaleDateString('sv-SE'));
@@ -19,10 +20,12 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
   let saved = '';
   await p.route('**/api/**', async (r) => {
     const path = new URL(r.request().url()).pathname;
+    const fallback = deskDefaults(path);
+    if (fallback) return r.fulfill({ json: fallback });
     if (path.endsWith('/page')) await pending;
-    if (path.endsWith('/plan') && r.request().method() === 'PUT') {
-      saved = r.request().postDataJSON().dueDate;
-      return r.fulfill({ status: 204 });
+    if (path.endsWith('/tasks') && r.request().method() === 'POST') {
+      saved = r.request().postDataJSON().plan.dueDate;
+      return r.fulfill({ status: 201, json: { id: '3' } });
     }
     await r.fulfill({
       json: path.endsWith('login')
@@ -33,15 +36,10 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
             ? { today: 1, trash: 0, upcoming: 1, total: 2, pending: 2, completed: 0, overdue: 0 }
             : path.endsWith('/trash')
               ? []
-              : path.endsWith('/tasks')
-                ? { id: '3' }
-                : { items: [row, { ...row, id: '2', dueDate: tomorrow }], hasMore: false },
+              : { items: [row, { ...row, id: '2', dueDate: tomorrow }], hasMore: false },
     });
   });
-  await p.goto('/login');
-  await p.fill('[name=email]', 'demo@example.com');
-  await p.fill('#clave', 'demo');
-  await p.click('button[type=submit]');
+  await loginDemo(p);
   await expect(p.locator('app-loading-state')).toBeVisible();
   release();
   await p.getByLabel('Expandir menú').click();
@@ -76,4 +74,34 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
   await p.getByText('Guardar', { exact: true }).click();
   await expect.poll(() => saved).toBe(tomorrow);
   expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('el calendario identifica la fecha seleccionada y los contadores por día', async ({
+  page,
+}) => {
+  const today = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'));
+  const day = new Date(today + 'T12:00:00').toLocaleDateString('es-MX', { dateStyle: 'long' });
+  await mockWorkspace(page, [], { [today]: 2 });
+  await loginDemo(page);
+  await page.getByRole('link', { name: 'Calendario' }).click();
+  await expect(page.getByRole('button', { name: day + ', 2 tareas', pressed: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(page.locator('.calendar [aria-pressed="true"]')).toHaveText('1');
+});
+
+test('al volver tras medianoche actualiza Hoy y conserva el borrador abierto', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2028, 1, 28, 23, 59, 55));
+  await mockWorkspace(page, []);
+  await loginDemo(page);
+  const create = page.getByRole('button', { name: /Nueva tarea/ }).first();
+  await create.click();
+  const date = page.locator('[name=date]');
+  await expect(date).toHaveValue('2028-02-28');
+  await page.clock.setFixedTime(new Date(2028, 1, 29, 0, 1));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(date).toHaveValue('2028-02-28');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await create.click();
+  await expect(date).toHaveValue('2028-02-29');
+  await expect(page.locator('.desk-date')).toContainText('29');
 });

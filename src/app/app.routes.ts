@@ -1,46 +1,77 @@
+import { accessModes } from '@features/auth/application/access-modes';
+import { titles, views } from '@core/navigation';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
-import { Session } from './core/session';
+import { Session } from '@core/session';
+import { Preferences } from '@core/preferences';
 
-const privatePage: CanActivateFn = () => {
+const privatePage: CanActivateFn = async (route) => {
   const router = inject(Router);
-  return inject(Session)
-    .restore()
-    .then((active) => active || router.parseUrl('/login'));
+  const preferences = inject(Preferences);
+  const session = inject(Session);
+  if (!(await session.restore())) return router.parseUrl('/login');
+  const owner = session.owner;
+  const prefs = await preferences.load();
+  if (!owner || session.owner !== owner) return router.parseUrl('/login');
+  return route.routeConfig?.path === 'inicio' ? router.parseUrl('/' + prefs.initialView) : true;
 };
 export const routes: Routes = [
-  { path: 'diseno', loadComponent: () => import('./design/design-page').then((m) => m.DesignPage) },
+  {
+    path: 'diseno',
+    loadComponent: () =>
+      import('@features/design/presentation/pages/design-page').then((m) => m.DesignPage),
+  },
   {
     path: 'diseno/hoy',
-    loadComponent: () => import('./tasks/pages/today-page').then((m) => m.TodayPage),
+    loadComponent: () =>
+      import('@features/design/presentation/pages/today-page').then((m) => m.TodayPage),
   },
-  ...['login', 'registro', 'recuperar', 'restablecer', 'verificar'].map((mode) => ({
+  ...accessModes.map((mode) => ({
     path: mode,
     data: { mode },
     title: 'TaskFlow · Acceso',
-    loadComponent: () => import('./auth/auth-page').then((m) => m.AuthPage),
+    loadComponent: () =>
+      import('@features/auth/presentation/pages/auth-page').then((m) => m.AuthPage),
   })),
   {
     path: 'cuenta',
     canActivate: [privatePage],
     title: 'Cuenta · TaskFlow',
-    loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
+    loadComponent: () =>
+      import('@features/account/presentation/pages/account-page').then((m) => m.AccountPage),
   },
-  ...[
-    'hoy',
-    'tareas',
-    'proximas',
-    'completadas',
-    'tablero',
-    'calendario',
-    'estadisticas',
-    'papelera',
-  ].map((view) => ({
+  {
+    path: 'inicio',
+    canActivate: [privatePage],
+    children: [],
+  },
+  {
+    path: 'proyectos',
+    canActivate: [privatePage],
+    title: 'Proyectos · TaskFlow',
+    loadComponent: () =>
+      import('@features/projects/presentation/pages/projects-page').then((m) => m.ProjectsPage),
+  },
+  {
+    path: 'etiquetas',
+    canActivate: [privatePage],
+    title: 'Etiquetas · TaskFlow',
+    loadComponent: () =>
+      import('@features/labels/presentation/pages/labels-page').then((m) => m.LabelsPage),
+  },
+  {
+    path: 'historial',
+    canActivate: [privatePage],
+    title: 'Historial · TaskFlow',
+    loadComponent: () =>
+      import('@features/activity/presentation/pages/activity-page').then((m) => m.ActivityPage),
+  },
+  ...views.map((view) => ({
     path: view,
     data: { view },
     canActivate: [privatePage],
-    title: 'TaskFlow · ' + view,
-    loadComponent: () => import('./tasks/pages/desk').then((m) => m.Desk),
+    title: 'TaskFlow · ' + titles[view],
+    loadComponent: () => import('@features/tasks/presentation/pages/desk').then((m) => m.Desk),
   })),
-  { path: '**', redirectTo: 'hoy' },
+  { path: '**', redirectTo: 'inicio' },
 ];

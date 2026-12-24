@@ -9,7 +9,7 @@ test('las pantallas de acceso caben sin desplazar la ventana', async ({ page }) 
       [1366, 600],
       [375, 812],
       [320, 568],
-    ]) {
+    ] as const) {
       await page.setViewportSize({ width, height });
       expect(
         await page.evaluate(() => [

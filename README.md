@@ -1,10 +1,19 @@
 # TaskFlow Web
 
-Aplicación de tareas con Angular, TypeScript y Tailwind CSS. Incluye agenda, calendario, tablero por prioridad, búsqueda y gestión de sesiones.
+Aplicación de tareas con Angular, TypeScript y Tailwind CSS. El bloque E añade proyectos compartidos, etiquetas, preferencias, tareas recurrentes, recordatorios, calendario interactivo, historial y captura sin conexión.
+
+| Guía | Contenido |
+| --- | --- |
+| [Arquitectura Angular](ARQUITECTURA.md) | Funcionalidades, contratos, estado y pruebas de dependencias. |
+| [Organización](ORGANIZACION.md) | Proyectos, invitaciones, roles, etiquetas e historial. |
+| [Planificación](PLANIFICACION.md) | Recurrencia, avisos y cambios de fecha con ratón o teclado. |
+| [Preferencias y PWA](PREFERENCIAS-PWA.md) | Ajustes de cuenta, instalación, trabajo sin red y sincronización. |
 
 ## Desarrollo
 
-Usa Node 24 y una API TaskFlow compatible con las consultas del dashboard y el encabezado X-TaskFlow-Web. Con la API en el puerto 8080 ejecuta en PowerShell
+Usa Node 24 y la API TaskFlow con Flyway V8 a V10. Actualiza primero el backend. Esta versión de la web usa `plan` al crear, `PUT /api/tasks/{id}` al editar y `PATCH /api/tasks/{id}/priority` al cambiar la prioridad. Una API anterior puede ignorar el plan durante la creación.
+
+La API también debe admitir las consultas del dashboard y el encabezado `X-TaskFlow-Web`. Con la API en el puerto 8080 ejecuta en PowerShell
 
 ```powershell
 npm.cmd ci
@@ -24,6 +33,14 @@ Abre http://localhost:4200/login. Consulta [WEB.md](WEB.md) para conocer la estr
 
 La imagen compila Angular y sirve archivos estáticos en el puerto interno 8080. Para desplegarla con la API, coloca taskflow-web junto al repositorio taskflow. Se requiere una versión del backend que incluya compose.web.yaml y ops/Start-TaskFlow.ps1.
 
+Si el proxy de tu entorno usa una autoridad de certificación propia, puedes montar el archivo de certificados solo durante la instalación de dependencias con BuildKit. En Debian, con la autoridad ya instalada en el sistema, ejecuta
+
+```bash
+docker build --secret id=npm_ca,src=/etc/ssl/certs/ca-certificates.crt -t taskflow-web:local .
+```
+
+Para levantar el conjunto con PowerShell ejecuta
+
 ```powershell
 Set-Location ../taskflow
 .\ops\Start-TaskFlow.ps1
@@ -33,4 +50,4 @@ Abre https://localhost:8443/login con el certificado local. El proxy de entrada 
 
 ## Calidad
 
-GitHub Actions valida el lint, la dirección de dependencias, las pruebas unitarias, la compilación, la imagen y las pruebas de navegador independientes del backend. El flujo de registro y sesión usa una API desechable en local.
+GitHub Actions valida el lint, la dirección de dependencias, las pruebas unitarias, la compilación, las dependencias que carga cada ruta, la imagen y las pruebas de navegador independientes del backend. Los recorridos con la API real crean cuentas temporales y las eliminan al finalizar. Usa una base de pruebas. La PWA requiere una compilación de producción y un contexto seguro como HTTPS o localhost.

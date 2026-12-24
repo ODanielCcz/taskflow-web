@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { TodayPage } from '@features/design/presentation/pages/today-page';
 
 import { routes } from './app.routes';
 import { App } from './app';
@@ -26,8 +28,9 @@ async function open(path = '/diseno/hoy') {
 }
 
 describe('TaskFlow', () => {
-  it('abre Hoy en la galería', { timeout: 20000 }, async () => {
-    const { root } = await open();
+  it('abre Hoy en la galería', async () => {
+    const { root, fixture } = await open();
+    expect(fixture.debugElement.query(By.directive(TodayPage))).not.toBeNull();
 
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Hoy');
 

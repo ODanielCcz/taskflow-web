@@ -1,11 +1,16 @@
 import { defineConfig } from '@playwright/test';
+const executablePath = process.env['PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH'];
 const baseURL = 'http://127.0.0.1:4291';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60000,
-  use: { baseURL, channel: 'chrome' },
+  use: {
+    baseURL,
+    ...(executablePath ? { launchOptions: { executablePath } } : { channel: 'chrome' }),
+  },
   webServer: {
-    command: 'npm start -- --host 127.0.0.1 --port 4291',
+    command:
+      'npm start -- --configuration production --no-hmr --no-prebundle --host 127.0.0.1 --port 4291',
     url: baseURL,
     timeout: 120000,
   },

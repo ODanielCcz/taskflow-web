@@ -6,7 +6,11 @@ it('conserva el día cuando es posible y ajusta febrero', () => {
 });
 it('alinea el lunes y respeta los límites del mes', () => {
   expect(monthCells('2024-02-01')).toHaveLength(29);
-  expect(monthCells('2024-01-05')[0].start).toBe(1);
-  expect(monthCells('2024-09-01')[0].start).toBe(7);
+  expect(monthCells('2024-01-05')[0]?.start).toBe(1);
+  expect(monthCells('2024-09-01')[0]?.start).toBe(7);
   expect(daysFrom('2025-12-31', 1)).toBe('2026-01-01');
+});
+it('alinea los días cuando la semana inicia el domingo', () => {
+  expect(monthCells('2024-09-01', 0)[0]?.start).toBe(1);
+  expect(monthCells('2024-01-05', 0)[0]?.start).toBe(2);
 });

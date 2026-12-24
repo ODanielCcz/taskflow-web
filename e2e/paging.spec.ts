@@ -1,3 +1,4 @@
+import { deskDefaults, loginDemo } from './workspace';
 import { test, expect } from '@playwright/test';
 test('consulta páginas bajo demanda y encuentra tareas fuera de la primera página', async ({
   page,
@@ -14,6 +15,8 @@ test('consulta páginas bajo demanda y encuentra tareas fuera de la primera pág
   let counters = 0;
   await page.route('**/api/**', (r) => {
     const { pathname, searchParams } = new URL(r.request().url());
+    const fallback = deskDefaults(pathname);
+    if (fallback) return r.fulfill({ json: fallback });
     if (pathname.endsWith('/login')) return r.fulfill({ json: { accessToken: 'demo' } });
     if (pathname.endsWith('/me')) return r.fulfill({ json: { id: '1', name: 'Daniel' } });
     if (pathname.endsWith('/counters')) {
@@ -21,6 +24,7 @@ test('consulta páginas bajo demanda y encuentra tareas fuera de la primera pág
       return r.fulfill({ json: { total: 31, today: 31, pending: 31, completed: 0, overdue: 0 } });
     }
     if (pathname.endsWith('/plan')) return r.fulfill({ json: { subtasks: [] } });
+    if (pathname !== '/api/tasks/page') return r.abort();
     const q = searchParams.get('q');
     const index = Number(searchParams.get('page'));
     if (!q) pages.push(index);
@@ -33,10 +37,7 @@ test('consulta páginas bajo demanda y encuentra tareas fuera de la primera pág
       },
     });
   });
-  await page.goto('/login');
-  await page.fill('[name=email]', 'demo@example.com');
-  await page.fill('#clave', 'demo');
-  await page.click('button[type=submit]');
+  await loginDemo(page);
   const more = page.getByText('Mostrar más', { exact: true });
   await expect(more).toBeVisible();
   expect(pages).toEqual([0]);

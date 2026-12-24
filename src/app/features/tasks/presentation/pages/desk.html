@@ -1,0 +1,229 @@
+<app-shell
+  (paletteQuery)="store.lookup($event)"
+  [counts]="counts()"
+  [extras]="commands()"
+  [searchText]="query()"
+  (query)="query.set($event)"
+  [searchable]="view() !== 'estadisticas'"
+>
+  <div class="desk">
+    <section class="content" cdkDropListGroup>
+      <div class="desk-heading flex justify-between gap-2 items-center flex-wrap">
+        <div>
+          <h1>{{ titles[view()] }}</h1>
+          <p class="desk-date font-mono">
+            <svg lucideCalendarDays aria-hidden="true"></svg>
+            {{ date() }}
+          </p>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap">
+          <app-reminder-inbox
+            [items]="reminders.items()"
+            [count]="preferences().inAppNotifications ? reminders.due().length : 0"
+            [busy]="reminders.busy()"
+            [loading]="reminders.loading()"
+            [error]="reminders.error() || reminders.writeError()"
+            (refresh)="reminders.clearWriteError(); reminders.refresh()"
+            (dismiss)="reminders.dismiss($event)"
+          />
+          @if (view() !== 'tablero' && view() !== 'estadisticas') {
+            <select
+              class="priority-filter"
+              [class.filtered]="priority()"
+              [title]="priority() ? 'Prioridad: ' + priority() : 'Filtrar prioridad'"
+              aria-label="Filtrar prioridad"
+              #filter
+              (change)="priority.set(filter.value)"
+              [value]="priority()"
+            >
+              <option value="">Todas las prioridades</option>
+              @for (p of levels; track p) {
+                <option [value]="p">{{ priorities[p] }}</option>
+              }
+            </select>
+          }
+          @if (view() !== 'papelera' && view() !== 'estadisticas' && canCreate()) {
+            <button class="btn" (click)="create()">＋ Nueva tarea</button>
+          }
+        </div>
+      </div>
+      @if (catalog.projects().length || catalog.labels().length || projectId() || tag()) {
+        <app-scope-filters
+          [projects]="catalog.projects()"
+          [labels]="catalog.labelsForFilter()"
+          [projectId]="projectId()"
+          [tag]="tag()"
+          (changeScope)="scope($event.projectId, $event.tag)"
+        />
+      }
+      @if (catalog.catalogError()) {
+        <button class="self-start text-mint" (click)="catalog.loadCatalog()">
+          Reintentar cargar proyectos y etiquetas
+        </button>
+      }
+      @if (store.dateUndo(); as change) {
+        <div class="date-undo" role="status">
+          <span>«{{ change.title }}» se movió al {{ fullDate(change.destination) }}.</span>
+          <button class="text-mint" [disabled]="store.busy()" (click)="store.undoDate()">
+            Deshacer cambio de fecha
+          </button>
+          <button class="icon" aria-label="Cerrar aviso de fecha" (click)="store.dismissDateUndo()">
+            ×
+          </button>
+        </div>
+      }
+      @if (store.error()) {
+        <p role="alert">{{ store.error() }}</p>
+        <button class="btn" (click)="reload()">Reintentar</button>
+      } @else if (store.loading()) {
+        <app-loading-state
+          [kind]="
+            view() === 'tablero'
+              ? 'board'
+              : view() === 'calendario'
+                ? 'calendar'
+                : view() === 'estadisticas'
+                  ? 'stats'
+                  : 'list'
+          "
+        />
+      } @else if (
+        (view() === 'estadisticas' && !store.stats()?.total) ||
+        (view() === 'tablero' && !rows().length)
+      ) {
+        @if (!editing()) {
+          <app-empty-state [copy]="empty()" (activate)="emptyAction()" />
+        }
+      } @else if (view() === 'estadisticas') {
+        @if (store.stats(); as stats) {
+          <app-task-stats [data]="stats" />
+        }
+      } @else if (view() === 'tablero') {
+        <app-task-board
+          [tasks]="rows()"
+          [projects]="catalog.projects()"
+          [labels]="catalog.labels()"
+          [busy]="store.busy()"
+          [selected]="store.selected()"
+          (action)="onAction($event.task, $event.action)"
+        />
+      } @else {
+        @if (view() === 'calendario') {
+          <app-task-calendar
+            [(day)]="day"
+            [today]="today()"
+            [counts]="store.calendar()"
+            (reschedule)="store.reschedule($event.task, $event.date)"
+          />
+        }
+        @for (group of groups(); track group.name) {
+          <details
+            open
+            cdkDropList
+            cdkDropListSortingDisabled
+            [cdkDropListDisabled]="view() !== 'calendario'"
+          >
+            <summary>{{ group.name }} ({{ group.rows.length }})</summary>
+            @for (t of group.rows; track t.id) {
+              <app-task-list-item
+                [task]="t"
+                [calendar]="view() === 'calendario'"
+                [project]="catalog.project(t.projectId)"
+                [labels]="catalog.labels()"
+                [selected]="store.selected() === t.id"
+                [busy]="store.busy()"
+                [trash]="view() === 'papelera'"
+                (action)="onAction(t, $event)"
+                (restore)="store.change(t.id, 'restore')"
+                (move)="store.reschedule(t, $event)"
+              />
+            }
+          </details>
+        } @empty {
+          @if (!editing()) {
+            <app-empty-state [copy]="empty()" (activate)="emptyAction()" />
+          }
+        }
+      }
+      @if (store.more()) {
+        <button
+          class="btn btn-secondary self-center"
+          (click)="store.next()"
+          [disabled]="store.appending()"
+        >
+          {{ store.appending() ? 'Cargando…' : 'Mostrar más' }}
+        </button>
+      }
+    </section>
+    @if (editing() || store.current()) {
+      <aside>
+        <button class="icon close-panel" aria-label="Cerrar panel" (click)="pick(null)">×</button>
+        @if (editing(); as editor) {
+          <app-editor
+            [task]="editor.original"
+            [busy]="store.busy()"
+            [date]="editor.date"
+            [initialProjectId]="editor.projectId ?? ''"
+            [initialTag]="editor.tag ?? ''"
+            [projects]="catalog.projects()"
+            [labels]="catalog.labels()"
+            (cancelled)="editing.set(null)"
+            (save)="save($event)"
+          />
+        } @else if (store.current(); as t) {
+          <ng-template #actions>
+            <app-task-menu
+              [task]="t"
+              [selected]="store.selected() === t.id"
+              (action)="onAction(t, $event)"
+            />
+          </ng-template>
+          @if (t.editable !== false) {
+            <app-menu-button
+              class="panel-menu"
+              [panel]="actions"
+              [disabled]="store.busy()"
+              label="Acciones del panel"
+            />
+          }
+          <app-detail
+            [task]="t"
+            [project]="catalog.project(t.projectId)"
+            [labels]="catalog.labels()"
+            [items]="store.items()"
+            [busy]="store.busy()"
+            [reading]="store.reading()"
+            [(draftTitle)]="subtaskTitle"
+            (check)="store.checkSubtask(t.id, $event)"
+            (remove)="store.removeSubtask(t.id, $event.id)"
+            (add)="add(t.id, $event)"
+          />
+          @if (t.status === 'PENDING') {
+            <app-reminder-form
+              [dueDate]="t.dueDate"
+              [reminder]="reminders.forTask(t.id)"
+              [inApp]="preferences().inAppNotifications"
+              [email]="preferences().emailNotifications"
+              [busy]="reminders.busy() || store.busy()"
+              [error]="reminders.writeError() || reminders.error()"
+              (schedule)="reminders.schedule(t.id, $event)"
+              (dismiss)="reminders.dismiss($event)"
+            />
+          }
+        }
+      </aside>
+    }
+  </div>
+  <div class="removals" aria-live="polite">
+    @for (t of store.undo.pending(); track t.id) {
+      <app-undo-notice
+        [name]="t.title"
+        [busy]="store.busy()"
+        (undo)="store.change(t.id, 'restore')"
+        (pausedTimer)="store.undo.pause(t.id)"
+        (resumedTimer)="store.undo.resume(t.id)"
+        (dismiss)="store.undo.dismiss(t.id)"
+      />
+    }
+  </div>
+</app-shell>

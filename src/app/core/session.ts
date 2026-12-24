@@ -1,16 +1,30 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import {
+  HttpClient,
+  HttpContext,
+  HttpContextToken,
+  HttpErrorResponse,
+  HttpInterceptorFn,
+} from '@angular/common/http';
 import { Router } from '@angular/router';
+import { bindDrafts, clearDrafts, listDrafts, sessionKey as marker } from '../../pwa/drafts.js';
 import { catchError, firstValueFrom, from, switchMap, throwError } from 'rxjs';
 
 interface Access {
   accessToken: string;
 }
-const marker = 'tf-login';
 const options = { headers: { 'X-TaskFlow-Web': '1' } };
+const verifyingRenewal = new HttpContextToken(() => false);
 export interface Profile {
   id: string;
   name: string;
+}
+
+interface ActiveSession {
+  owner: string;
+  token?: string;
+  renewal?: Promise<string>;
+  restoring?: Promise<boolean>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -18,105 +32,185 @@ export class Session {
   private http = inject(HttpClient);
   private router = inject(Router);
 
-  private access?: string;
-  private renewal?: Promise<string>;
-  private restoring?: Promise<boolean>;
-  private generation = 0;
-  readonly profile = signal<Profile | null>(null);
-  get epoch() {
-    return this.generation;
+  private active?: ActiveSession;
+  private user = signal<Profile | null>(null);
+  readonly profile = this.user.asReadonly();
+
+  private get currentSession() {
+    return this.active && this.current(this.active) ? this.active : undefined;
   }
+
   get token() {
-    return this.access;
+    return this.currentSession?.token;
   }
+
+  get owner() {
+    return this.currentSession?.owner;
+  }
+
   constructor() {
-    window.addEventListener('storage', (event) => {
-      if (event.key === marker && this.profile()) {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== marker && event.key !== null) return;
+      if (this.active && !this.current(this.active)) {
+        clearDrafts(this.active.owner);
+        const signedIn = !!this.profile();
         this.reset();
-        void this.router.navigateByUrl('/login', { replaceUrl: true });
+        if (signedIn) this.openLogin();
       }
+    };
+    window.addEventListener('storage', sync);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('storage', sync));
+  }
+
+  private current(session: ActiveSession) {
+    return this.active === session && localStorage.getItem(marker) === session.owner;
+  }
+
+  private reset() {
+    this.active = undefined;
+    this.user.set(null);
+  }
+
+  private openLogin() {
+    // Offline the lazy login bundle may be unavailable. A fresh navigation
+    // removes the previous account's page and opens the public fallback.
+    void this.router.navigateByUrl('/login', { replaceUrl: true }).catch(() => {
+      if (!this.profile()) location.replace('/login');
     });
   }
-  private reset() {
-    this.generation++;
-    this.access = undefined;
-    this.profile.set(null);
-  }
+
   private exclusive<T>(action: () => Promise<T>): Promise<T> {
     return navigator.locks ? navigator.locks.request('taskflow-session', action) : action();
   }
+
   async login(email: string, password: string) {
-    await this.exclusive(async () => {
+    const session = await this.exclusive(async () => {
       const result = await firstValueFrom(
         this.http.post<Access>('/api/auth/login', { email, password }, options),
       );
       this.reset();
-      this.access = result.accessToken;
-      localStorage.setItem(marker, crypto.randomUUID());
+      const previous = localStorage.getItem(marker);
+      if (previous) clearDrafts(previous);
+      const owner = crypto.randomUUID();
+      localStorage.setItem(marker, owner);
+      this.active = { owner, token: result.accessToken };
+      return this.active;
     });
     try {
       await this.loadProfile();
+      if (!this.current(session)) throw new Error('Sesión finalizada');
     } catch (e) {
-      await this.logout();
+      if (this.current(session)) await this.logout();
       throw e;
     }
   }
+
   async loadProfile() {
-    const epoch = this.generation;
+    const session = this.active;
+    if (!session || !this.current(session)) return;
     const user = await firstValueFrom(this.http.get<Profile>('/api/users/me'));
-    if (this.access && epoch === this.generation) this.profile.set(user);
+    if (this.current(session)) {
+      if (this.profile() && this.profile()?.id !== user.id) {
+        this.clear();
+        throw new Error('Sesión finalizada');
+      }
+      try {
+        bindDrafts(session.owner, user.id);
+      } catch {
+        // A full browser storage quota must not prevent access to online tasks.
+      }
+      this.user.set(user);
+    }
   }
+
   restore() {
+    if (this.active && !this.current(this.active)) this.reset();
     if (this.profile()) return Promise.resolve(true);
-    if (!localStorage.getItem(marker)) return Promise.resolve(false);
-    return (this.restoring ??= this.resume().finally(() => {
-      this.restoring = undefined;
-    }));
+    const owner = localStorage.getItem(marker);
+    if (!owner) return Promise.resolve(false);
+    this.active ??= { owner };
+    const session = this.active;
+    session.restoring ??= this.resume(session).finally(() => {
+      session.restoring = undefined;
+    });
+    return session.restoring;
   }
-  private async resume() {
+
+  private async resume(session: ActiveSession) {
     try {
-      await this.rotate();
+      await this.rotate(session);
+      if (!this.current(session)) return false;
       await this.loadProfile();
-      return !!this.profile();
+      return this.current(session) && !!this.profile();
     } catch (e) {
-      this.reset();
-      if (e instanceof HttpErrorResponse && e.status === 401) localStorage.removeItem(marker);
+      if (this.current(session) && e instanceof HttpErrorResponse && e.status === 401) {
+        clearDrafts(session.owner);
+        localStorage.removeItem(marker);
+      }
+      if (this.active === session) this.reset();
       return false;
     }
   }
-  private rotate() {
-    const epoch = this.generation;
-    const owner = localStorage.getItem(marker);
-    return (this.renewal ??= this.exclusive(async () => {
-      if (!owner || localStorage.getItem(marker) !== owner || epoch !== this.generation)
-        throw new Error('Sesión finalizada');
+
+  private rotate(session: ActiveSession) {
+    session.renewal ??= this.exclusive(async () => {
+      if (!this.current(session)) throw new Error('Sesión finalizada');
       const result = await firstValueFrom(this.http.post<Access>('/api/auth/refresh', {}, options));
-      if (epoch !== this.generation || localStorage.getItem(marker) !== owner)
-        throw new Error('Sesión finalizada');
-      this.access = result.accessToken;
+      if (!this.current(session)) throw new Error('Sesión finalizada');
+      const previous = this.profile();
+      if (previous) {
+        // Do not replay queued writes if the refresh cookie now belongs to a
+        // different person, even if the browser's session marker survived.
+        const user = await firstValueFrom(
+          this.http.get<Profile>('/api/users/me', {
+            context: new HttpContext().set(verifyingRenewal, true),
+            headers: { Authorization: 'Bearer ' + result.accessToken },
+            timeout: 10000,
+          }),
+        );
+        if (!this.current(session)) throw new Error('Sesión finalizada');
+        if (user?.id !== previous.id) throw new HttpErrorResponse({ status: 401 });
+      }
+      session.token = result.accessToken;
       return result.accessToken;
     }).finally(() => {
-      this.renewal = undefined;
-    }));
+      session.renewal = undefined;
+    });
+    return session.renewal;
   }
-  async renew(token: string) {
-    if (!this.access) throw new Error('Sesión finalizada');
-    if (token !== this.access) return this.access;
-    const epoch = this.generation;
+
+  async renew(token: string, owner: string) {
+    const session = this.active;
+    if (!session?.token || session.owner !== owner || !this.current(session)) {
+      throw new Error('Sesión finalizada');
+    }
+    if (token !== session.token) return session.token;
     try {
-      return await this.rotate();
+      return await this.rotate(session);
     } catch (e) {
-      if (epoch === this.generation) this.clear();
+      if (this.current(session) && e instanceof HttpErrorResponse && e.status === 401) this.clear();
       throw e;
     }
   }
+
   clear() {
+    if (this.active && this.current(this.active)) {
+      clearDrafts(this.active.owner);
+      localStorage.removeItem(marker);
+    }
     this.reset();
-    localStorage.removeItem(marker);
-    void this.router.navigateByUrl('/login', { replaceUrl: true });
+    this.openLogin();
   }
+
   async logout() {
+    const session = this.active;
     await this.exclusive(async () => {
+      if (!session || !this.current(session)) return;
+      if (
+        listDrafts(session.owner).length &&
+        !confirm('Tienes tareas sin sincronizar. Si sales, se descartarán. ¿Salir de todos modos?')
+      )
+        return;
       this.clear();
       await firstValueFrom(this.http.post('/api/auth/logout', {}, options)).catch(() =>
         alert('Sesión local cerrada. No se pudo revocar la sesión en el servidor.'),
@@ -125,18 +219,31 @@ export class Session {
   }
 }
 
-export const bearer: HttpInterceptorFn = (req, next) => {
-  if (!req.url.startsWith('/api/') || req.url.startsWith('/api/auth/')) return next(req);
+/** Solo permite aplicar resultados a la vista y la sesión que iniciaron la operación. */
+export function injectSessionCheck() {
+  const scope = inject(DestroyRef);
   const session = inject(Session);
-  const epoch = session.epoch;
+  const owner = session.owner;
+  return () => !scope.destroyed && owner !== undefined && session.owner === owner;
+}
+
+export const bearer: HttpInterceptorFn = (req, next) => {
+  if (
+    req.context.get(verifyingRenewal) ||
+    !req.url.startsWith('/api/') ||
+    req.url.startsWith('/api/auth/')
+  )
+    return next(req);
+  const session = inject(Session);
+  const owner = session.owner;
   const token = session.token;
-  if (!token) return next(req);
+  if (!token || !owner) return next(req);
   const send = (value: string) =>
     next(req.clone({ setHeaders: { Authorization: 'Bearer ' + value } }));
   return send(token).pipe(
     catchError((e: HttpErrorResponse) =>
-      e.status === 401 && epoch === session.epoch
-        ? from(session.renew(token)).pipe(switchMap(send))
+      e.status === 401 && owner === session.owner
+        ? from(session.renew(token, owner)).pipe(switchMap(send))
         : throwError(() => e),
     ),
   );

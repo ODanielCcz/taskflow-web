@@ -1,0 +1,113 @@
+<app-shell [searchable]="false">
+  <div class="content max-w-5xl mx-auto">
+    <header class="flex flex-wrap justify-between items-center gap-3">
+      <h1>Historial</h1>
+      <div class="flex gap-2 items-center max-w-full">
+        @if (taskId()) {
+          <a routerLink="/historial" class="text-mint underline">Ver toda la actividad</a>
+        } @else {
+          <select
+            #filter
+            class="field"
+            aria-label="Filtrar historial por proyecto"
+            [value]="projectId() || ''"
+            (change)="select(filter.value)"
+          >
+            <option value="" [selected]="!projectId()">Toda la actividad</option>
+            @if (projectId() && !catalog.project(projectId())) {
+              <option disabled selected [value]="projectId()">Proyecto seleccionado</option>
+            }
+            @for (project of catalog.projects(); track project.id) {
+              <option [value]="project.id" [selected]="project.id === projectId()">
+                {{ project.name
+                }}{{ project.role !== 'OWNER' ? ' · ' + (project.ownerName || 'Compartido') : '' }}
+              </option>
+            }
+          </select>
+        }
+        <button
+          type="button"
+          class="icon text-muted"
+          (click)="refresh()"
+          [disabled]="history.loading()"
+          aria-label="Actualizar historial"
+          title="Actualizar"
+        >
+          <svg lucideRefreshCw class="size-5"></svg>
+        </button>
+      </div>
+    </header>
+    @if (taskId()) {
+      <p class="text-muted">Actividad de la tarea seleccionada</p>
+    }
+    @if (catalog.catalogError()) {
+      <p role="alert" class="text-danger">No se pudo cargar la lista de proyectos.</p>
+    }
+    @if (history.items().length) {
+      <ol aria-label="Actividad reciente">
+        @for (entry of history.items(); track entry.id) {
+          <li>
+            <div class="change">
+              <p>
+                <strong>{{ entry.actorName || 'Cuenta eliminada' }}</strong>
+                {{ events[entry.event] || 'actualizó' }}
+              </p>
+              @if (entry.taskId && !taskId()) {
+                <a
+                  class="text-mint font-medium"
+                  routerLink="/historial"
+                  [queryParams]="{ taskId: entry.taskId }"
+                  >{{ entry.title }}</a
+                >
+              } @else if (!entry.taskId && !projectId() && entry.projectId) {
+                <a
+                  class="text-mint font-medium"
+                  routerLink="/historial"
+                  [queryParams]="{ projectId: entry.projectId }"
+                  >{{ entry.title }}</a
+                >
+              } @else {
+                <span class="font-medium">{{ entry.title }}</span>
+              }
+              @if (detail(entry); as note) {
+                <span class="text-muted text-sm">{{ note }}</span>
+              }
+              @if (entry.taskId && !projectId() && catalog.project(entry.projectId); as project) {
+                <a
+                  class="text-muted text-sm"
+                  routerLink="/historial"
+                  [queryParams]="{ projectId: project.id }"
+                  >{{ project.name }}</a
+                >
+              }
+            </div>
+            <time [attr.datetime]="entry.occurredAt" [title]="calendar.timeZone()">{{
+              calendar.instant(entry.occurredAt)
+            }}</time>
+          </li>
+        }
+      </ol>
+    } @else if (history.loading()) {
+      <app-loading-state kind="list" label="Cargando actividad…" />
+    } @else if (!history.error()) {
+      <p class="text-muted">Todavía no hay actividad para mostrar.</p>
+    }
+    @if (history.error()) {
+      <p role="alert" class="text-danger">{{ history.error() }}</p>
+      <button
+        class="btn btn-secondary self-start"
+        (click)="history.more() ? history.next() : refresh()"
+      >
+        Reintentar
+      </button>
+    } @else if (history.more()) {
+      <button
+        class="btn btn-secondary self-center"
+        (click)="history.next()"
+        [disabled]="history.loading()"
+      >
+        {{ history.loading() ? 'Cargando…' : 'Mostrar más' }}
+      </button>
+    }
+  </div>
+</app-shell>

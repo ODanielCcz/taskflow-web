@@ -1,0 +1,270 @@
+import { levels, priorities } from '../priorities';
+import { LoadingState } from '@shared/ui/molecules/loading-state';
+import { fullDate, localDay } from '@shared/calendar';
+import { LocalCalendar } from '@shared/local-calendar';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  effect,
+  untracked,
+  signal,
+  linkedSignal,
+} from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { Preferences } from '@core/preferences';
+import { ReminderInbox } from '@features/reminders/presentation/organisms/reminder-inbox';
+import { ReminderForm } from '@features/reminders/presentation/organisms/reminder-form';
+import { ReminderStore } from '@features/reminders/state/reminder-store';
+import { OfflineDrafts } from '@core/offline';
+import { TaskCatalog } from '../../state/task-catalog';
+import { ScopeFilters } from '../molecules/scope-filters';
+import { Command } from '@shared/ui/organisms/command-palette';
+import { EmptyState } from '@shared/ui/molecules/empty-state';
+import { UndoNotice } from '@shared/ui/molecules/undo-notice';
+import { emptyCopy, noMatches } from './empty-copy';
+
+import { TaskAction, TaskMenu } from '../molecules/task-menu';
+import { MenuButton } from '@shared/ui/atoms/menu-button';
+import { LucideCalendarDays } from '@lucide/angular';
+import { Shell } from '@shared/ui/templates/shell';
+import { Editor } from '../organisms/editor';
+import { Detail } from '../organisms/detail';
+import { TaskCalendar } from '../organisms/task-calendar';
+import { TaskBoard } from '../organisms/task-board';
+import { TaskStats } from '../organisms/task-stats';
+import { TaskListItem } from '../organisms/task-list-item';
+import { TaskStore } from '../../state/task-store';
+import { taskProviders } from '../../providers';
+import { canCreateIn } from '../../domain/assignment';
+import { Draft, Task } from '../../domain/task';
+import { sections, listingFor, newTaskDate } from './presentation';
+import { titles, View } from '@core/navigation';
+
+@Component({
+  selector: 'app-desk',
+  imports: [
+    CdkDropList,
+    CdkDropListGroup,
+    ScopeFilters,
+    ReminderInbox,
+    ReminderForm,
+    LoadingState,
+    EmptyState,
+    UndoNotice,
+    TaskMenu,
+    MenuButton,
+    LucideCalendarDays,
+    Shell,
+    Editor,
+    Detail,
+    TaskListItem,
+    TaskBoard,
+    TaskCalendar,
+    TaskStats,
+  ],
+  providers: taskProviders,
+  templateUrl: './desk.html',
+  styleUrl: './desk.css',
+})
+export class Desk {
+  view = input.required<View>();
+  readonly store = inject(TaskStore);
+  readonly catalog = inject(TaskCatalog);
+  readonly reminders = inject(ReminderStore);
+  readonly preferences = inject(Preferences).value;
+  private readonly offline = inject(OfflineDrafts);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  readonly projectId = computed(() => this.params().get('projectId') ?? '');
+  readonly tag = computed(() => this.params().get('tag') ?? '');
+  readonly canCreate = computed(() => {
+    const id = this.projectId();
+    if (!id || id === 'none') return true;
+    return canCreateIn(this.catalog.project(id));
+  });
+  readonly fullDate = fullDate;
+  readonly subtaskTitle = linkedSignal({ source: this.store.selected, computation: () => '' });
+  titles = titles;
+  priorities = priorities;
+  levels = levels;
+  readonly today = inject(LocalCalendar).today;
+  readonly date = computed(() =>
+    localDay(this.today()).toLocaleDateString('es-MX', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    }),
+  );
+  readonly day = linkedSignal<string, string>({
+    source: this.today,
+    computation: (today, previous) =>
+      previous && previous.value !== previous.source ? previous.value : today,
+  });
+  query = signal('');
+  priority = signal('');
+  editing = signal<{ original?: Task; date: string; projectId?: string; tag?: string } | null>(
+    null,
+  );
+  rows = this.store.rows;
+  private readonly request = computed(() =>
+    listingFor(this.view(), {
+      today: this.today(),
+      day: this.day(),
+      query: this.query(),
+      priority: this.priority(),
+      projectId: this.projectId(),
+      tag: this.tag(),
+    }),
+  );
+  constructor() {
+    effect(() => {
+      const denied = this.store.unavailable();
+      if (denied && untracked(this.editing)?.original?.id === denied.id) this.editing.set(null);
+    });
+    effect(() => {
+      this.store.changed();
+      this.offline.revision();
+      untracked(() => {
+        void this.catalog.loadCatalog();
+        void this.reminders.refresh();
+      });
+    });
+    let last = '';
+    effect((cleanup) => {
+      this.offline.revision();
+      const request = this.request();
+      const search = request.filter.q ?? '';
+      if (search && last !== search) {
+        const timer = setTimeout(() => {
+          last = search;
+          void this.store.load(request);
+        }, 250);
+        cleanup(() => clearTimeout(timer));
+      } else {
+        last = search;
+        untracked(() => void this.store.load(request));
+      }
+    });
+  }
+  counts = computed<Record<string, number | undefined>>(() => {
+    const stats = this.store.stats();
+    if (!stats) return {};
+    return {
+      hoy: stats.today,
+      tareas: stats.total,
+      proximas: stats.upcoming,
+      completadas: stats.completed,
+      papelera: stats.trash,
+    };
+  });
+  groups = computed(() =>
+    sections(
+      this.rows().filter((t) => this.view() !== 'calendario' || t.dueDate === this.day()),
+      this.view(),
+      this.today(),
+    ).filter((g) => g.rows.length),
+  );
+  private router = inject(Router);
+  filtered = computed(
+    () => !!(this.query().trim() || this.priority() || this.projectId() || this.tag()),
+  );
+  empty = computed(() => (this.filtered() ? noMatches : emptyCopy[this.view()]));
+  commands = computed<Command[]>(() => {
+    if (this.editing()) return [];
+    const actions: Command[] = [];
+    if (this.filtered())
+      actions.push({ label: 'Limpiar filtros', group: 'Acción', run: () => this.resetFilters() });
+    if (this.view() !== 'papelera') {
+      if (this.canCreate())
+        actions.push({
+          label: 'Nueva tarea',
+          keywords: 'crear añadir',
+          group: 'Acción',
+          run: () => this.create(),
+        });
+      for (const t of this.store.options())
+        actions.push({
+          label: t.title,
+          group: 'Tarea',
+          keywords: [t.description, t.category, ...t.tags].join(' '),
+          run: () => void this.store.select(t.id, t),
+        });
+    }
+    return actions;
+  });
+  scope(projectId: string, tag: string) {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { projectId: projectId || null, tag: tag || null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+  resetFilters() {
+    if (this.projectId() || this.tag()) this.scope('', '');
+    this.query.set('');
+    this.priority.set('');
+  }
+  emptyAction() {
+    if (this.filtered()) this.resetFilters();
+    else if (['papelera', 'completadas'].includes(this.view()))
+      void this.router.navigateByUrl('/tareas');
+    else this.create();
+  }
+  reload() {
+    void this.store.load(this.request());
+  }
+  pick(id: string | null) {
+    this.reminders.clearWriteError();
+    this.editing.set(null);
+    void this.store.select(id);
+  }
+  onAction(task: Task, action: TaskAction) {
+    if (this.store.busy() || (task.editable === false && action.kind !== 'open')) return;
+    switch (action.kind) {
+      case 'open':
+        this.pick(task.id);
+        break;
+      case 'edit':
+        this.editTask(task);
+        break;
+      case 'priority':
+        void this.store.move(task, action.level);
+        break;
+      case 'complete':
+      case 'trash':
+        void this.store.change(task.id, action.kind);
+        break;
+    }
+  }
+  editTask(task: Task) {
+    if (this.store.selected() !== task.id) this.pick(task.id);
+    this.editing.set({ original: task, date: task.dueDate ?? '' });
+  }
+  create() {
+    if (!this.canCreate()) return;
+    this.store.newDraft();
+    this.pick(null);
+    this.editing.set({
+      date: newTaskDate(this.view(), this.today(), this.day()),
+      projectId: this.projectId() === 'none' ? '' : this.projectId(),
+      tag: this.tag(),
+    });
+  }
+  async save(d: Draft) {
+    const editor = this.editing();
+    if (editor && (await this.store.save(d, editor.original)) && editor === this.editing()) {
+      this.editing.set(null);
+    }
+  }
+  async add(id: string, title: string) {
+    const saved = await this.store.addSubtask(id, title);
+    if (saved && this.store.selected() === id && title === this.subtaskTitle()) {
+      this.subtaskTitle.set('');
+    }
+  }
+}

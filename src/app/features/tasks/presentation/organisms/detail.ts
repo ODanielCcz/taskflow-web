@@ -1,0 +1,105 @@
+import { RouterLink } from '@angular/router';
+import { Label } from '@features/labels/domain/label';
+import { Project } from '@features/projects/domain/project';
+import { TaskLabels } from '../molecules/task-labels';
+import { priorities } from '../priorities';
+import { LoadingState } from '@shared/ui/molecules/loading-state';
+import { Component, computed, input, model, output } from '@angular/core';
+import { LucideBriefcase } from '@lucide/angular';
+import { Item, Task } from '../../domain/task';
+
+@Component({
+  selector: 'app-detail',
+  imports: [LoadingState, LucideBriefcase, RouterLink, TaskLabels],
+  template: ` @let t = task();
+    <section class="stack">
+      <h2>{{ t.title }}</h2>
+      <div class="flex flex-wrap gap-2">
+        <span class="badge inline-flex gap-2 items-center"
+          ><svg lucideBriefcase class="size-4"></svg>{{ t.category || 'Sin categoría' }}</span
+        >
+        @if (t.priority !== 'NORMAL') {
+          <span class="badge">{{ priorities[t.priority] }}</span>
+        }
+        @if (t.recurrence) {
+          <span class="badge">{{ rules[t.recurrence] }}</span>
+        }
+        @if (t.editable === false) {
+          <span class="badge">Solo lectura</span>
+        }
+        <app-task-labels [tags]="t.tags" [project]="project()" [labels]="labels()" />
+      </div>
+      <p class="whitespace-pre-line">{{ t.description }}</p>
+      <a class="text-mint" routerLink="/historial" [queryParams]="{ taskId: t.id }"
+        >Ver historial de la tarea</a
+      >
+      <hr />
+      @if (reading()) {
+        <app-loading-state kind="detail" label="Cargando subtareas…" />
+      }
+      @for (i of items(); track i.id) {
+        <div class="flex items-center gap-3">
+          <label class="flex gap-3 flex-1"
+            ><input
+              type="checkbox"
+              class="check shrink-0"
+              [checked]="i.done"
+              [disabled]="busy() || t.editable === false"
+              (click)="$event.preventDefault(); check.emit(i)"
+            />{{ i.title }}</label
+          >
+          @if (t.editable !== false) {
+            <button
+              class="icon"
+              [attr.aria-label]="'Eliminar ' + i.title"
+              [disabled]="busy()"
+              (click)="remove.emit(i)"
+            >
+              ×
+            </button>
+          }
+        </div>
+      }
+      @if (items().length) {
+        <div class="flex items-center gap-4">
+          <progress
+            aria-label="Avance"
+            class="flex-1 accent-mint"
+            [value]="done()"
+            [max]="items().length"
+          ></progress
+          >{{ done() }}/{{ items().length }}
+        </div>
+      }
+      @if (t.editable !== false) {
+        <form class="flex gap-2" (submit)="$event.preventDefault(); add.emit(draftTitle())">
+          <input
+            class="field min-w-0"
+            placeholder="Nueva subtarea"
+            aria-label="Nueva subtarea"
+            required
+            maxlength="150"
+            [value]="draftTitle()"
+            (input)="draftTitle.set(title.value)"
+            #title
+          /><button class="btn btn-secondary" [disabled]="busy()">Añadir</button>
+        </form>
+      }
+    </section>`,
+})
+export class Detail {
+  readonly project = input<Project>();
+  readonly labels = input<readonly Label[]>([]);
+  protected readonly rules = { DAILY: 'Cada día', WEEKLY: 'Cada semana', MONTHLY: 'Cada mes' };
+  task = input.required<Task>();
+  items = input.required<Item[]>();
+  reading = input(false);
+  busy = input(false);
+
+  readonly draftTitle = model.required<string>();
+  readonly add = output<string>();
+  remove = output<Item>();
+  check = output<Item>();
+  priorities = priorities;
+  done = computed(() => this.items().filter((i) => i.done).length);
+}

@@ -1,0 +1,51 @@
+.board {
+  display: flex;
+  gap: 12px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.board section {
+  flex: 1;
+  min-width: 155px;
+  min-height: 260px;
+  padding: 10px;
+  border-top: 2px solid var(--color-mint);
+}
+
+.card {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  min-height: 48px;
+  background: var(--color-panel);
+  width: 100%;
+  padding: 5px;
+  text-align: left;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.card:hover {
+  border-color: var(--color-mint);
+}
+
+.card > button {
+  padding: 6px;
+  cursor: grab;
+}
+
+.card small {
+  white-space: normal;
+}
+
+@media (max-width: 540px) {
+  .board {
+    flex-direction: column;
+  }
+  .board section {
+    min-height: 100px;
+  }
+}

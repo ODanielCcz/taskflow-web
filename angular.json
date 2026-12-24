@@ -24,6 +24,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "drafts.js",
+                "input": "src/pwa",
+                "output": "/"
               }
             ],
             "styles": ["src/styles.css"]

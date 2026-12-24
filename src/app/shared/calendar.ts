@@ -27,7 +27,10 @@ export function monthName(value: string) {
 export function fullDate(value: string) {
   return localDay(value).toLocaleDateString('es-MX', { dateStyle: 'long' });
 }
-export function monthCells(value: string) {
+export function weekOffset(date: Date, firstDayOfWeek: 0 | 1 = 1) {
+  return (date.getDay() + 7 - firstDayOfWeek) % 7;
+}
+export function monthCells(value: string, firstDayOfWeek: 0 | 1 = 1) {
   const d = localDay(value);
   d.setDate(1);
   const month = d.getMonth();
@@ -36,9 +39,14 @@ export function monthCells(value: string) {
     cells.push({
       id: key(d),
       n: d.getDate(),
-      start: d.getDate() === 1 ? ((d.getDay() + 6) % 7) + 1 : null,
+      start: d.getDate() === 1 ? weekOffset(d, firstDayOfWeek) + 1 : null,
     });
     d.setDate(d.getDate() + 1);
   }
   return cells;
+}
+export function shortDate(date: string | null) {
+  return date
+    ? localDay(date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
+    : 'Sin fecha';
 }

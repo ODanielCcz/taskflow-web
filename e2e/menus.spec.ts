@@ -1,3 +1,4 @@
+import { deskDefaults, loginDemo } from './workspace';
 import { test, expect } from '@playwright/test';
 test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', async ({ page: p }) => {
   const date = (d: number) => new Date(Date.now() + d * 86400000).toLocaleDateString('sv-SE');
@@ -17,10 +18,23 @@ test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', asyn
     category: 'Trabajo',
     tags: [],
   }));
+  let theme = 'dark';
   await p.route('**/api/**', (r) => {
     const path = new URL(r.request().url()).pathname;
-    if (path.endsWith('/1/plan') && r.request().method() === 'PUT') {
-      tasks[0].priority = r.request().postDataJSON().priority;
+    if (path === '/api/users/me/preferences/theme') {
+      expect(r.request().method()).toBe('PATCH');
+      expect(r.request().postDataJSON()).toEqual({ theme: 'light' });
+      theme = r.request().postDataJSON().theme;
+    }
+    if (path.startsWith('/api/users/me/preferences')) {
+      return r.fulfill({ json: { ...deskDefaults('/api/users/me/preferences'), theme } });
+    }
+    const fallback = deskDefaults(path);
+    if (fallback) return r.fulfill({ json: fallback });
+    if (path.endsWith('/1/priority') && r.request().method() === 'PATCH') {
+      const task = tasks.find(({ id }) => id === '1');
+      if (!task) return r.fulfill({ status: 404 });
+      task.priority = r.request().postDataJSON().priority;
       return r.fulfill({ status: 204 });
     }
     return r.fulfill({
@@ -46,10 +60,7 @@ test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', asyn
     });
   });
 
-  await p.goto('/login');
-  await p.fill('[name=email]', 'demo@example.com');
-  await p.fill('#clave', 'demo');
-  await p.click('button[type=submit]');
+  await loginDemo(p);
   const trigger = p.getByRole('button', { name: 'Acciones de Revisar la API' });
   const item = (name: string) => p.getByRole('menuitem', { name, exact: true });
   await trigger.focus();

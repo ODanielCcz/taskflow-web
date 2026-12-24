@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101217" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Sin conexión · TaskFlow</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        background: #101217;
+        color: #f5f3ed;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 32rem;
+        padding: clamp(1.2rem, 5vw, 3rem);
+      }
+      header,
+      li {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      header {
+        font-size: 1.5rem;
+        font-weight: bold;
+      }
+      h1 {
+        margin: 3rem 0 0;
+        font-size: clamp(1.75rem, 7vw, 2.25rem);
+        letter-spacing: -0.04em;
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin-top: 2rem;
+      }
+      p {
+        color: #b6b8c2;
+      }
+      input,
+      button {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+        font: inherit;
+      }
+      input {
+        display: block;
+        width: 100%;
+        border: 1px solid #777f8c;
+        background: #191c24;
+        margin: 0.5rem 0 1rem;
+      }
+      button {
+        background: #7de2b2;
+        color: #101217;
+        border: none;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      ul {
+        padding: 0;
+      }
+      li {
+        justify-content: space-between;
+        border-bottom: 1px solid #30343d;
+        overflow-wrap: anywhere;
+      }
+      li button {
+        background: transparent;
+        color: #fca5a5;
+        flex-shrink: 0;
+      }
+      a {
+        color: #7de2b2;
+      }
+      :focus-visible {
+        outline: 2px solid #7de2b2;
+        outline-offset: 3px;
+      }
+    </style>
+    <script type="module" src="/offline.js"></script>
+  </head>
+  <body>
+    <header><img src="/icons/taskflow-192.png" alt="" width="44" height="44" />TaskFlow</header>
+    <h1>Sin conexión</h1>
+    <p id="status" role="status">Conéctate a Internet para volver a TaskFlow.</p>
+    <main hidden>
+      <form>
+        <label for="title">Nuevo borrador</label>
+        <input type="text" id="title" required maxlength="150" autocomplete="off" />
+        <button type="submit">Guardar sin conexión</button>
+      </form>
+      <h2>Pendientes de sincronizar</h2>
+      <ul aria-live="polite"></ul>
+      <p>
+        Los títulos se guardan en este dispositivo. Se eliminarán al cambiar o cerrar la sesión.
+      </p>
+    </main>
+    <a href="/inicio">Volver a TaskFlow</a>
+  </body>
+</html>

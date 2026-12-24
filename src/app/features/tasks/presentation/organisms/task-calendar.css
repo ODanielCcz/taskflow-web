@@ -1,0 +1,29 @@
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.calendar button {
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  min-height: 48px;
+}
+
+.calendar button.active {
+  border-color: var(--color-mint);
+}
+
+.calendar button.cdk-drop-list-receiving {
+  border-style: dashed;
+}
+
+.calendar button.cdk-drop-list-dragging {
+  outline: 2px solid var(--color-mint);
+  background: color-mix(in srgb, var(--color-mint) 12%, transparent);
+}
+
+.calendar button:hover {
+  background: var(--color-panel);
+}

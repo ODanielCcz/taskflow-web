@@ -16,7 +16,10 @@ jobs:
       - run: npm run lint
       - run: node --test checks/layers.test.mjs
       - run: npm test -- --watch=false
-      - run: npm run build
+      - run: npm run build -- --stats-json
+      - run: node --test checks/lazy-routes.mjs
+      - name: Probar la PWA instalada y la reconexión
+        run: node --test checks/pwa.mjs
       - run: docker build -t taskflow-web .
       - name: Validar rutas de Angular en Nginx
         run: |
@@ -30,4 +33,4 @@ jobs:
           docker logs web
           exit 1
       - name: Pruebas de navegador con API simulada
-        run: npx playwright test --grep-invert 'registro, sesión, tareas y cuenta' --workers=1
+        run: npx playwright test --grep-invert 'registro, sesión, tareas y cuenta|API real' --workers=1

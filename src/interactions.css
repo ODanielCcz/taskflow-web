@@ -11,8 +11,9 @@
   background: var(--color-panel);
   border: 1px solid var(--color-line);
   border-radius: 12px;
-  box-shadow: 0 14px 38px #0003,
-  0 2px 6px #0002;
+  box-shadow:
+    0 14px 38px #0003,
+    0 2px 6px #0002;
 }
 
 .action-menu hr {
@@ -88,27 +89,9 @@
   gap: clamp(5px, 1vw, 14px);
 }
 
-.frame .card {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 5px;
-  cursor: default;
-}
-
-.frame .card > button {
-  padding: 6px;
-  cursor: grab;
-}
-
-.frame .card:hover,
 .frame .entry:focus-within,
 .bar .finder:focus-within {
   border-color: var(--color-mint);
-}
-
-.frame .card small {
-  white-space: normal;
 }
 
 .panel-menu {
@@ -176,10 +159,11 @@
   .action-menu :is(button, a),
   .frame .calendar button,
   .frame .btn {
-    transition: background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    transform 120ms ease;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 120ms ease;
   }
 
   .frame :is(.btn, .icon, .check):enabled:active {
@@ -196,7 +180,7 @@
   }
 
   app-shell aside {
-    animation: tf-panel 180ms ease-out;
+    animation: tf-fade 180ms ease-out;
   }
 
   .toast {
@@ -211,12 +195,5 @@
 @keyframes tf-fade {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes tf-panel {
-  from {
-    opacity: 0;
-    translate: 10px 0;
   }
 }

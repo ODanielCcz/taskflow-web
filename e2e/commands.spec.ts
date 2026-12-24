@@ -1,3 +1,4 @@
+import { deskDefaults, loginDemo } from './workspace';
 import { test, expect } from '@playwright/test';
 test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
   const t = {
@@ -13,6 +14,8 @@ test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
   await page.route('**/api/**', (r) => {
     const request = r.request(),
       path = new URL(request.url()).pathname;
+    const fallback = deskDefaults(path);
+    if (fallback) return r.fulfill({ json: fallback });
     if (path === '/api/tasks/1' && request.method() === 'DELETE') {
       removed = true;
       return r.fulfill({ status: 204 });
@@ -41,10 +44,7 @@ test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
                 },
     });
   });
-  await page.goto('/login');
-  await page.fill('[name=email]', 'demo@example.com');
-  await page.fill('#clave', 'demo');
-  await page.click('button[type=submit]');
+  await loginDemo(page);
   const row = page.getByRole('button', { name: t.title, exact: true });
   const field = page.getByLabel('Buscar en esta vista');
   await expect(row).toBeVisible();

@@ -12,7 +12,11 @@ export class QueryCache {
   invalidate() {
     this.buckets = new WeakMap();
   }
-  read<T>(key: string, load: () => Promise<T>): Promise<T> {
+  read<T>(
+    key: string,
+    load: () => Promise<T>,
+    reusable: (value: T) => boolean = () => true,
+  ): Promise<T> {
     const profile = this.session.profile();
     if (!profile) return load();
     const cache = this.buckets.get(profile) ?? new Map<string, Entry>();
@@ -21,10 +25,19 @@ export class QueryCache {
     if (entry && entry.until > Date.now()) return entry.response as Promise<T>;
     cache.delete(key);
     if (cache.size >= 48) cache.delete(cache.keys().next().value!);
-    const response = load().catch((e) => {
+    const forget = () => {
       if (cache.get(key)?.response === response) cache.delete(key);
-      throw e;
-    });
+    };
+    // A result can be shared by concurrent callers without retaining it for a later visit.
+    const response = load()
+      .then((value) => {
+        if (!reusable(value)) forget();
+        return value;
+      })
+      .catch((error: unknown) => {
+        forget();
+        throw error;
+      });
     cache.set(key, { until: Date.now() + 15000, response });
     return response;
   }
