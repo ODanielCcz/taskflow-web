@@ -25,6 +25,9 @@ if ($Action -ne 'up') {
     return
 }
 
+if (!(Test-Path (Join-Path $root '.local/blackbox.yaml') -PathType Leaf)) {
+    throw 'Falta el certificado público de la sonda HTTPS. Revisa cert.pem antes de iniciar.'
+}
 # The observability services read their configuration as unprivileged users.
 if (!$IsWindows) {
     chmod -R a+rX "$PSScriptRoot/grafana" "$PSScriptRoot/dashboards" "$PSScriptRoot/prometheus.yml" "$PSScriptRoot/alerts" "$PSScriptRoot/observability"

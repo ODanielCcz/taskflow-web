@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.sql.Timestamp
+import java.time.Instant
 import java.util.UUID
 
 @Repository
@@ -67,7 +69,8 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
 
     // A delayed authorization cannot overtake a cancellation or a newer worker.
     override fun begin(reservation: Reservation) = db.update(
-        """UPDATE notification_delivery SET state='SENDING', attempts=attempts+1, trace_parent=coalesce(?,trace_parent),
+        """UPDATE notification_delivery SET state='SENDING', attempts=attempts+1, permission_deferred=false,
+               trace_parent=coalesce(?,trace_parent),
                lease_until=clock_timestamp()+interval '2 minutes', updated_at=clock_timestamp()
            WHERE reminder_id=? AND token=? AND state='RESERVED' AND lease_until>clock_timestamp()
              AND due_at BETWEEN clock_timestamp()-interval '15 minutes' AND clock_timestamp()""",
@@ -76,10 +79,11 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
 
     override fun withhold(reservation: Reservation, permission: Authorization): DeliveryState {
         val unavailable = permission == Authorization.Unavailable
-        val defer = permission == Authorization.Defer && reservation.attempt == 1
+        val deferred = permission == Authorization.Defer
+        val pending = unavailable || (deferred && reservation.attempt == 1)
         val state = db.queryForList(
             """UPDATE notification_delivery SET token=NULL, lease_until=NULL, updated_at=clock_timestamp(),
-                   trace_parent=coalesce(?,trace_parent),
+                   trace_parent=coalesce(?,trace_parent), permission_deferred=coalesce(?,permission_deferred),
                    next_attempt_at=least(statement_timestamp()+? * interval '1 second',due_at+interval '15 minutes'),
                    state=CASE
                        WHEN due_at<=statement_timestamp()-interval '15 minutes'
@@ -88,8 +92,8 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
                        WHEN ? THEN 'PENDING'
                        ELSE 'SKIPPED' END
                WHERE reminder_id=? AND token=? AND state='RESERVED' RETURNING state""",
-            String::class.java, Telemetry.currentParent(), if (unavailable) 5 else 60, unavailable, unavailable || defer,
-            reservation.id, reservation.token,
+            String::class.java, Telemetry.currentParent(), if (unavailable) null else deferred,
+            if (unavailable) 5 else 60, unavailable, pending, reservation.id, reservation.token,
         ).singleOrNull() ?: return DeliveryState.STALE
         return when (state) {
             "PENDING", "RETRY" -> if (unavailable) DeliveryState.UNAVAILABLE else DeliveryState.DEFERRED
@@ -97,10 +101,14 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
         }
     }
 
-    override fun finish(reservation: Reservation, decision: DeliveryDecision) = db.update(
-        """UPDATE notification_delivery SET state=?, token=NULL, lease_until=NULL, updated_at=clock_timestamp(),
-               next_attempt_at=clock_timestamp()+? * interval '1 second'
-           WHERE reminder_id=? AND token=? AND state='SENDING'""",
-        decision.state.name, decision.delay?.seconds ?: 0L, reservation.id, reservation.token,
-    ) == 1
+    override fun finish(reservation: Reservation, decision: DeliveryDecision, smtpAcceptedAt: Instant?): Boolean {
+        require((decision.state == DeliveryState.SENT) == (smtpAcceptedAt != null))
+        return db.update(
+            """UPDATE notification_delivery SET state=?, smtp_accepted_at=?, token=NULL, lease_until=NULL,
+                   updated_at=clock_timestamp(), next_attempt_at=clock_timestamp()+? * interval '1 second'
+               WHERE reminder_id=? AND token=? AND state='SENDING'""",
+            decision.state.name, smtpAcceptedAt?.let(Timestamp::from), decision.delay?.seconds ?: 0L,
+            reservation.id, reservation.token,
+        ) == 1
+    }
 }

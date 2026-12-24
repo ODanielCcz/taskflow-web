@@ -17,6 +17,8 @@ Parte de [notification](src/main/kotlin/com/danidev/taskflow/notification). Los 
 
 ## Observabilidad
 
+[V4](src/main/resources/db/migration/V4__delivery_timing.sql) guarda la aceptación observada al terminar SMTP. [La lectura de puntualidad](src/main/kotlin/com/danidev/taskflow/notification/infrastructure/adapter/output/persistence/ReminderWindowQuery.kt) clasifica cada entrega una vez por ventana. [El panel de servicio](../../docs/operations/objetivos-servicio.md) usa una sola muestra reciente aunque existan varias réplicas.
+
 [V3](src/main/resources/db/migration/V3__trace_delivery_attempts.sql) conserva el contexto de la programación hasta que el trabajador reserva el aviso. `DeliveryClaim` lleva esos datos fuera del dominio. El adaptador de métricas abre un tramo para cada intento y los adaptadores de HTTP y SMTP registran el resultado. El recibo recupera el contexto por la clave externa de la entrega. Los [límites entre adaptadores](../../docs/architecture/trazas-adaptadores.md) y las [alertas](../../docs/operations/metricas-alertas.md) permiten diferenciar una espera de autorización, un rechazo SMTP y un recibo pendiente.
 
 ## Ejecutar y verificar

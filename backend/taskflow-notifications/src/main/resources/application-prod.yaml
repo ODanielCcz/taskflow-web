@@ -4,5 +4,7 @@ server:
 management:
   server.port: 9091
   endpoint.health.probes.add-additional-paths: true
+  # The service cannot read or write its own state while PostgreSQL is unavailable.
+  endpoint.health.group.readiness.include: readinessState,db
 logging:
   structured.format.console: ecs

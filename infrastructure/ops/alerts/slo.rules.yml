@@ -1,0 +1,150 @@
+groups:
+  - name: taskflow-slo
+    rules:
+      # Las vistas y las alertas usan los mismos objetivos locales.
+      - record: taskflow:https_target:ratio
+        expr: vector(0.999)
+      - record: taskflow:reminder_target:ratio
+        expr: vector(0.99)
+
+      # up=0 es un fallo. Si up=1, se exige un resultado de ese mismo sondeo.
+      - record: taskflow:https_probe:success
+        expr: |
+          (
+            max(up{job="taskflow-https"} == 0)
+            or max(probe_success{job="taskflow-https"}
+              and (timestamp(probe_success{job="taskflow-https"}) == timestamp(up{job="taskflow-https"})))
+          ) and (max(timestamp(up{job="taskflow-https"})) > time() - 30)
+
+      # Contar muestras originales evita repetir el último valor al reiniciar Prometheus.
+      # Un scrape fallido no lleva probe_success. Si falta solo probe_success, queda un hueco.
+      - record: taskflow:https_scrape_errors:count24h
+        expr: |
+          sum(count_over_time(up{job="taskflow-https"}[24h]) - sum_over_time(up{job="taskflow-https"}[24h]))
+      - record: taskflow:https_samples:count24h
+        expr: |
+          taskflow:https_scrape_errors:count24h
+          + (sum(count_over_time(probe_success{job="taskflow-https"}[24h])) or vector(0))
+      - record: taskflow:https_failures:count24h
+        expr: |
+          taskflow:https_samples:count24h
+          - (sum(sum_over_time(probe_success{job="taskflow-https"}[24h])) or vector(0))
+      - record: taskflow:https_coverage:ratio24h
+        expr: clamp_max(taskflow:https_samples:count24h / 8640, 1) or vector(0)
+      - record: taskflow:https_availability:ratio24h
+        expr: |
+          (1 - taskflow:https_failures:count24h / (taskflow:https_samples:count24h > 0))
+          and (taskflow:https_coverage:ratio24h == 1)
+      - record: taskflow:https_budget:remaining24h
+        expr: |
+          (floor(taskflow:https_samples:count24h * (1 - taskflow:https_target:ratio))
+            - taskflow:https_failures:count24h)
+          and taskflow:https_availability:ratio24h
+
+      # Las réplicas leen la misma base. Se elige una lectura completa y reciente
+      # antes de agregar para evitar mezclar categorías de dos instantes distintos.
+      - record: taskflow:reminder_snapshot:timestamp_seconds
+        expr: |
+          topk(1,
+            (taskflow_reminder_sample_timestamp_seconds{job="notifications"} > 0)
+            and (taskflow_reminder_sample_timestamp_seconds{job="notifications"} >= time() - 90)
+            and (taskflow_reminder_sample_timestamp_seconds{job="notifications"} <= time())
+            and on (job, instance) (up{job="notifications"} == 1)
+            and on (job, instance) (taskflow_reminder_oldest_seconds{job="notifications"} >= 0)
+            and on (job, instance) (count by (job, instance) (
+              taskflow_reminder_window{job="notifications",
+                outcome=~"on_time|late|failed|unknown|pending|unmeasured|deferred|omitted|unconfirmed|clock_skew"} >= 0
+            ) == 10)
+          )
+      - record: taskflow:reminder_window:count24h
+        expr: |
+          max by (outcome) (taskflow_reminder_window{job="notifications"}
+            and on (job, instance) taskflow:reminder_snapshot:timestamp_seconds)
+      - record: taskflow:reminder_eligible:count24h
+        expr: sum(taskflow:reminder_window:count24h{outcome=~"on_time|late|failed|unknown|pending"})
+      - record: taskflow:reminder_punctuality:ratio24h
+        expr: |
+          sum(taskflow:reminder_window:count24h{outcome="on_time"})
+          / (taskflow:reminder_eligible:count24h > 0)
+      - record: taskflow:reminder_budget:remaining24h
+        expr: |
+          (sum(taskflow:reminder_window:count24h{outcome="on_time"})
+            - ceil(taskflow:reminder_eligible:count24h * taskflow:reminder_target:ratio))
+          and taskflow:reminder_punctuality:ratio24h
+      - record: taskflow:reminder_oldest:seconds
+        expr: |
+          max(taskflow_reminder_oldest_seconds{job="notifications"}
+            and on (job, instance) taskflow:reminder_snapshot:timestamp_seconds)
+      - record: taskflow:reminder_delay_seconds:p95_24h
+        expr: |
+          max((taskflow_reminder_delay_p95_seconds{job="notifications"} >= 0)
+            and on (job, instance) taskflow:reminder_snapshot:timestamp_seconds)
+          and (sum(taskflow:reminder_window:count24h{outcome=~"on_time|late"}) > 0)
+
+      - alert: TaskFlowHttpsUnavailable
+        expr: taskflow:https_probe:success == 0
+        for: 1m
+        labels: { job: taskflow-https, severity: critical }
+        annotations:
+          summary: 'La comprobación HTTPS de TaskFlow falla desde hace un minuto.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#https
+      - alert: TaskFlowHttpsProbeMissing
+        expr: absent(taskflow:https_probe:success)
+        for: 2m
+        labels: { job: taskflow-https, severity: warning }
+        annotations:
+          summary: 'Faltan resultados recientes del sondeo HTTPS.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#https
+      - alert: TaskFlowHttpsCoverageGap
+        expr: |
+          (taskflow:https_coverage:ratio24h < 1)
+          and max(present_over_time(up{job="taskflow-https"}[1h] offset 24h))
+          and taskflow:https_probe:success
+        for: 5m
+        labels: { job: taskflow-https, severity: warning }
+        annotations:
+          summary: 'Hay huecos en el último día de mediciones HTTPS.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#https
+      - alert: TaskFlowHttpsBudgetExhausted
+        expr: taskflow:https_availability:ratio24h < taskflow:https_target:ratio
+        for: 2m
+        labels: { job: taskflow-https, severity: warning }
+        annotations:
+          summary: 'La disponibilidad HTTPS está por debajo del objetivo diario.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#https
+
+      - alert: TaskFlowReminderOverdue
+        expr: taskflow:reminder_oldest:seconds > 120
+        for: 1m
+        labels: { job: notifications, severity: warning }
+        annotations:
+          summary: 'Hay al menos un aviso abierto con más de 120 segundos de retraso.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#puntualidad
+      - alert: TaskFlowReminderBudgetExhausted
+        expr: |
+          (taskflow:reminder_punctuality:ratio24h < taskflow:reminder_target:ratio)
+          and (taskflow:reminder_eligible:count24h >= 100)
+        for: 5m
+        labels: { job: notifications, severity: warning }
+        annotations:
+          summary: 'La puntualidad de los avisos está por debajo del objetivo diario.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#puntualidad
+      - alert: TaskFlowReminderSnapshotMissing
+        expr: |
+          absent(taskflow:reminder_snapshot:timestamp_seconds)
+          or ((sum(taskflow:reminder_window:count24h{outcome=~"on_time|late"}) > 0)
+            unless taskflow:reminder_delay_seconds:p95_24h)
+        for: 2m
+        labels: { job: notifications, severity: warning }
+        annotations:
+          summary: 'Falta una lectura reciente y completa de la puntualidad de los avisos.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#mediciones
+      - alert: TaskFlowReminderClockSkew
+        expr: |
+          (max(taskflow:reminder_window:count24h{outcome="clock_skew"}) > 0)
+          or (max(taskflow_reminder_sample_timestamp_seconds{job="notifications"}) > time() + 10)
+        for: 1m
+        labels: { job: notifications, severity: warning }
+        annotations:
+          summary: 'Se observan demoras negativas o lecturas de Notificaciones en el futuro.'
+          runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#mediciones

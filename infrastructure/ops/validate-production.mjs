@@ -51,10 +51,14 @@ export function validateProduction({ api, notifications, grafana }, env) {
     health.password ||
     health.pathname !== '/actuator/health' ||
     health.search ||
-    health.hash
+    health.hash ||
+    health.port === '0' ||
+    !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/actuator\/health$/i.test(env.TASKFLOW_HEALTH_URL) ||
+    !health.hostname.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
   ) {
     throw new Error('Configura TASKFLOW_HEALTH_URL con la URL HTTPS de /actuator/health.');
   }
+  return health.hostname;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -65,5 +69,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } catch {
     throw new Error('No se pudo leer la configuración de producción.');
   }
-  validateProduction(stack.services, process.env);
+  const hostname = validateProduction(stack.services, process.env);
+  if (process.argv[2] === '--probe-host') process.stdout.write(hostname);
 }

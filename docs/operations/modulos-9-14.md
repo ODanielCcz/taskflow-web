@@ -140,7 +140,7 @@ El script `infrastructure/ops/deploy.sh` valida la configuración, los nombres d
 
 Grafana usa el usuario `admin` y `GRAFANA_PASSWORD`. Mantén esa contraseña separada de la clave de servicio, JWT, RabbitMQ y las bases. En producción la exportación HTTP se dirige a `http://otel-collector:4318` o se desactiva mediante `TASKFLOW_OTLP_ENDPOINT=`. Elige `TASKFLOW_TRACE_SAMPLE_RATE` entre `0` y `1`. Los puertos de Collector, Loki y Tempo quedan sin publicar.
 
-Consulta [diagnóstico y alertas](metricas-alertas.md) y [cómo seguir un envío](telemetria.md). Con el muestreo local predeterminado, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace` comprueba la respuesta de la API, el aviso en Mailpit, las dos fuentes, los enlaces y la correlación en Grafana.
+Consulta [diagnóstico y alertas](metricas-alertas.md) y [cómo seguir un envío](telemetria.md). Con el muestreo local predeterminado, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo` comprueba la respuesta de la API, el aviso en Mailpit, las dos fuentes, los enlaces y la correlación en Grafana.
 
 En el panel original se conservan los diez paneles de la API, las colas y la entrega SMTP. Tres paneles adicionales muestran los mensajes listos y sin confirmar en RabbitMQ, la conexión y los consumidores, y la publicación y el consumo por resultado.
 

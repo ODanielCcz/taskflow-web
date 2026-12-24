@@ -7,11 +7,32 @@ $tls = Join-Path $folder 'tls'
 $config = Join-Path $folder 'stack.env'
 $required = @('TASKFLOW_NOTIFICATIONS_DB_PASSWORD', 'TASKFLOW_RABBIT_PASSWORD', 'TASKFLOW_SERVICE_KEY')
 
+function Write-LocalProbeConfig {
+    $certificatePath = Join-Path $tls 'cert.pem'
+    if (!(Test-Path $certificatePath -PathType Leaf)) { return }
+    # Export only the leaf certificate, even if the restored PEM contains a private key.
+    $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($certificatePath)
+    try { $public = $certificate.ExportCertificatePem() | ConvertTo-Json -Compress }
+    finally { $certificate.Dispose() }
+    $template = Get-Content "$PSScriptRoot/observability/blackbox.yaml" -Raw
+    $probe = Join-Path $folder 'blackbox.yaml'
+    $template.Replace('ca: ""', "ca: $public") | Set-Content $probe -Encoding utf8 -NoNewline
+    if (!$IsWindows) {
+        chmod 644 $probe
+        if ($LASTEXITCODE) { throw 'No se pudo preparar la configuración de la sonda HTTPS.' }
+    }
+}
+
 if (Test-Path $config) {
     $settings = @{}
     foreach ($line in Get-Content $config) {
         if ($line -match '^\s*([A-Z_]+)\s*=(.*)$') { $settings[$Matches[1]] = $Matches[2].Trim() }
     }
+    if ($settings.TLS_DIR) {
+        $tls = $settings.TLS_DIR.Trim('"', "'")
+        if (![IO.Path]::IsPathRooted($tls)) { $tls = Join-Path $root $tls }
+    }
+    Write-LocalProbeConfig
     $missing = @($required | Where-Object { !$settings.ContainsKey($_) })
     if ($missing.Count -eq 0) {
         if (!$settings.TASKFLOW_NOTIFICATIONS_DB_PASSWORD -or !$settings.TASKFLOW_RABBIT_PASSWORD -or
@@ -51,6 +72,7 @@ try {
     $rsa.ExportPkcs8PrivateKeyPem() | Set-Content "$tls/key.pem" -Encoding ascii
 } finally { $rsa.Dispose() }
 
+Write-LocalProbeConfig
 @(
     "TASKFLOW_DB_PASSWORD=$(New-TaskFlowSecret)"
     "TASKFLOW_JWT_SECRET=$(New-TaskFlowSecret)"

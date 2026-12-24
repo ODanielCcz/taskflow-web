@@ -1,0 +1,236 @@
+rule_files:
+  - slo.rules.yml
+
+# El sondeo sigue siendo de 10 s. Evaluar en los minutos exactos agiliza la prueba de un día.
+evaluation_interval: 1m
+tests:
+  - name: Cobertura real, presupuesto de ocho fallos y recuperación al salir de la ventana
+    interval: 10s
+    input_series:
+      # Falta la respuesta del sondeo 42. Fallan cuatro lecturas (100 a 103)
+      # y cinco respuestas HTTPS (104 a 108). El hueco caduca a las 24 h y 7 min.
+      - series: 'up{job="taskflow-https",instance="proxy"}'
+        values: '1+0x99 0+0x3 1+0x8656'
+      - series: 'probe_success{job="taskflow-https",instance="proxy"}'
+        values: '1+0x41 _ 1+0x56 _ _ _ _ 0+0x4 1+0x8651'
+    promql_expr_test:
+      - expr: taskflow:https_availability:ratio24h
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'round(taskflow:https_coverage:ratio24h * 8640)'
+        eval_time: 1m
+        exp_samples: [{ labels: '{}', value: 7 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowHttps.*"}'
+        eval_time: 23h
+        exp_samples: []
+      - expr: taskflow:https_samples:count24h
+        eval_time: 24h
+        exp_samples: [{ labels: 'taskflow:https_samples:count24h{}', value: 8639 }]
+      - expr: 'taskflow:https_availability:ratio24h or taskflow:https_budget:remaining24h'
+        eval_time: 24h
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowHttps.*",alertstate="firing"})'
+        eval_time: 24h6m
+        exp_samples: [{ labels: '{alertname="TaskFlowHttpsCoverageGap"}', value: 1 }]
+      - expr: taskflow:https_coverage:ratio24h
+        eval_time: 24h7m
+        exp_samples: [{ labels: 'taskflow:https_coverage:ratio24h{}', value: 1 }]
+      - expr: taskflow:https_scrape_errors:count24h
+        eval_time: 24h7m
+        exp_samples: [{ labels: 'taskflow:https_scrape_errors:count24h{}', value: 4 }]
+      - expr: taskflow:https_failures:count24h
+        eval_time: 24h7m
+        exp_samples: [{ labels: 'taskflow:https_failures:count24h{}', value: 9 }]
+      - expr: 'round(taskflow:https_availability:ratio24h * 8640)'
+        eval_time: 24h7m
+        exp_samples: [{ labels: '{}', value: 8631 }]
+      - expr: taskflow:https_budget:remaining24h
+        eval_time: 24h7m
+        exp_samples: [{ labels: 'taskflow:https_budget:remaining24h{}', value: -1 }]
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowHttps.*",alertstate="firing"})'
+        eval_time: 24h10m
+        exp_samples: [{ labels: '{alertname="TaskFlowHttpsBudgetExhausted"}', value: 1 }]
+      - expr: taskflow:https_budget:remaining24h
+        eval_time: 24h20m
+        exp_samples: [{ labels: 'taskflow:https_budget:remaining24h{}', value: 8 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowHttps.*"}'
+        eval_time: 24h20m
+        exp_samples: []
+
+  - name: Un fallo de lectura vale cero y la falta de datos deja un hueco
+    interval: 1m
+    input_series:
+      - series: 'up{job="taskflow-https",instance="proxy"}'
+        values: '1 0 0 1 1 1 1'
+      - series: 'probe_success{job="taskflow-https",instance="proxy"}'
+        values: '1 _ _ _ _ _ 1'
+    promql_expr_test:
+      - expr: taskflow:https_probe:success
+        eval_time: 1m
+        exp_samples: [{ labels: 'taskflow:https_probe:success{}', value: 0 }]
+      - expr: taskflow:https_probe:success
+        eval_time: 3m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowHttps.*",alertstate="firing"})'
+        eval_time: 5m
+        exp_samples: [{ labels: '{alertname="TaskFlowHttpsProbeMissing"}', value: 1 }]
+      - expr: taskflow:https_samples:count24h
+        eval_time: 6m
+        exp_samples: [{ labels: 'taskflow:https_samples:count24h{}', value: 4 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowHttps.*"}'
+        eval_time: 6m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TaskFlowHttpsUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: TaskFlowHttpsUnavailable
+        exp_alerts:
+          - exp_labels: { job: taskflow-https, severity: critical }
+            exp_annotations:
+              summary: 'La comprobación HTTPS de TaskFlow falla desde hace un minuto.'
+              runbook_url: https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md#https
+
+  - name: Solo la réplica actual aporta volúmenes, demoras y fallos de puntualidad
+    interval: 1m
+    input_series:
+      - series: 'up{job="notifications",instance="a"}'
+        values: '1+0x22'
+      - series: 'up{job="notifications",instance="b"}'
+        values: '1+0x22'
+      - series: 'taskflow_reminder_sample_timestamp_seconds{job="notifications",instance="a"}'
+        values: '0+60x16 960+0x4 1320'
+      - series: 'taskflow_reminder_sample_timestamp_seconds{job="notifications",instance="b"}'
+        values: '0 30+60x8 510+0x12'
+      - series: 'taskflow_reminder_oldest_seconds{job="notifications",instance="a"}'
+        values: '120 120 121+0x6 0 0 125 185 0+0x9'
+      - series: 'taskflow_reminder_delay_p95_seconds{job="notifications",instance="a"}'
+        values: '120 120 150+0x10 stale _ _ 150+0x6'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="on_time"}'
+        values: '99 99 94+0x6 0+0x13'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="late"}'
+        values: '1+0x8 0 0 1+0x11'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="failed"}'
+        values: '0 0 2+0x6 0+0x13'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="unknown"}'
+        values: '0 0 1+0x6 0+0x13'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="pending"}'
+        values: '0 0 2+0x6 0+0x13'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="unmeasured"}'
+        values: '2+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="deferred"}'
+        values: '4+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="omitted"}'
+        values: '8+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="unconfirmed"}'
+        values: '16+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="a",outcome="clock_skew"}'
+        values: '0 0 1+0x6 0+0x13'
+      # La segunda réplica ve más avisos. No se debe sumar ni tomar el máximo de cada categoría.
+      - series: 'taskflow_reminder_oldest_seconds{job="notifications",instance="b"}'
+        values: '999+0x22'
+      - series: 'taskflow_reminder_delay_p95_seconds{job="notifications",instance="b"}'
+        values: '999+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="on_time"}'
+        values: '900+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="late"}'
+        values: '100+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="failed"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="unknown"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="pending"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="unmeasured"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="deferred"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="omitted"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="unconfirmed"}'
+        values: '0+0x22'
+      - series: 'taskflow_reminder_window{job="notifications",instance="b",outcome="clock_skew"}'
+        values: '0+0x22'
+    promql_expr_test:
+      - expr: taskflow:reminder_eligible:count24h
+        eval_time: 1m
+        exp_samples: [{ labels: 'taskflow:reminder_eligible:count24h{}', value: 100 }]
+      - expr: taskflow:reminder_punctuality:ratio24h
+        eval_time: 1m
+        exp_samples: [{ labels: 'taskflow:reminder_punctuality:ratio24h{}', value: 0.99 }]
+      - expr: taskflow:reminder_budget:remaining24h
+        eval_time: 1m
+        exp_samples: [{ labels: 'taskflow:reminder_budget:remaining24h{}', value: 0 }]
+      - expr: taskflow:reminder_delay_seconds:p95_24h
+        eval_time: 1m
+        exp_samples: [{ labels: 'taskflow:reminder_delay_seconds:p95_24h{}', value: 120 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowReminder.*"}'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'sum(taskflow:reminder_window:count24h{outcome=~"unmeasured|clock_skew|omitted|deferred|unconfirmed"})'
+        eval_time: 7m
+        exp_samples: [{ labels: '{}', value: 31 }]
+      - expr: taskflow:reminder_budget:remaining24h
+        eval_time: 7m
+        exp_samples: [{ labels: 'taskflow:reminder_budget:remaining24h{}', value: -5 }]
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowReminder.*",alertstate="firing"})'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{alertname="TaskFlowReminderBudgetExhausted"}'
+            value: 1
+          - labels: '{alertname="TaskFlowReminderOverdue"}'
+            value: 1
+          - labels: '{alertname="TaskFlowReminderClockSkew"}'
+            value: 1
+      - expr: 'taskflow:reminder_punctuality:ratio24h or taskflow:reminder_budget:remaining24h or taskflow:reminder_delay_seconds:p95_24h'
+        eval_time: 10m
+        exp_samples: []
+      - expr: taskflow:reminder_eligible:count24h
+        eval_time: 10m
+        exp_samples: [{ labels: 'taskflow:reminder_eligible:count24h{}', value: 0 }]
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowReminder.*",alertstate="firing"})'
+        eval_time: 12m
+        exp_samples: [{ labels: '{alertname="TaskFlowReminderOverdue"}', value: 1 }]
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowReminder.*",alertstate="firing"})'
+        eval_time: 15m
+        exp_samples: [{ labels: '{alertname="TaskFlowReminderSnapshotMissing"}', value: 1 }]
+      - expr: taskflow:reminder_punctuality:ratio24h
+        eval_time: 16m
+        exp_samples: [{ labels: 'taskflow:reminder_punctuality:ratio24h{}', value: 0 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowReminder.*"}'
+        eval_time: 16m
+        exp_samples: []
+      - expr: 'taskflow:reminder_window:count24h or taskflow:reminder_oldest:seconds or taskflow:reminder_punctuality:ratio24h'
+        eval_time: 20m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowReminder.*",alertstate="firing"})'
+        eval_time: 20m
+        exp_samples: [{ labels: '{alertname="TaskFlowReminderSnapshotMissing"}', value: 1 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowReminder.*"}'
+        eval_time: 22m
+        exp_samples: []
+
+  - name: Una interrupción de Prometheus no prolonga el último éxito ni cuenta como fallo de HTTPS
+    interval: 1m
+    input_series:
+      - series: 'up{job="taskflow-https",instance="proxy"}'
+        values: '1 _ _ _ 1'
+      - series: 'probe_success{job="taskflow-https",instance="proxy"}'
+        values: '1 _ _ _ 1'
+    promql_expr_test:
+      - expr: taskflow:https_probe:success
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by (alertname) (ALERTS{alertname=~"TaskFlowHttps.*",alertstate="firing"})'
+        eval_time: 3m
+        exp_samples: [{ labels: '{alertname="TaskFlowHttpsProbeMissing"}', value: 1 }]
+      - expr: taskflow:https_samples:count24h
+        eval_time: 4m
+        exp_samples: [{ labels: 'taskflow:https_samples:count24h{}', value: 2 }]
+      - expr: taskflow:https_failures:count24h
+        eval_time: 4m
+        exp_samples: [{ labels: 'taskflow:https_failures:count24h{}', value: 0 }]
+      - expr: 'ALERTS{alertname=~"TaskFlowHttps.*"}'
+        eval_time: 4m
+        exp_samples: []

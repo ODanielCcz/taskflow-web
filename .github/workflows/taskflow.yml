@@ -56,13 +56,7 @@ jobs:
           "${stack[@]}" up -d --wait --wait-timeout 120 db notifications-db
           node infrastructure/dev/transfer.mjs --stack .local/stack.env
           "${stack[@]}" up -d --no-build --wait --wait-timeout 300
-          pwsh -NoProfile -File infrastructure/ops/Test-LocalStack.ps1 -CheckTrace
-          "${stack[@]}" exec -T prometheus wget -Y off -qO- http://127.0.0.1:9090/api/v1/targets | node -e '
-            const targets = JSON.parse(require("node:fs").readFileSync(0, "utf8")).data.activeTargets
-            for (const job of ["taskflow", "notifications", "broker", "broker-queues", "otel-collector", "loki", "tempo"]) {
-              if (!targets.some(t => t.labels.job === job && t.health === "up")) throw new Error(job)
-            }
-          '
+          pwsh -NoProfile -File infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo
       - name: Retirar solo el entorno temporal de CI
         if: always() && steps.stack.outcome != 'skipped'
         run: docker compose -p taskflow-ci --env-file .local/stack.env -f compose.stack.yaml --profile local down --volumes

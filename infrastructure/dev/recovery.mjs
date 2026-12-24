@@ -34,6 +34,12 @@ async function smtpRecovery({ stack, start, stop, until, mailPort }) {
   await start('notifications', { TASKFLOW_RECEIPTS_ENABLED: 'false' });
   await until('el envío y la omisión', () => states() === 'SENT|1\nSENT|2\nSKIPPED|1\nUNKNOWN|1');
   await stop('notifications');
+  const acceptedAt = () =>
+    stack.notificationSql(
+      "SELECT smtp_accepted_at FROM notification_delivery WHERE state='SENT' AND attempts=2;",
+    );
+  const firstAcceptance = acceptedAt();
+  assert.ok(firstAcceptance, 'Falta la fecha SMTP tras el reintento');
   assert.equal(stack.notificationSql('SELECT count(*) FROM notification_receipt_outbox;'), '2');
   assert.equal(visible(), 'Ana|CLAIMED\nHistorico|CLAIMED\nIncierto|FAILED\nLuis|CLAIMED');
 
@@ -57,6 +63,7 @@ async function smtpRecovery({ stack, start, stop, until, mailPort }) {
     'confirmación de los dos recibos',
     () => stack.notificationSql('SELECT count(*) FROM notification_receipt_outbox;') === '0',
   );
+  assert.equal(acceptedAt(), firstAcceptance, 'El recibo modificó la medición SMTP');
   const { messages, total } = await get(mailPort, '/api/v1/messages');
   assert.equal(total, 1);
   assert.deepEqual(
@@ -114,7 +121,7 @@ async function brokerRecovery({ stack, start, stop, until, mailPort }) {
     'el consumo persistente sin acceso a la API',
     () =>
       stack.notificationSql(
-        "SELECT authorization_started AND state='PENDING' AND attempts=0 FROM notification_delivery" +
+        "SELECT authorization_started AND NOT permission_deferred AND state='PENDING' AND attempts=0 FROM notification_delivery" +
           where,
       ) === 't',
   );
@@ -147,8 +154,10 @@ async function brokerRecovery({ stack, start, stop, until, mailPort }) {
   });
   assert.equal(stack.notificationSql('SELECT count(*) FROM notification_inbox;'), '8');
   assert.equal(
-    stack.notificationSql('SELECT state,attempts FROM notification_delivery' + where),
-    'SENT|1',
+    stack.notificationSql(
+      'SELECT state,attempts,smtp_accepted_at>=due_at FROM notification_delivery' + where,
+    ),
+    'SENT|1|t',
   );
   assert.equal((await matching(user.email, 'Recordatorio')).length, 1);
   for (const cleanup of cleanups) await cleanup();

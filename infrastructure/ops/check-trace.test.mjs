@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { grafanaJSON, linkedSources, verifyDelivery } from './check-trace.mjs';
+import { grafanaJSON } from './local-grafana.mjs';
+import { linkedSources, verifyDelivery } from './check-trace.mjs';
 
 const trace = '65b9bb653dd29891e26a904db9401484';
 const encode = (hex) => Buffer.from(hex, 'hex').toString('base64');

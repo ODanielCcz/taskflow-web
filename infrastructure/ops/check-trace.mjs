@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { parseEnv } from 'node:util';
+import { localGrafana } from './local-grafana.mjs';
 
 const api = 'taskflow-api';
 const notifications = 'taskflow-notifications';
@@ -120,34 +119,11 @@ export function linkedSources(loki, tempo) {
   );
 }
 
-export async function grafanaJSON(url, authorization) {
-  let response;
-  try {
-    response = await fetch(url, {
-      headers: { authorization, accept: 'application/json' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    return null;
-  }
-  if (response.status === 401 || response.status === 403)
-    throw new Error('Grafana rechazó las credenciales de .local/stack.env.');
-  if (!response.ok) return null;
-  return response.json().catch(() => null);
-}
-
 async function checkTrace(id, port) {
   if (!/^[0-9a-f]{32}$/.test(id))
     throw new Error('Falta X-Trace-Id. Activa OTLP y el muestreo local a 1.0.');
-  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
-    throw new Error('Puerto de Grafana inválido.');
-  const file = new URL('../../.local/stack.env', import.meta.url);
-  const { GRAFANA_PASSWORD: password } = parseEnv(readFileSync(file, 'utf8'));
-  if (!password) throw new Error('Configura GRAFANA_PASSWORD en la pila local.');
-  const authorization = 'Basic ' + Buffer.from('admin:' + password).toString('base64');
-  const base = 'http://127.0.0.1:' + port + '/api/datasources/';
-  const query = (path) => grafanaJSON(base + path, authorization);
+  const grafana = localGrafana(port);
+  const query = (path) => grafana('datasources/' + path);
   const params = new URLSearchParams({
     query: `{service_name=~"taskflow-api|taskflow-notifications"} | trace_id="${id}"`,
     since: '15m',

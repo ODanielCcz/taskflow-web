@@ -1,0 +1,14 @@
+# Fase 4 · Operación de TaskFlow
+
+La [fase 3](fase-3.md) separó Notificaciones de la API. Esta fase comprueba si ambos servicios pueden operar juntos, cómo detectar un incidente y cómo recuperarse sin repetir correos ni perder permisos. La [memoria del proyecto](TaskFlow.md) y esta página registran el avance por bloque.
+
+| Bloque | Estado | Qué comprobar para cerrarlo |
+| --- | --- | --- |
+| [4.1 · Observabilidad](fase-4-1.md) | Verificado en laboratorio | Seguir un aviso por las dos JVM, RabbitMQ y SMTP con métricas, registros y trazas. |
+| [4.2 · Disponibilidad y puntualidad](fase-4-2.md) | Verificado en laboratorio | Probar el acceso por HTTPS, medir desde la hora elegida, identificar retrasos, alertar y comprobar la recuperación. |
+| 4.3 · Seguridad entre servicios | Previsto | Cifrar conexiones, separar permisos y probar la rotación de credenciales sin confiar en el navegador. |
+| 4.4 · Copias y recuperación | Previsto | Restaurar las dos bases y la mensajería en un entorno aislado, conciliar envíos y comprobar los datos recuperados. |
+| 4.5 · Correo de producción | Previsto | Comprobar el transporte autenticado, el tratamiento de errores y la preparación del proveedor con un servidor de laboratorio. |
+| 4.6 · Despliegue y reversión | Previsto | Desplegar versiones identificables de ambos servicios y ensayar la vuelta a una versión compatible tras un fallo. |
+
+Cada bloque tiene una comprobación independiente. Las pruebas usan datos desechables, buzones locales y claves de laboratorio. Elegir un dominio, conectar un proveedor real, avisar a una guardia o cambiar una instalación pública requiere configuración y autorización específicas. Un ensayo local no acredita disponibilidad pública, recepción en una bandeja externa ni tolerancia a la pérdida de una región.

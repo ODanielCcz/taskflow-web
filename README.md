@@ -6,9 +6,11 @@ En la [fase 3](docs/fase-3.md) **Notificaciones se ejecuta como servicio indepen
 
 El [bloque 4.1](docs/fase-4-1.md) permite seguir un recordatorio desde su programación hasta el recibo. La pila HTTPS reúne métricas de Prometheus, trazas de Tempo y registros de Loki en Grafana. El arranque de desarrollo mantiene desactivada la exportación OTLP de forma predeterminada.
 
+La [fase 4](docs/fase-4.md) reúne las comprobaciones de operación. El [bloque 4.2](docs/fase-4-2.md) mide la disponibilidad por HTTPS y la puntualidad de los recordatorios.
+
 ## Empezar
 
-**Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3 basta con [actualizar a V16 y V3](docs/fase-4-1.md#actualizar-desde-la-fase-3). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
+**Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
 
 Necesitas Node.js 24 con npm, JDK 21 y Docker con Compose v2. Desde la raíz del monorepo ejecuta estos comandos. En PowerShell puedes usar `npm.cmd`.
 
@@ -75,13 +77,14 @@ Con PowerShell 7.2 o superior y los puertos de la [pila HTTPS local](docs/operat
 
 ```powershell
 ./infrastructure/ops/Start-TaskFlow.ps1
-./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace
+./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo
 ```
 
-La prueba registra y elimina una cuenta temporal. Comprueba un único correo en Mailpit, valida en Grafana los nueve tramos y sus registros e imprime el identificador de traza. Abre [Diagnóstico y alertas](http://127.0.0.1:3000/d/taskflow-ops) o pega ese identificador en [Explorar](http://127.0.0.1:3000/explore) con la fuente Tempo. Usa `admin` y `GRAFANA_PASSWORD` de `.local/stack.env`. La opción `-CheckTrace` requiere el muestreo local predeterminado de `1.0`.
+La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de servicio](http://127.0.0.1:3000/d/taskflow-slo) los ocho objetivos, el resultado HTTPS y la fecha de la última lectura de puntualidad. Comprueba un único correo en Mailpit, valida en Grafana los nueve tramos y sus registros e imprime el identificador de traza. Abre [Diagnóstico y alertas](http://127.0.0.1:3000/d/taskflow-ops) o pega ese identificador en [Explorar](http://127.0.0.1:3000/explore) con la fuente Tempo. Usa `admin` y `GRAFANA_PASSWORD` de `.local/stack.env`. La opción `-CheckTrace` requiere el muestreo local predeterminado de `1.0`.
 
 ## Guías
 
+- [Objetivos y alertas de servicio](docs/operations/objetivos-servicio.md) · [Sonda HTTPS](docs/operations/sonda-https.md)
 - [Bloque 4.1](docs/fase-4-1.md) · [Métricas y alertas](docs/operations/metricas-alertas.md) · [Diagnóstico con Loki y Tempo](docs/operations/telemetria.md) · [Instrumentación de los adaptadores](docs/architecture/trazas-adaptadores.md)
 - [Fase 3 y actualización de datos](docs/fase-3.md) · [Eventos RabbitMQ](docs/architecture/eventos-rabbitmq.md) · [API interna](docs/architecture/api-interna-recordatorios.md) · [Operación de SMTP y colas](docs/operations/notificaciones-smtp.md)
 - [Arquitectura hexagonal](docs/architecture/monolito-hexagonal.md) · [Contratos de recordatorios](docs/architecture/contratos-recordatorios.md) · [Arquitectura Angular](frontend/taskflow-web/ARQUITECTURA.md)

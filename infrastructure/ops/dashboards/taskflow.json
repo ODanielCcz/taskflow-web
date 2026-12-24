@@ -10,6 +10,13 @@
   "links": [
     {
       "type": "link",
+      "title": "Objetivos de servicio",
+      "url": "/d/taskflow-slo",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
       "title": "Diagnóstico y alertas",
       "url": "/d/taskflow-ops",
       "keepTime": true,

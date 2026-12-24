@@ -1,0 +1,1014 @@
+{
+  "uid": "taskflow-slo",
+  "title": "TaskFlow · Objetivos de servicio",
+  "description": "Disponibilidad del recorrido HTTPS local y puntualidad de los avisos medidos en ventanas móviles de 24 horas.",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Diagnóstico y alertas",
+      "url": "/d/taskflow-ops",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Cómo se calculan los objetivos",
+      "url": "https://github.com/ODanielCcz/taskflow-web/blob/main/docs/operations/objetivos-servicio.md",
+      "keepTime": false,
+      "targetBlank": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Sonda HTTPS",
+      "description": "Se comprueba /actuator/health a través de Nginx con TLS validado. Un fallo de lectura de la sonda cuenta como fallo. La ausencia de resultados se indica por separado.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_probe:success or vector(-1)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Disponible",
+                  "color": "green"
+                },
+                "0": {
+                  "text": "Fallo",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Cobertura · 24 h",
+      "description": "Fracción de 8 640 observaciones válidas en el último día. Un hueco impide evaluar el objetivo hasta que salga de la ventana.",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_coverage:ratio24h",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 3
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Disponibilidad HTTPS · 24 h",
+      "description": "Se necesita una ventana completa para calcular el porcentaje. Esta ruta privada no mide la disponibilidad desde Internet.",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 7,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_availability:ratio24h or vector(-1)",
+          "legendFormat": "Medida",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:https_target:ratio",
+          "legendFormat": "Objetivo",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "vertical"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 3,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Sin cálculo",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Objetivo HTTPS",
+      "description": "Un resultado parcial indica que la ventana aún está incompleta. Consulta la cobertura y el historial de la sonda.",
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(taskflow:https_availability:ratio24h >= bool taskflow:https_target:ratio) or (0 * (taskflow:https_coverage:ratio24h > 0) - 1) or vector(-2)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Cumple",
+                  "color": "green"
+                },
+                "0": {
+                  "text": "Incumple",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Parcial",
+                  "color": "orange"
+                },
+                "-2": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Margen · fallos",
+      "description": "Número entero de fallos HTTPS adicionales que admitiría el volumen actual. Un valor negativo indica el exceso. Solo aparece con cobertura completa.",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_budget:remaining24h",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Sondeos de las últimas 24 h",
+      "description": "El total incluye las comprobaciones de HTTPS y los fallos de recogida. Las dos clases de fallo se descuentan del margen una sola vez.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_samples:count24h",
+          "legendFormat": "Total",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:https_failures:count24h - taskflow:https_scrape_errors:count24h",
+          "legendFormat": "Falló HTTPS",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "taskflow:https_scrape_errors:count24h",
+          "legendFormat": "Falló la lectura",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "vertical"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Historial de la sonda",
+      "description": "Amplía el intervalo afectado y consulta los errores del proxy y del sondeo en la guía.",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 5
+      },
+      "type": "state-timeline",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:https_probe:success or vector(-1)",
+          "legendFormat": "HTTPS"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Disponible",
+                  "color": "green"
+                },
+                "0": {
+                  "text": "Fallo",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "maxDataPoints": 8640,
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Avisos evaluables",
+      "description": "Avisos de las últimas 24 h con al menos un intento y dos minutos de margen desde su vencimiento. Se excluyen las cinco categorías del panel de incidencias y exclusiones.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_eligible:count24h or vector(-1)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Mayor retraso abierto",
+      "description": "Tiempo transcurrido desde el vencimiento del aviso abierto más antiguo sin aplazamiento explícito. Incluye avisos fuera de la ventana y anteriores al primer intento.",
+      "gridPos": {
+        "x": 4,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_oldest:seconds or vector(-1)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Puntualidad · 24 h",
+      "description": "Porcentaje de avisos evaluables aceptados por SMTP entre 0 y 120 segundos desde la hora solicitada, ambos límites incluidos.",
+      "gridPos": {
+        "x": 8,
+        "y": 10,
+        "w": 7,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_punctuality:ratio24h or vector(-1)",
+          "legendFormat": "Medida",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:reminder_target:ratio",
+          "legendFormat": "Objetivo",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "vertical"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 2,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Sin cálculo",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Objetivo de puntualidad",
+      "description": "La comparación requiere 100 avisos evaluables. Con menos volumen se muestran los datos disponibles y se mantiene la alerta por antigüedad.",
+      "gridPos": {
+        "x": 15,
+        "y": 10,
+        "w": 5,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((taskflow:reminder_punctuality:ratio24h >= bool taskflow:reminder_target:ratio) and (taskflow:reminder_eligible:count24h >= 100)) or (0 * taskflow:reminder_punctuality:ratio24h - 1) or (0 * taskflow:reminder_eligible:count24h - 2) or vector(-3)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Cumple",
+                  "color": "green"
+                },
+                "0": {
+                  "text": "Incumple",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Muestra pequeña",
+                  "color": "orange"
+                },
+                "-2": {
+                  "text": "Sin avisos",
+                  "color": "gray"
+                },
+                "-3": {
+                  "text": "Sin datos",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "light-blue"
+          }
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Margen · avisos",
+      "description": "Avisos fuera de plazo adicionales que admite el volumen actual. Si es negativo, indica cuántos incumplimientos exceden el margen. Sin avisos evaluables, queda vacío.",
+      "gridPos": {
+        "x": 20,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_budget:remaining24h",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Resultados evaluables · 24 h",
+      "description": "Cada aviso aporta un resultado. Los fallos, incertidumbres y pendientes con intento cuentan en el denominador.",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 9,
+        "h": 7
+      },
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"on_time\"}",
+          "legendFormat": "A tiempo",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"late\"}",
+          "legendFormat": "Tardíos",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"failed\"}",
+          "legendFormat": "Fallidos",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"unknown\"}",
+          "legendFormat": "Inciertos",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"pending\"}",
+          "legendFormat": "Pendientes con intento",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Incidencias y exclusiones · 24 h",
+      "description": "Revisa los casos sin intento, la falta de marca histórica y los desfases de reloj aunque se cumpla el objetivo.",
+      "gridPos": {
+        "x": 9,
+        "y": 15,
+        "w": 9,
+        "h": 7
+      },
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"unmeasured\"}",
+          "legendFormat": "Sin marca",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"deferred\"}",
+          "legendFormat": "Aplazados",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"omitted\"}",
+          "legendFormat": "Omitidos",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"unconfirmed\"}",
+          "legendFormat": "Sin primer intento",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "taskflow:reminder_window:count24h{outcome=\"clock_skew\"}",
+          "legendFormat": "Demora negativa",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Antigüedad de la lectura",
+      "description": "Edad de la lectura seleccionada de Notificaciones. Si falta una lectura válida, se muestra la edad de la última marca publicada para facilitar el diagnóstico. Un valor negativo indica una marca futura.",
+      "gridPos": {
+        "x": 18,
+        "y": 15,
+        "w": 6,
+        "h": 7
+      },
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (max(taskflow:reminder_snapshot:timestamp_seconds) or max(taskflow_reminder_sample_timestamp_seconds{job=\"notifications\"} > 0))",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 90.001,
+                "color": "red"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Evolución de la puntualidad",
+      "description": "Cada punto representa una ventana móvil de 24 horas. Los intervalos sin avisos o sin lectura válida quedan vacíos.",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_punctuality:ratio24h",
+          "legendFormat": "Puntualidad"
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:reminder_target:ratio",
+          "legendFormat": "Objetivo"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Demora desde la hora solicitada",
+      "description": "El p95 usa únicamente avisos aceptados con demora válida en la ventana. La antigüedad de los abiertos incluye también avisos pendientes de autorización.",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "taskflow"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "taskflow:reminder_delay_seconds:p95_24h",
+          "legendFormat": "Aceptados · p95"
+        },
+        {
+          "refId": "B",
+          "expr": "taskflow:reminder_oldest:seconds",
+          "legendFormat": "Abierto más antiguo"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 120,
+                "color": "red"
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

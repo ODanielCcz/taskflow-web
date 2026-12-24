@@ -2,6 +2,8 @@
 
 **24 de diciembre de 2026 · Fase 4**
 
+El [bloque 4.2](fase-4-2.md) añade la sonda HTTPS y la medición de puntualidad. Las cifras de esta página corresponden al cierre del 4.1.
+
 Un aviso pendiente puede estar esperando la hora elegida, el permiso de la API, la aceptación SMTP o el registro del resultado. El [servicio de Notificaciones de la fase 3](fase-3.md) ejecuta estos pasos en momentos distintos. El bloque 4.1 permite identificar el último paso observado y decidir qué comprobar antes de reintentar.
 
 ## Probar un recordatorio

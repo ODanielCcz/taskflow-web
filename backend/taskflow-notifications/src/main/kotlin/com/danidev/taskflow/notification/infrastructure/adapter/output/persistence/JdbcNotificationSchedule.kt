@@ -32,7 +32,8 @@ class JdbcNotificationSchedule(private val db: JdbcTemplate) : NotificationSched
                  SELECT 1 FROM notification_inbox WHERE cancelled_reminder=? OR completed_task=?
                )
                ON CONFLICT (reminder_id) DO UPDATE SET due_at=excluded.due_at, event_sequence=excluded.event_sequence,
-                 next_attempt_at=excluded.next_attempt_at, trace_parent=excluded.trace_parent, updated_at=clock_timestamp()
+                 next_attempt_at=excluded.next_attempt_at, permission_deferred=false,
+                 trace_parent=excluded.trace_parent, updated_at=clock_timestamp()
                WHERE notification_delivery.state='PENDING' AND notification_delivery.task_id=excluded.task_id
                  AND notification_delivery.event_sequence<excluded.event_sequence""",
             taskId, reminderId, Timestamp.from(dueAt), Timestamp.from(dueAt), sequence, Telemetry.currentParent(), reminderId, taskId,

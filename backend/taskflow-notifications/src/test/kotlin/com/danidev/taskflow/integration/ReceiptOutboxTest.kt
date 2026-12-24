@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.sql.Timestamp
 
 class ReceiptOutboxTest : NotificationFixture() {
     @Autowired private lateinit var outbox: ReceiptOutbox
@@ -47,8 +48,13 @@ class ReceiptOutboxTest : NotificationFixture() {
 
     @Test
     fun `an API outage retries only the durable receipt even after a lost acknowledgement`() {
+        fun acceptance() = db.queryForObject(
+            "SELECT smtp_accepted_at FROM notification_delivery WHERE reminder_id=?", Timestamp::class.java, reminder,
+        )
         consumer.accept(scheduled)
         worker().execute()
+        val smtpTime = acceptance()
+        assertNotNull(smtpTime)
         val original = requireNotNull(outbox.claim())
         assertNull(outbox.claim())
         available()
@@ -70,6 +76,7 @@ class ReceiptOutboxTest : NotificationFixture() {
         assertNull(receipt())
         assertNull(outbox.claim())
         assertEquals(1, calls.get())
+        assertEquals(smtpTime, acceptance())
     }
 
     @Test

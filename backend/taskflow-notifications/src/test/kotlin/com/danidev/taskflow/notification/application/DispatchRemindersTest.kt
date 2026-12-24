@@ -15,6 +15,7 @@ class DispatchRemindersTest {
     private val pending = List(51) { reservation() }
     private val deliveries = mutableListOf<UUID>()
     private val results = mutableListOf<DeliveryDecision>()
+    private val acceptanceTimes = mutableListOf<Instant?>()
     private val ready = ArrayDeque<Reservation>()
     private var outcome = MailOutcome.ACCEPTED
     private var eligible = true
@@ -31,8 +32,9 @@ class DispatchRemindersTest {
         override fun begin(reservation: Reservation) = owned
         override fun withhold(reservation: Reservation, permission: Authorization) = DeliveryState.SKIPPED
 
-        override fun finish(reservation: Reservation, decision: DeliveryDecision): Boolean {
+        override fun finish(reservation: Reservation, decision: DeliveryDecision, smtpAcceptedAt: Instant?): Boolean {
             results.add(decision)
+            acceptanceTimes.add(smtpAcceptedAt)
             return owned
         }
     }
@@ -80,6 +82,7 @@ class DispatchRemindersTest {
         dispatch.execute()
         assertEquals(pending.map { it.id }, deliveries)
         assertTrue(results.all { it.state == DeliveryState.SENT })
+        assertEquals(List(pending.size) { now }, acceptanceTimes)
     }
 
     @Test
@@ -91,6 +94,7 @@ class DispatchRemindersTest {
             DeliveryDecision.retry(Duration.ofSeconds(30)), DeliveryDecision.retry(Duration.ofMinutes(2)),
             DeliveryDecision.FAILED, DeliveryDecision.FAILED,
         ), results)
+        assertEquals(listOf(null, null, null, null), acceptanceTimes)
     }
 
     @Test
@@ -102,6 +106,7 @@ class DispatchRemindersTest {
             dispatch.execute()
         }
         assertEquals(listOf(DeliveryDecision.FAILED, DeliveryDecision.UNKNOWN, DeliveryDecision.UNKNOWN), results)
+        assertEquals(listOf(null, null, null), acceptanceTimes)
     }
 
     @Test

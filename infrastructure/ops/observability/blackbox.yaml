@@ -1,0 +1,22 @@
+modules:
+  taskflow:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200]
+      follow_redirects: false
+      fail_if_not_ssl: true
+      body_size_limit: 64KB
+      headers:
+        Host: "localhost"
+        Accept: application/json
+      fail_if_header_not_matches:
+        - header: Content-Type
+          regexp: '(?i)^application/(?:[a-z0-9.+-]+\+)?json(?:\s*;.*)?$'
+      fail_if_body_json_not_matches_cel: 'body.status == "UP"'
+      tls_config:
+        min_version: TLS12
+        server_name: "localhost"
+        ca: ""

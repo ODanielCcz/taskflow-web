@@ -134,6 +134,6 @@ Si se necesita reducir la demora, prueba `--taskflow.reminders.delay=5000` y mid
 | 1 · Monorepo y arquitectura hexagonal modular | Completada. Arranque conjunto, límites entre módulos, JDBC, pruebas de integración y documentación. |
 | 2 · Eventos y notificaciones | Implementada. Propiedad de datos, contratos, bandejas de salida y entrada, despacho recuperable y métricas en un único proceso. |
 | 3 · Primer servicio independiente | [Implementada](fase-3.md). Notificaciones tiene proceso y base propios, recibe eventos por RabbitMQ y usa autorización y recibos privados con la API. |
-| 4 · Operación en producción | Pendiente. Definir objetivos de disponibilidad y latencia, alertas, retención de incidencias, copias restaurables, despliegue reversible, secretos y pruebas con el proveedor de correo elegido. |
+| 4 · Operación en producción | [En curso por bloques](fase-4.md). Observabilidad, objetivos de servicio, protección de comunicaciones, copias restaurables, correo y despliegue reversible. |
 
 La [medición de la fase 3](fase-3.md#medición-de-entregas) repite la población anterior con dos instancias del servicio de notificaciones. La separación permite practicar la operación independiente. La carga local por sí sola no demuestra saturación en producción.

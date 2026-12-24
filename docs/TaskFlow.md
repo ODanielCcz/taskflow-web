@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 4, bloque 4.1 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.2 · 24 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -122,7 +122,7 @@ En cada proyecto los scripts de base de datos residen en `src/main/resources/db/
 | V15 | Al mover un aviso a una hora repetida, usar la primera aparición tanto en la tarea como en el evento |
 | V16 | Contexto de la petición guardado junto al evento de salida de Tareas |
 
-La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. V3 conserva el contexto de la entrega para el trabajador y los recibos. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
+La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. V3 conserva el contexto de la entrega para el trabajador y los recibos. V4 registra la hora de aceptación SMTP y la última decisión de aplazamiento. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
 V4 se preparó teniendo en cuenta que las tareas previas necesitarían propietario. La base de desarrollo estaba vacía de tareas en esa etapa. V7 se verificó con un usuario y una tarea antes y después.
 
@@ -435,11 +435,11 @@ docker start taskflow-stack-mail-1
 
 El [bloque 4.1](fase-4-1.md) incorpora trazas y registros de operación con OpenTelemetry. La API crea el contexto de la solicitud. V16 en Tareas y V3 en Notificaciones conservan el identificador técnico a través de los cambios de trabajador, incluida la entrega diferida. La autorización de envíos sigue comprobando la clave de servicio. El esquema JSON de eventos mantiene la versión 1.
 
-Prometheus observa siete objetivos y evalúa once [alertas](operations/metricas-alertas.md). Grafana permite pasar de un registro de Loki a una traza de Tempo y volver a los registros del servicio. La [guía de diagnóstico](operations/telemetria.md) muestra cómo localizar un envío y cómo distinguir un problema de telemetría de un problema de entrega.
+Prometheus observa ocho objetivos y evalúa once [alertas de diagnóstico](operations/metricas-alertas.md) y ocho [de disponibilidad y puntualidad](operations/objetivos-servicio.md). Grafana permite pasar de un registro de Loki a una traza de Tempo y volver a los registros del servicio. La [guía de diagnóstico](operations/telemetria.md) muestra cómo localizar un envío y cómo distinguir un problema de telemetría de un problema de entrega.
 
 ### Verificación del monorepo
 
-Usa `npm run check:ops` para validar las configuraciones, los paneles y las reglas. Con la pila HTTPS local activa, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace` comprueba en Grafana el recorrido completo de un recordatorio enviado a Mailpit.
+Usa `npm run check:ops` para validar las configuraciones, los paneles y las reglas. Con la pila HTTPS local activa, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo` comprueba en Grafana el recorrido completo de un recordatorio enviado a Mailpit.
 
 La [bitácora de fase 3](fase-3.md#verificación) recoge las pruebas del contrato HTTP, la migración desde V12, la recuperación ante fallos, el navegador, las dos JVM y el ensayo de carga con varios consumidores. Los resultados previos se conservan en [fase 2](fase-2.md#verificación) y [fase 1](fase-1.md#comprobaciones-de-la-integración).
 
@@ -556,6 +556,7 @@ El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el fro
 ### Licencia y materiales
 
 - [Guía del monorepo](../README.md)
+- [Fase 4 y sus seis bloques](fase-4.md) · [Puntualidad y disponibilidad](fase-4-2.md)
 - [Bloque 4.1 y observabilidad](fase-4-1.md) · [Métricas y alertas](operations/metricas-alertas.md) · [Telemetría](operations/telemetria.md)
 - [Fase 3 y migración de notificaciones](fase-3.md)
 - [Cambios de fase 2 y hoja de ruta](fase-2.md)
@@ -619,9 +620,11 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 
 ## 11. Próximas entregas
 
-### Después del bloque 4.1
+### Operación por bloques
 
-La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. Hay que definir el tiempo de entrega esperado, medirlo con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
+Consulta [el estado de la fase 4](fase-4.md). El [bloque 4.2](fase-4-2.md) añade la sonda HTTPS y mide la aceptación SMTP desde la hora elegida. El diagnóstico separa correos tardíos, resultados inciertos y problemas de autorización.
+
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. Queda por validar el tiempo de entrega con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
 
 Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
 

@@ -46,6 +46,7 @@ class DispatchReminders(
             // A provider may throw after acceptance. Retrying could send a duplicate.
             MailOutcome.UNKNOWN
         }
+        val smtpAcceptedAt = if (result == MailOutcome.ACCEPTED) clock.instant() else null
         metrics.duration(result, System.nanoTime() - start)
         val decision = when (result) {
             MailOutcome.ACCEPTED -> DeliveryDecision.SENT
@@ -53,6 +54,6 @@ class DispatchReminders(
             MailOutcome.UNKNOWN -> DeliveryDecision.UNKNOWN
             MailOutcome.RETRYABLE -> item.afterTransientFailure(clock.instant())
         }
-        return if (queue.finish(item, decision)) decision.state else DeliveryState.STALE
+        return if (queue.finish(item, decision, smtpAcceptedAt)) decision.state else DeliveryState.STALE
     }
 }

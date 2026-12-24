@@ -11,6 +11,13 @@
   "links": [
     {
       "type": "link",
+      "title": "Objetivos de servicio",
+      "url": "/d/taskflow-slo",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
       "title": "API y entregas",
       "url": "/d/taskflow",
       "keepTime": true,
@@ -43,7 +50,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min by (job) (up{job=~\"taskflow|notifications|broker|broker-queues|otel-collector|loki|tempo\"})",
+          "expr": "min by (job) (up{job=~\"taskflow|notifications|broker|broker-queues|otel-collector|loki|tempo|taskflow-https\"})",
           "legendFormat": "{{job}}",
           "instant": true,
           "range": false

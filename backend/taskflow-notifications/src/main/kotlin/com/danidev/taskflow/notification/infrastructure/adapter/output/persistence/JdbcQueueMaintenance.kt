@@ -24,6 +24,8 @@ class JdbcQueueMaintenance(private val db: JdbcTemplate) : QueueMaintenance {
         },
     ).single()
 
+    override fun reminders(allowanceSeconds: Long) = db.readReminderWindow(allowanceSeconds)
+
     override fun purgeExpired() {
         db.update("DELETE FROM notification_inbox WHERE received_at < now()-interval '30 days'")
         db.update(

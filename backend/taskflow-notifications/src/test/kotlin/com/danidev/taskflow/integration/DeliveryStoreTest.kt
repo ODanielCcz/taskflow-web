@@ -8,7 +8,10 @@ import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.sql.Timestamp
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -17,6 +20,52 @@ import java.util.concurrent.TimeUnit
 class DeliveryStoreTest : NotificationFixture() {
     @Autowired private lateinit var registry: MeterRegistry
 
+    private fun acceptedAt(id: UUID = reminder) = db.queryForObject(
+        "SELECT smtp_accepted_at FROM notification_delivery WHERE reminder_id=?", Timestamp::class.java, id,
+    )?.toInstant()
+
+    private fun permissionDeferred() = db.queryForObject(
+        "SELECT permission_deferred FROM notification_delivery WHERE reminder_id=?", Boolean::class.java, reminder,
+    )
+
+    @Test
+    fun `only the accepted attempt records the observed instant against the original due time`() {
+        val due = Instant.ofEpochSecond(dueAt.epochSecond, 123_456_000)
+        val observed = due.plusSeconds(120)
+        consumer.accept(message(ReminderScheduled(task, reminder, due), 1))
+        response = MailOutcome.RETRYABLE
+        worker().execute()
+        assertEquals("RETRY", state())
+        assertNull(acceptedAt())
+        assertNull(receipt())
+        db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
+        val retry = DispatchReminders(queue, current, { _, _, _ ->
+            assertEquals("SENDING", state())
+            assertNull(acceptedAt())
+            MailOutcome.ACCEPTED
+        }, metrics, Clock.fixed(observed, ZoneOffset.UTC))
+        retry.execute()
+        assertEquals("SENT", state())
+        assertEquals("SENT", receipt())
+        assertEquals(observed, acceptedAt())
+        assertEquals(due, db.queryForObject(
+            "SELECT due_at FROM notification_delivery WHERE reminder_id=?", Timestamp::class.java, reminder,
+        )?.toInstant())
+    }
+
+    @Test
+    fun `only a newer schedule clears an earlier permission deferral`() {
+        consumer.accept(message(ReminderScheduled(task, reminder, dueAt), 3))
+        permission = Authorization.Defer
+        worker().execute()
+        assertEquals(true, permissionDeferred())
+        consumer.accept(scheduled)
+        assertEquals(true, permissionDeferred())
+        consumer.accept(message(ReminderScheduled(task, reminder, dueAt.plusSeconds(3600)), 4))
+        assertEquals(false, permissionDeferred())
+        assertNull(queue.claim())
+    }
+
     @Test
     fun `failed authorization retries without counting an SMTP attempt or losing the delivery id`() {
         consumer.accept(scheduled)
@@ -24,6 +73,7 @@ class DeliveryStoreTest : NotificationFixture() {
         worker().execute()
         assertEquals(0, calls.get())
         assertEquals("PENDING", state())
+        assertEquals(false, permissionDeferred())
         assertNull(receipt())
         assertNull(queue.claim())
         val first = db.queryForObject("SELECT delivery_id FROM notification_delivery", UUID::class.java)
@@ -51,11 +101,17 @@ class DeliveryStoreTest : NotificationFixture() {
         assertEquals(0, calls.get())
         assertNull(receipt())
         assertEquals("PENDING", state())
+        assertEquals(true, permissionDeferred())
+        permission = Authorization.Unavailable
+        db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
+        worker().execute()
+        assertEquals(true, permissionDeferred())
         permission = Authorization.Ready("ana@example.org", "Privada")
         db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
         worker().execute()
         assertEquals(1, calls.get())
         assertEquals("SENT", receipt())
+        assertEquals(false, permissionDeferred())
     }
 
     @Test
@@ -73,6 +129,18 @@ class DeliveryStoreTest : NotificationFixture() {
     }
 
     @Test
+    fun `a new delivery requires an observation exactly when the mailer accepted it`() {
+        consumer.accept(scheduled)
+        val item = requireNotNull(queue.claim()).reservation
+        assertTrue(queue.begin(item))
+        assertThrows(IllegalArgumentException::class.java) { queue.finish(item, DeliveryDecision.SENT, null) }
+        assertThrows(IllegalArgumentException::class.java) { queue.finish(item, DeliveryDecision.FAILED, item.dueAt) }
+        assertEquals("SENDING", state())
+        assertNull(acceptedAt())
+        assertNull(receipt())
+    }
+
+    @Test
     fun `a reclaimed reservation fences the previous worker and only one worker starts SMTP`() {
         consumer.accept(scheduled)
         val first = requireNotNull(queue.claim()).reservation
@@ -83,9 +151,14 @@ class DeliveryStoreTest : NotificationFixture() {
         assertEquals(1, second.attempt)
         assertFalse(queue.begin(first))
         assertTrue(queue.begin(second))
-        assertFalse(queue.finish(first, DeliveryDecision.FAILED))
-        assertTrue(queue.finish(second, DeliveryDecision.SENT))
-        assertFalse(queue.finish(second, DeliveryDecision.UNKNOWN))
+        val observed = second.dueAt.plusSeconds(70)
+        assertFalse(queue.finish(first, DeliveryDecision.SENT, observed.minusSeconds(5)))
+        assertNull(acceptedAt())
+        assertNull(receipt())
+        assertTrue(queue.finish(second, DeliveryDecision.SENT, observed))
+        assertFalse(queue.finish(second, DeliveryDecision.SENT, observed.plusSeconds(3)))
+        assertFalse(queue.finish(second, DeliveryDecision.UNKNOWN, null))
+        assertEquals(observed, acceptedAt())
         assertEquals("SENT", receipt())
         assertNull(queue.claim())
     }
@@ -100,7 +173,8 @@ class DeliveryStoreTest : NotificationFixture() {
         worker().execute()
         assertEquals("UNKNOWN", state())
         assertEquals("FAILED", receipt())
-        assertFalse(queue.finish(item, DeliveryDecision.SENT))
+        assertFalse(queue.finish(item, DeliveryDecision.SENT, item.dueAt.plusSeconds(130)))
+        assertNull(acceptedAt())
         assertNull(queue.claim())
         assertEquals(0, calls.get())
     }
@@ -113,8 +187,11 @@ class DeliveryStoreTest : NotificationFixture() {
         val next = UUID.randomUUID()
         consumer.accept(message(ReminderCancelled(task, reminder), 2))
         consumer.accept(message(ReminderScheduled(task, next, dueAt.plusSeconds(3600)), 3))
-        assertTrue(queue.finish(item, DeliveryDecision.SENT))
+        val observed = item.dueAt.plusSeconds(65)
+        assertTrue(queue.finish(item, DeliveryDecision.SENT, observed))
+        assertEquals(observed, acceptedAt())
         assertEquals("SENT", receipt())
+        assertNull(acceptedAt(next))
         assertEquals("PENDING", db.queryForObject("SELECT state FROM notification_delivery WHERE reminder_id=?", String::class.java, next))
         assertNull(queue.claim())
     }
@@ -151,6 +228,7 @@ class DeliveryStoreTest : NotificationFixture() {
             worker().execute()
             assertEquals(attempt, calls.get())
             assertEquals(if (attempt == 3) "FAILED" else "RETRY", state())
+            assertNull(acceptedAt())
             db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
         }
         worker().execute()

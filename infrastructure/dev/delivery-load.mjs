@@ -63,14 +63,43 @@ function timings(stack) {
     'SELECT event_id,extract(epoch FROM received_at) FROM notification_inbox;',
     started,
   );
-  const smtp = elapsed(
+  const stored = elapsed(
     "SELECT reminder_id,extract(epoch FROM updated_at) FROM notification_delivery WHERE state='SENT';",
     sentAt,
   );
   console.log('Demora (ms)', delay, 'p95 (s)', {
     publicacion: p95(events.map(([, , start, end]) => Number(end) - Number(start))),
     recepcion: p95(receive),
-    smtp: p95(smtp),
+    altaHastaRegistro: p95(stored),
+  });
+  // Compare the exact persisted instants. An extra minute waiting for a future due time must not
+  // shift this distribution. Count one delivery, even when the receipt arrives much later.
+  const [measured, onTime, late, p50Due, p95Due, maximum] = stack
+    .notificationSql(
+      `
+      SELECT count(seconds),count(*) FILTER (WHERE seconds BETWEEN 0 AND 120),
+         count(*) FILTER (WHERE seconds>120),
+         round((percentile_cont(0.50) WITHIN GROUP (ORDER BY seconds))::numeric,3),
+         round((percentile_cont(0.95) WITHIN GROUP (ORDER BY seconds))::numeric,3),
+         round(max(seconds),3)
+      FROM (
+         SELECT extract(epoch FROM smtp_accepted_at - due_at) AS seconds
+         FROM notification_delivery WHERE state='SENT'
+      ) t;
+    `,
+    )
+    .split('|')
+    .map(Number);
+  assert.equal(measured, 130, 'Cada aceptación actual requiere fecha SMTP');
+  assert.equal(onTime + late, measured, 'Hay relojes desalineados');
+  assert.ok(p50Due >= 0 && p50Due <= p95Due && p95Due <= maximum);
+  console.log('Desde la hora solicitada hasta la aceptación SMTP (s)', {
+    p50: p50Due,
+    p95: p95Due,
+    max: maximum,
+    aTiempo: onTime,
+    tarde: late,
+    total: measured,
   });
 }
 

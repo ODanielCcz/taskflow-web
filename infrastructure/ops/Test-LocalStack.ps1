@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([int]$Port = 8443, [int]$Inbox = 8025, [int]$Grafana = 3000, [switch]$CheckTrace)
+param([int]$Port = 8443, [int]$Inbox = 8025, [int]$Grafana = 3000, [switch]$CheckTrace, [switch]$CheckSlo)
 $ErrorActionPreference = 'Stop'
 $base = "https://127.0.0.1:$Port"
 $address = "$([guid]::NewGuid())@example.org"
@@ -100,5 +100,9 @@ if ($CheckTrace) {
     if ($LASTEXITCODE) { throw 'No se pudo correlacionar la entrega en Grafana.' }
 } elseif ($deliveryTrace) {
     Write-Host "Identificador de traza asignado al recordatorio $deliveryTrace"
+}
+if ($CheckSlo) {
+    & node "$PSScriptRoot/check-slo.mjs" "$Grafana"
+    if ($LASTEXITCODE) { throw 'No se pudieron validar las métricas de servicio.' }
 }
 Write-Host 'HTTPS, rutas internas, recordatorio por RabbitMQ, recuperación, revocación, eliminación y Grafana correctos.'

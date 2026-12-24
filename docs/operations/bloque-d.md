@@ -22,7 +22,7 @@ La composición local permite conectar DBeaver a `127.0.0.1`. La base y el usuar
 
 La prueba registra una cuenta temporal, verifica el correo, activa los avisos, programa uno y comprueba que llegue una sola copia a Mailpit y que la API muestre `SENT`. Después comprueba la recuperación de contraseña, la revocación y la eliminación de la cuenta. El apagado conserva los volúmenes. Guarda las claves junto con sus copias de seguridad.
 
-El [bloque 4.1](../fase-4-1.md) añade el panel de [diagnóstico](http://127.0.0.1:3000/d/taskflow-ops) y la opción `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace`. Ejecútala **antes** de detener la pila y conserva el identificador que imprime. Comprueba la [traza de nueve tramos](telemetria.md) con sus registros, las fuentes de Grafana y sus enlaces. La prueba requiere el muestreo local de `1.0` y la exportación activa. La variante sin `-CheckTrace` sigue siendo útil si se ha desactivado OTLP.
+Los bloques [4.1](../fase-4-1.md) y [4.2](../fase-4-2.md) añaden los paneles de [diagnóstico](http://127.0.0.1:3000/d/taskflow-ops) y [objetivos](http://127.0.0.1:3000/d/taskflow-slo). Usa la comprobación conjunta `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo`. Ejecútala **antes** de detener la pila y conserva el identificador que imprime. Comprueba la [traza de nueve tramos](telemetria.md) con sus registros, las fuentes de Grafana y sus enlaces. La prueba requiere el muestreo local de `1.0` y la exportación activa. La variante sin `-CheckTrace` sigue siendo útil si se ha desactivado OTLP.
 
 ## Contrato REST
 

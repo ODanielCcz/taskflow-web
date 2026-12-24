@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -92,6 +94,84 @@ test('la pila HTTPS mantiene los datos separados y los puertos privados', () => 
   );
 });
 
+test('solo Prometheus puede solicitar la sonda HTTPS y el contenedor no recibe claves', () => {
+  const { blackbox, prometheus, proxy } = config(['stack']);
+  assert.ok(blackbox);
+  assert.equal(blackbox.network_mode, 'service:prometheus');
+  assert.ok(blackbox.command.includes('--web.listen-address=127.0.0.1:9115'));
+  assert.equal(blackbox.depends_on.prometheus.restart, true);
+  assert.ok(!blackbox.ports && !prometheus.ports && !blackbox.privileged);
+  assert.ok(blackbox.read_only && /^[1-9]\d*(:\d+)?$/.test(blackbox.user));
+  const credentials = Object.values(settings);
+  assert.ok(!Object.values(blackbox.environment ?? {}).some((v) => credentials.includes(v)));
+  assert.equal(blackbox.volumes.length, 1);
+  const [configFile] = blackbox.volumes;
+  assert.equal(configFile.source, join(root, '.local', 'blackbox.yaml'));
+  assert.ok(configFile.read_only);
+  assert.ok(Object.keys(proxy.networks).some((network) => network in prometheus.networks));
+});
+
+test('Prometheus solicita una única sonda por la ruta HTTPS fija cada diez segundos', () => {
+  const { prometheus } = config(['stack']);
+  const file = prometheus.volumes.find((v) => v.target === '/etc/prometheus/prometheus.yml');
+  const targets = JSON.parse(
+    execFileSync('docker', [
+      'run', '--rm', '-i', '--read-only', '--network', 'none', '--entrypoint', '/bin/promtool',
+      prometheus.image, 'check', 'service-discovery', '--timeout=1s', '/dev/stdin', 'taskflow-https',
+    ], { input: readFileSync(file.source), encoding: 'utf8' }),
+  );
+  assert.equal(targets.length, 1);
+  const { labels } = targets[0];
+  assert.equal(labels.__address__, '127.0.0.1:9115');
+  assert.equal(labels.__metrics_path__, '/probe');
+  assert.equal(labels.__param_module, 'taskflow');
+  assert.equal(labels.__param_target, 'https://proxy/actuator/health');
+  assert.equal(labels.__scrape_interval__, '10s');
+});
+
+test('la sonda de laboratorio recupera solo la confianza pública al restaurar claves privadas', () => {
+  const folder = join(temp, 'probe');
+  const scripts = join(folder, 'infrastructure', 'ops');
+  mkdirSync(join(scripts, 'observability'), { recursive: true });
+  for (const name of ['New-LocalStack.ps1', 'StackTools.ps1', 'observability/blackbox.yaml']) {
+    const source = join(root, 'infrastructure', 'ops', name);
+    copyFileSync(source, join(scripts, name));
+  }
+  const prepare = () =>
+    execFileSync('pwsh', ['-NoProfile', '-File', join(scripts, 'New-LocalStack.ps1')], {
+      cwd: folder,
+      stdio: 'pipe',
+    });
+  prepare();
+  const local = join(folder, '.local');
+  const cert = join(local, 'tls', 'cert.pem');
+  const key = join(local, 'tls', 'key.pem');
+  const file = join(local, 'blackbox.yaml');
+  const original = readFileSync(file, 'utf8');
+  const pem = readFileSync(cert, 'utf8');
+  const privateKey = readFileSync(key);
+  // A restored bundle may include other PEM blocks. Never mount it into the probe.
+  writeFileSync(cert, pem + '\n' + privateKey);
+  chmodSync(cert, 0o600);
+  rmSync(file);
+  prepare();
+  const result = readFileSync(file, 'utf8');
+  assert.ok(result === original && !result.includes('PRIVATE KEY'));
+  assert.ok(result.includes(pem.split(/\r?\n/)[1]));
+  assert.ok(privateKey.equals(readFileSync(key)));
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(key).mode & 0o077, 0);
+    assert.equal(statSync(cert).mode & 0o077, 0);
+    assert.ok(statSync(file).mode & 0o004);
+  }
+  const { blackbox } = config(['stack']);
+  execFileSync('docker', [
+    'run', '--rm', '--network', 'none', '--read-only', '--user', blackbox.user,
+    '-v', file + ':' + blackbox.volumes[0].target + ':ro',
+    blackbox.image, ...blackbox.command, '--config.check',
+  ], { stdio: 'pipe' });
+});
+
 test('la variante local conecta ambas bases a DBeaver solo por loopback', () => {
   const services = config(['stack', 'dbeaver', 'web'], ['--profile', 'local']);
   assertIsolation(services);
@@ -171,7 +251,19 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   };
   services.api.image = env.TASKFLOW_IMAGE;
   services.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
-  validateProduction(services, env);
+  assert.equal(validateProduction(services, env), 'tasks.example.org');
+  assert.equal(
+    validateProduction(services, { ...env, TASKFLOW_HEALTH_URL: 'https://OPS.example.org:8443/actuator/health' }),
+    'ops.example.org',
+  );
+  for (const url of [
+    'https://user@tasks.example.org/actuator/health',
+    'https://tasks.example.org/actuator/health?target=other',
+    'https://tasks.example.org/api/../actuator/health',
+    'https://invalid&host/actuator/health',
+  ]) {
+    assert.throws(() => validateProduction(services, { ...env, TASKFLOW_HEALTH_URL: url }));
+  }
   for (const rate of ['2', 'invalid', '-0.1', '0.5.8']) {
     const broken = structuredClone(services);
     broken.notifications.environment.TASKFLOW_TRACE_SAMPLE_RATE = rate;

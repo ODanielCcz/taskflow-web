@@ -76,7 +76,13 @@ export async function upgradeV12({ stack, start, stop }) {
   assert.equal(stack.sql('SELECT count(*) FROM flyway_schema_history WHERE success;'), '16');
   assert.equal(
     stack.notificationSql('SELECT count(*) FROM flyway_schema_history WHERE success;'),
-    '3',
+    '4',
+  );
+  assert.equal(
+    stack.notificationSql(
+      'SELECT count(*) FROM notification_delivery WHERE smtp_accepted_at IS NOT NULL OR permission_deferred;',
+    ),
+    '0',
   );
   assert.equal(stack.sql("SELECT to_regclass('public.notification_delivery') IS NULL;"), 't');
   assert.equal(
