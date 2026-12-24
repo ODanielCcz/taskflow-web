@@ -71,6 +71,9 @@ services:
   mail:
     profiles: [local]
     image: axllent/mailpit:v1.27
+    environment:
+      # Local SMTP must not depend on reverse DNS for Docker network addresses.
+      MP_SMTP_DISABLE_RDNS: "true"
     ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
     networks: [edge]
 networks:

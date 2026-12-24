@@ -75,9 +75,41 @@ export async function testSettings() {
   }
 }
 
+export function systemEnvironment() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(SPRING_|TASKFLOW_|SMTP_|SERVER_|MAIL_PORT$)/i.test(key),
+    ),
+  );
+}
+
+export function apiEnvironment(config, apiPort, { isolated = false } = {}) {
+  const system = systemEnvironment();
+  if (isolated) {
+    // Java system properties would override the database and mail settings of the disposable stack.
+    for (const key of Object.keys(system)) {
+      if (/^(JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS)$/i.test(key)) delete system[key];
+    }
+    system.SPRING_CONFIG_LOCATION = 'classpath:/';
+  }
+  return {
+    ...system,
+    ...config,
+    SERVER_ADDRESS: '127.0.0.1',
+    SERVER_PORT: apiPort,
+    SPRING_PROFILES_ACTIVE: 'local',
+    SPRING_DATASOURCE_USERNAME: 'taskflow',
+    SPRING_DATASOURCE_PASSWORD: config.TASKFLOW_DB_PASSWORD,
+    SMTP_AUTH: 'false',
+    SMTP_TLS: 'false',
+  };
+}
+
 // The disposable project has separate keys and never reads the developer's file.
 export function services(mode, isolated) {
   const test = mode === 'test';
+  if (test && !/^taskflow-test-[a-f0-9]{16}$/.test(isolated?.COMPOSE_PROJECT_NAME))
+    throw new Error('La integración requiere un proyecto desechable de testSettings.');
   const local = test ? {} : developmentFile(mode);
   const settings = test ? isolated : developmentSettings(local, process.env);
   const ports = { apiPort: settings.TASKFLOW_API_PORT, webPort: settings.TASKFLOW_WEB_PORT };
@@ -107,6 +139,25 @@ export function services(mode, isolated) {
 
   return {
     ...ports,
+    ...(test && {
+      stopMail: () => compose('stop', 'mail'),
+      sql: (statement) =>
+        compose(
+          'exec',
+          '-T',
+          'db',
+          'psql',
+          '-XqAt',
+          '-v',
+          'ON_ERROR_STOP=1',
+          '-U',
+          'taskflow',
+          '-d',
+          'taskflow',
+          '-c',
+          statement,
+        ),
+    }),
     up() {
       compose('up', '-d', '--wait', 'db', 'mail');
       return {

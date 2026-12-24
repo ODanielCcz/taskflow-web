@@ -16,6 +16,7 @@
     "check:dev": "node --test infrastructure/dev/environment.test.mjs",
     "check": "npm run check:dev && npm run check:api && npm run check:web",
     "test:e2e": "npm run build:api && node infrastructure/dev/run.mjs test",
-    "test": "npm run check && node infrastructure/dev/run.mjs test"
+    "test:recovery": "npm run build:api && node infrastructure/dev/recovery.mjs",
+    "test": "npm run check && node infrastructure/dev/run.mjs test && node infrastructure/dev/recovery.mjs"
   }
 }

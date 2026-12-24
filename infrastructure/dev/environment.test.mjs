@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { developmentSettings, testSettings } from './environment.mjs';
+import { apiEnvironment, developmentSettings, services, testSettings } from './environment.mjs';
 
 test('los valores predeterminados permiten iniciar una copia nueva', () => {
   assert.deepEqual(developmentSettings({}, {}), {
@@ -63,5 +63,47 @@ test('la integración obtiene cinco puertos distintos y evita los ocupados', asy
     });
   } finally {
     await new Promise((resolve) => busy.close(resolve));
+  }
+});
+
+test('las operaciones de la prueba de reinicio solo funcionan en proyectos desechables', () => {
+  const developer = developmentSettings({}, { COMPOSE_PROJECT_NAME: 'taskflow' });
+  assert.throws(() => services('test', developer), /proyecto desechable/);
+});
+
+test('la API de prueba aísla las claves y el servidor SMTP de la configuración del equipo', () => {
+  const config = {
+    TASKFLOW_DB_PASSWORD: 'test-password',
+    SMTP_PORT: '1234',
+    SMTP_HOST: '127.0.0.1',
+  };
+  const env = apiEnvironment(config, '4567');
+  assert.equal(env.SPRING_DATASOURCE_PASSWORD, config.TASKFLOW_DB_PASSWORD);
+  assert.equal(env.SERVER_PORT, '4567');
+  assert.equal(env.SERVER_ADDRESS, '127.0.0.1');
+  assert.equal(env.SMTP_HOST, config.SMTP_HOST);
+  assert.equal(env.SMTP_PORT, config.SMTP_PORT);
+  assert.equal(env.SMTP_AUTH, 'false');
+  assert.equal(env.SMTP_TLS, 'false');
+  assert.ok(!('TASKFLOW_JWT_SECRET' in env));
+});
+
+test('las opciones de Java del equipo no pueden cambiar los destinos en pruebas', () => {
+  const keys = ['JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS'];
+  const saved = keys.map((key) => process.env[key]);
+  try {
+    for (const key of keys) process.env[key] = '-Dspring.mail.host=other.invalid';
+    const isolated = apiEnvironment({}, '8090', { isolated: true });
+    const local = apiEnvironment({}, '8090');
+    for (const key of keys) {
+      assert.ok(!(key in isolated));
+      assert.equal(local[key], process.env[key]);
+    }
+    assert.equal(isolated.SPRING_CONFIG_LOCATION, 'classpath:/');
+  } finally {
+    keys.forEach((key, index) => {
+      if (saved[index] === undefined) delete process.env[key];
+      else process.env[key] = saved[index];
+    });
   }
 });

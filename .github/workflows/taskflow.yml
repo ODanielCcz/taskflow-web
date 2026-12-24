@@ -79,6 +79,8 @@ jobs:
       - run: npm run setup
       - name: Chromium, API real, PostgreSQL y Mailpit
         run: node infrastructure/dev/run.mjs test
+      - name: Reintento de correo tras reiniciar la API
+        run: node infrastructure/dev/recovery.mjs
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref_name == github.event.repository.default_branch
