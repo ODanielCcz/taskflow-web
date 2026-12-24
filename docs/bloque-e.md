@@ -120,7 +120,7 @@ En una instalación de prueba con un volumen nuevo, Flyway aplicó V1 a V10. Des
 
 Al volver a entrar, el navegador renovó la sesión. La segunda cuenta conservó el permiso de edición, completó la tarea y figuró como autora del cambio en el historial. Al pulsar **Salir**, se comprobó la respuesta HTTP 204, la desaparición de la cookie y la respuesta 401 al intentar renovar la sesión sin ella. Las dos cuentas y el volumen de esta prueba se eliminaron al terminar.
 
-La aplicación de desarrollo de la nube usa una base temporal independiente. Tras reiniciar la máquina se recuperó una copia verificada de V10 y se cotejaron las 17 tablas con una segunda restauración aislada. Se conservaron las cinco cuentas, dos tareas y una subtarea originales. El mantenimiento automático descartó ocho contadores de intentos de autenticación ya vencidos.
+Durante el bloque E, la aplicación de desarrollo de la nube usaba una base temporal independiente. Tras reiniciar la máquina se recuperó una copia verificada de V10 y se cotejaron las 17 tablas con una segunda restauración aislada. Se conservaron las cinco cuentas, dos tareas y una subtarea originales. El mantenimiento automático descartó ocho contadores de intentos de autenticación ya vencidos.
 
 ### Rendimiento del bloque E con k6
 

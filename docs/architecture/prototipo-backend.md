@@ -1,10 +1,12 @@
-# Arquitectura del backend de TaskFlow
+# Prototipo de organización del backend antes de la fase 1
 
-**Recomendación y prototipo · 24 de diciembre de 2026**
+**Documento histórico · 24 de diciembre de 2026**
+
+La [fase 1](../fase-1.md) incorporó este prototipo al monorepo. El diseño vigente se describe en [arquitectura hexagonal](monolito-hexagonal.md). Esta página conserva el diagnóstico, las razones para separar los casos de uso y las mediciones del ensayo inicial.
 
 Mantendría un **monolito modular con arquitectura hexagonal por funcionalidad**. Un proceso de Spring Boot y una base PostgreSQL permiten que cambios relacionados, como completar una tarea y crear su siguiente ocurrencia, se confirmen en una transacción. Para aislar responsabilidades dentro de ese proceso ya tenemos paquetes de Kotlin, puertos y pruebas de arquitectura.
 
-## Qué hay en la versión actual
+## Punto de partida del ensayo
 
 El código de partida es el backend de `TaskFlow-Modular.zip`. Usa Kotlin 2.4.21, Java 21, Spring Boot 4.2.1, Spring JDBC con `JdbcTemplate`, PostgreSQL 17 y Flyway V10. La verificación con ArchUnit impide reintroducir JPA o Hibernate en las clases de producción.
 
@@ -37,7 +39,7 @@ La variante separa el código en cuatro áreas dentro de `task.application.organ
 
 `ActivityHistoryTest` usa dos sustitutos pequeños. El primero devuelve la identidad actual y el segundo simula el lector. Al solicitar la página 3 con tamaño 2, el servicio pide al lector un desplazamiento de 6 y un límite de 3. Devuelve dos eventos y usa el tercero para saber si existe otra página. También comprueba límites de paginación y cambio de identidad.
 
-## Reglas y pasos siguientes
+## Recomendaciones del prototipo
 
 1. **Conservar la separación de los catálogos.** Las pruebas del prototipo impiden que los cuatro paquetes de aplicación dependan entre sí. Otra regla comprueba los ciclos entre los paquetes principales.
 2. **Cubrir todos los controladores HTTP.** Las reglas originales se basaban en el nombre del paquete `adapter.input`. Los controladores `LoginController` y `BrowserSessionController` están en `auth.infrastructure`. El prototipo añade comprobaciones por `@RestController` para detectar acceso directo a JDBC incluso fuera de esa convención. Los dos controladores actuales pasan la comprobación.
@@ -55,24 +57,11 @@ La variante separa el código en cuatro áreas dentro de `task.application.organ
 | Interfaz Angular con la API real | Pasaron los cinco recorridos de Chromium, incluidos el registro, la sesión, los proyectos y el historial. |
 | Persistencia | Se recreó el contenedor de PostgreSQL 17 conservando su volumen y se reinició la API. El invitado conservó el rol correcto y pudo completar una tarea. El historial identificó al autor. La salida devolvió 204 y una renovación posterior recibió 401. |
 
-El prototipo se probó en una copia independiente. El backend activo de la nube sigue en la versión anterior. No se han publicado cambios en GitHub.
+## Qué se integró
 
-## Cómo probar el parche
+Los cuatro casos ya forman parte de la aplicación. Los controladores de sesión se trasladaron a los adaptadores de entrada. Los servicios de tareas ahora distinguen entre lectura, escritura y transiciones con bloqueo. La guía de [inicio y verificación](../../README.md) describe el flujo desde la raíz del repositorio.
 
-Parte de la carpeta `taskflow` de `TaskFlow-Modular.zip`. Si descargaste el ZIP del prototipo, esa carpeta ya incorpora el cambio. Si utilizas el parche por separado, sitúalo junto a la carpeta `taskflow` y ejecuta desde dentro de esta última
-
-```bash
-git apply --check ../Prototipo-Backend-TaskFlow.patch
-git apply ../Prototipo-Backend-TaskFlow.patch
-```
-
-Con JDK 21 y Docker disponibles, ejecuta las pruebas y genera el JAR
-
-```bash
-bash gradlew check jacocoTestReport bootJar
-```
-
-Para revisar solo las áreas modificadas
+Para repetir las pruebas específicas del prototipo sobre el código integrado, sitúate en `backend/taskflow-api` con JDK 21 y Docker activos.
 
 ```bash
 bash gradlew test --tests '*ArchitectureTest' --tests '*CatalogServicesTest' --tests '*ActivityHistoryTest' --tests '*OrganizationApiTest'

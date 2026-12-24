@@ -408,7 +408,7 @@ docker start taskflow-stack-mail-1
 
 ### Verificación del monorepo
 
-La [bitácora de fase 1](fase-1.md#comprobaciones-de-la-integración) contiene las cifras de las pruebas, métricas, navegación móvil y ensayo de carga. El contrato de OpenAPI conserva 49 rutas y 61 operaciones. Se ejecutaron 226 pruebas de la API y 92 unitarias de Angular.
+La [bitácora de fase 1](fase-1.md#comprobaciones-de-la-integración) contiene las cifras de las pruebas, métricas, navegación móvil y ensayo de carga. El contrato de OpenAPI conserva 49 rutas y 61 operaciones. Se ejecutaron 229 pruebas de la API, 92 unitarias de Angular y cuatro del entorno de desarrollo.
 
 En una copia nueva usa `npm run setup` y `npm test`. La suite levanta una API temporal, PostgreSQL y Mailpit, abre Chromium y libera los recursos que creó al terminar.
 
@@ -424,7 +424,7 @@ En una instalación de prueba con un volumen nuevo, Flyway aplicó V1 a V10. Des
 
 Al volver a entrar, el navegador renovó la sesión. La segunda cuenta conservó el permiso de edición, completó la tarea y figuró como autora del cambio en el historial. Al pulsar **Salir**, se comprobó la respuesta HTTP 204, la desaparición de la cookie y la respuesta 401 al intentar renovar la sesión sin ella. Las dos cuentas y el volumen de esta prueba se eliminaron al terminar.
 
-La aplicación de desarrollo de la nube usa una base temporal independiente. Tras reiniciar la máquina se recuperó una copia verificada de V10 y se cotejaron las 17 tablas con una segunda restauración aislada. Se conservaron las cinco cuentas, dos tareas y una subtarea originales. El mantenimiento automático descartó ocho contadores de intentos de autenticación ya vencidos.
+Durante el bloque E, la aplicación de desarrollo de la nube usaba una base temporal independiente. Tras reiniciar la máquina se recuperó una copia verificada de V10 y se cotejaron las 17 tablas con una segunda restauración aislada. Se conservaron las cinco cuentas, dos tareas y una subtarea originales. El mantenimiento automático descartó ocho contadores de intentos de autenticación ya vencidos.
 
 ### Mediciones históricas del backend del bloque E con k6
 
@@ -524,6 +524,7 @@ GitHub Actions ejecuta la verificación del backend y del frontend y utiliza el 
 
 - [Guía del monorepo](../README.md)
 - [Cambios de fase 1](fase-1.md)
+- [Prototipo original de organización y decisiones](architecture/prototipo-backend.md)
 - [Monolito hexagonal](architecture/monolito-hexagonal.md)
 
 El backend contiene [MIT + NO CLAUDE, MITNC-1.0](../backend/taskflow-api/LICENSE). El texto incluye una exclusión expresa para las partes definidas en su sección 2, entre ellas Anthropic. Se identifica mediante `LicenseRef-MITNC-1.0`. Conviene consultar el texto íntegro antes de redistribuir. La [licencia de la web](../frontend/taskflow-web/LICENSE) adjunta al material original contiene el mismo texto.

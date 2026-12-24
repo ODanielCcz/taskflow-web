@@ -16,7 +16,7 @@ Se partió de la web en `012acc9` y del backend en `46b0cab`, incluyendo los cam
 | Configuración del proxy, métricas y herramientas de operación | `infrastructure/ops` |
 | Documentación de la API y del sistema | `docs` |
 
-El primer cambio integra el prototipo de organización. Proyectos, etiquetas, colaboración e historial tienen casos de uso y controladores separados. Las escrituras conservan la sesión y la transacción originales. El historial recibe únicamente el usuario actual y un lector de eventos.
+El primer cambio integra el [prototipo de organización](architecture/prototipo-backend.md). Proyectos, etiquetas, colaboración e historial tienen casos de uso y controladores separados. Las escrituras conservan la sesión y la transacción originales. El historial recibe únicamente el usuario actual y un lector de eventos.
 
 ## Límites del backend
 
@@ -41,8 +41,9 @@ La nueva estructura conserva byte por byte las diez migraciones de Flyway. Una i
 
 | Comprobación | Evidencia |
 | --- | --- |
-| API | 226 pruebas en 27 suites sin fallos ni omisiones. Incluyen 17 reglas de ArchUnit. |
-| Análisis y cobertura | Detekt y ktlint correctos. JaCoCo cubre 1.818 de 1.849 líneas y 462 de 548 ramas. |
+| API | 229 pruebas en 27 suites sin fallos ni omisiones. Incluyen 19 pruebas de arquitectura con ArchUnit. |
+| Análisis y cobertura | Detekt y ktlint correctos. JaCoCo cubre 1.818 de 1.849 líneas y 463 de 548 ramas. |
+| Arranque | Cuatro pruebas de valores predeterminados, prioridad de variables, validación de puertos y asignación del entorno temporal. |
 | Web | 92 pruebas unitarias, 121 comprobaciones de capas, 5 de carga diferida y una de instalación y reconexión de la PWA. |
 | Contratos | Coinciden las 49 rutas, 61 operaciones, esquemas, respuestas y parámetros de OpenAPI. Solo se excluyó `servers` porque la prueba escucha en un puerto temporal. |
 | Navegador | Pasaron 24 recorridos en Chromium, 5 con API real. Se verificaron registro, sesión, proyectos, historial, calendario, preferencias y borradores. |
@@ -53,6 +54,10 @@ La nueva estructura conserva byte por byte las diez migraciones de Flyway. Una i
 | Integración continua | Los archivos de GitHub Actions se validaron localmente con actionlint. La ejecución remota depende de la publicación del código. |
 
 En un clon limpio, Docker asignó a PostgreSQL un puerto ocupado. El proveedor de Testcontainers admite ahora hasta tres intentos de arranque. En la comprobación se reservó un puerto a propósito, se observó el segundo arranque y se ejecutó una consulta real. Se conservó una sola ejecución de cada prueba.
+
+Las pruebas de integración de Angular solicitan al sistema los cinco puertos locales de la web, la API, PostgreSQL, SMTP y Mailpit. Los reservan todos antes de liberarlos y arrancar los procesos. Se corrigió así una segunda colisión con el puerto de Mailpit que elegía Docker en modo sin privilegios.
+
+La prueba de dos aceptaciones simultáneas de una invitación verifica que solo se crea una membresía y se registra un evento. Se añadió un caso determinista que fuerza la caducidad después del bloqueo del proyecto y comprueba que el adaptador rechaza la escritura.
 
 El entorno temporal de `npm run test:e2e` admite 120 solicitudes de autenticación por minuto para ejecutar todas las cuentas desde una sola IP. El valor predeterminado del servidor sigue en 30. Las pruebas de integración de la API comprueban la respuesta 429. La verificación de contraseñas conserva su límite separado de diez solicitudes.
 

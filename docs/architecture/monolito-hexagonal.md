@@ -63,7 +63,7 @@ Los paquetes aparecen cuando tienen una responsabilidad. Por ejemplo, la sesión
 | Colaboración | `CollaborationController` | `Collaboration` | `JdbcCollaboration` |
 | Historial | `ActivityController` | `ActivityHistory` | `JdbcActivity` |
 
-Los cuatro casos de uso son independientes entre sí. `OrganizationSession` y `JdbcOrganizationTransaction` coordinan las escrituras y registran al autor. La [matriz de permisos](../bloque-e-organizacion.md) recoge el comportamiento visible.
+Las reglas de ArchUnit mantienen independientes los cuatro casos de uso e impiden que sus controladores usen directamente los contratos de persistencia. Cada módulo conserva en privado sus adaptadores y su configuración de Spring. `OrganizationSession` y `JdbcOrganizationTransaction` coordinan las escrituras y registran al autor. La [matriz de permisos](../bloque-e-organizacion.md) recoge el comportamiento visible.
 
 ### Iniciar sesión
 
