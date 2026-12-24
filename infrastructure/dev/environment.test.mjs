@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { developmentSettings } from './environment.mjs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { developmentSettings, testSettings } from './environment.mjs';
 
 test('los valores predeterminados permiten iniciar una copia nueva', () => {
   assert.deepEqual(developmentSettings({}, {}), {
@@ -37,4 +39,29 @@ test('los puertos y el nombre del proyecto se validan antes de levantar servicio
     () => developmentSettings({ COMPOSE_PROJECT_NAME: '../otro' }, {}),
     /COMPOSE_PROJECT_NAME/,
   );
+});
+
+test('la integración obtiene cinco puertos distintos y evita los ocupados', async () => {
+  const busy = createServer();
+  busy.listen(0, '127.0.0.1');
+  await once(busy, 'listening');
+  try {
+    const { COMPOSE_PROJECT_NAME, ...ports } = await testSettings();
+    assert.match(COMPOSE_PROJECT_NAME, /^taskflow-test-[0-9a-f]{16}$/);
+    assert.deepEqual(Object.keys(ports).sort(), [
+      'MAIL_PORT',
+      'SMTP_PORT',
+      'TASKFLOW_API_PORT',
+      'TASKFLOW_DB_PORT',
+      'TASKFLOW_WEB_PORT',
+    ]);
+    assert.equal(new Set(Object.values(ports)).size, 5);
+    assert.ok(!Object.values(ports).includes(String(busy.address().port)));
+    assert.deepEqual(developmentSettings({}, ports), {
+      ...ports,
+      COMPOSE_PROJECT_NAME: 'taskflow',
+    });
+  } finally {
+    await new Promise((resolve) => busy.close(resolve));
+  }
 });

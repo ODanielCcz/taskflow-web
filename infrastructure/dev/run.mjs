@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { services } from './environment.mjs';
+import { services, testSettings } from './environment.mjs';
 
 const root = new URL('../../', import.meta.url);
 const web = new URL('frontend/taskflow-web/', root);
@@ -11,7 +11,7 @@ const mode = process.argv[2];
 if (!['dev', 'api', 'web', 'test', 'stop'].includes(mode))
   throw new Error('Usa dev, api, web, test o stop.');
 const test = mode === 'test';
-const stack = services(mode);
+const stack = services(mode, test ? await testSettings() : undefined);
 const children = new Set();
 let stopping = false;
 
@@ -37,7 +37,7 @@ function launch(cwd, executable, args, env) {
 
 async function port(requested) {
   const server = createServer();
-  server.listen(test ? 0 : Number(requested), '127.0.0.1');
+  server.listen(Number(requested), '127.0.0.1');
   await once(server, 'listening');
   const value = String(server.address().port);
   await new Promise((resolve) => server.close(resolve));

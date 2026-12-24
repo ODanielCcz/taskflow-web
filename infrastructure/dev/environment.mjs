@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { parseEnv } from 'node:util';
 
 const root = new URL('../../', import.meta.url);
@@ -54,22 +56,38 @@ function developmentKeys({ TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET }) {
   return { TASKFLOW_DB_PASSWORD, TASKFLOW_JWT_SECRET };
 }
 
-// Keep the disposable test project and its keys independent of any running development stack.
-export function services(mode) {
+// Ask the host OS for the full set before releasing any socket. Docker's own
+// dynamic allocator can choose a port already in use outside rootless Docker.
+export async function testSettings() {
+  const settings = { COMPOSE_PROJECT_NAME: 'taskflow-test-' + randomBytes(8).toString('hex') };
+  const sockets = [];
+  try {
+    for (const name of Object.keys(defaultPorts)) {
+      const socket = createServer();
+      socket.listen(0, '127.0.0.1');
+      await once(socket, 'listening');
+      sockets.push(socket);
+      settings[name] = String(socket.address().port);
+    }
+    return settings;
+  } finally {
+    await Promise.all(sockets.map((socket) => new Promise((resolve) => socket.close(resolve))));
+  }
+}
+
+// The disposable project has separate keys and never reads the developer's file.
+export function services(mode, isolated) {
   const test = mode === 'test';
   const local = test ? {} : developmentFile(mode);
-  const settings = test ? developmentSettings({}, {}) : developmentSettings(local, process.env);
+  const settings = test ? isolated : developmentSettings(local, process.env);
   const ports = { apiPort: settings.TASKFLOW_API_PORT, webPort: settings.TASKFLOW_WEB_PORT };
   if (mode === 'web') return ports;
-  const name = test
-    ? 'taskflow-test-' + randomBytes(8).toString('hex')
-    : settings.COMPOSE_PROJECT_NAME;
+  const name = settings.COMPOSE_PROJECT_NAME;
   const keys = test ? newKeys() : developmentKeys(local);
   const env = {
     ...process.env,
     ...settings,
     TASKFLOW_DB_PASSWORD: keys.TASKFLOW_DB_PASSWORD,
-    ...(test && { TASKFLOW_DB_PORT: '0', SMTP_PORT: '0', MAIL_PORT: '0' }),
   };
 
   function compose(...args) {
