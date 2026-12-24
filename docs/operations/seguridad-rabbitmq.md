@@ -19,7 +19,7 @@ El preparador escribe `definitions.json` con hashes SHA-256 con sal en el format
 
 ## Actualizar desde 4.1
 
-1. Prepara una copia de seguridad y una ventana de mantenimiento. Detén los procesos que usen la cuenta anterior. Conserva el proyecto de Compose, el volumen `rabbit-data`, el nombre de host `broker` y el vhost `/`. Evita `down -v`, el borrado de colas y la reinicialización del nodo.
+1. Prepara una [copia de seguridad](copias-recuperacion.md) y una ventana de mantenimiento. Detén los procesos que usen la cuenta anterior. Conserva el proyecto de Compose, el volumen `rabbit-data`, el nombre de host `broker` y el vhost `/`. Evita `down -v`, el borrado de colas y la reinicialización del nodo.
 2. Prepara las nuevas credenciales y certificados con el procedimiento de la pila. Recrea el broker y los dos procesos con la misma configuración. La importación preserva las colas existentes y sus mensajes. Si hay una declaración incompatible, revisa los argumentos de las colas antes de reintentar.
 3. Comprueba los puertos, usuarios, permisos y colas. Desde la raíz del laboratorio puedes ejecutar lo siguiente.
 

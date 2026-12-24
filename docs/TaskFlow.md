@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 4, bloque 4.3 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.4 · 24 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -558,6 +558,7 @@ El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el fro
 ### Licencia y materiales
 
 - [Guía del monorepo](../README.md)
+- [Seguridad entre servicios](fase-4-3.md) · [Copias y recuperación](fase-4-4.md)
 - [Fase 4 y sus seis bloques](fase-4.md) · [Puntualidad y disponibilidad](fase-4-2.md)
 - [Bloque 4.1 y observabilidad](fase-4-1.md) · [Métricas y alertas](operations/metricas-alertas.md) · [Telemetría](operations/telemetria.md)
 - [Fase 3 y migración de notificaciones](fase-3.md)
@@ -626,7 +627,7 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 
 Consulta [el estado de la fase 4](fase-4.md). El [bloque 4.2](fase-4-2.md) añade la sonda HTTPS y mide la aceptación SMTP desde la hora elegida. El diagnóstico separa correos tardíos, resultados inciertos y problemas de autorización.
 
-La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. Queda por validar el tiempo de entrega con tráfico representativo, auditar los accesos y comprobar la recuperación coordinada de ambas bases y RabbitMQ.
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. El [bloque 4.4](fase-4-4.md) comprueba la restauración en otro proyecto con las colas vacías. Queda por validar el tráfico representativo y acordar tolerancias de recuperación y una política de retención.
 
 Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
 

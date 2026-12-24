@@ -111,6 +111,8 @@ jobs:
         run: node infrastructure/dev/run.mjs test
       - name: Recuperación tras interrupciones
         run: node infrastructure/dev/recovery.mjs
+      - name: Restaurar las dos bases sin repetir el correo ya aceptado
+        run: node infrastructure/ops/lab/restore.mjs
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

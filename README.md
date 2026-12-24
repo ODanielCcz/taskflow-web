@@ -66,6 +66,7 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run check:backend` | Ejecuta JUnit, ArchUnit, Testcontainers, Detekt, ktlint y JaCoCo y empaqueta los dos JAR. Admite las variantes `check:api` y `check:notifications`. |
 | `npm run check:web` | Comprueba lint, tipos, dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
 | `npm run check:ops` | Comprueba Compose, despliegue, alertas, consultas, paneles y correlación. Requiere Docker y PowerShell 7.2 o superior (`pwsh`). |
+| `npm run test:restore` | Prueba la copia y la restauración en dos proyectos temporales de Docker en Linux o WSL. |
 | `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración y correo en un entorno temporal. |
 | `npm run test:recovery` | Ensaya el traslado de V12, reinicios, fallos de RabbitMQ, API y SMTP, cambios de permiso y eventos repetidos. |
 | `npm run test:delivery-load -- 5000` | Mide 200 avisos con dos instancias de Notificaciones. Usa `30000` para el intervalo predeterminado. |
@@ -86,6 +87,7 @@ La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de ser
 
 ## Guías
 
+- [Copia y restauración de las dos bases](docs/operations/copias-recuperacion.md) · [Ensayo de recuperación](docs/fase-4-4.md)
 - [Objetivos y alertas de servicio](docs/operations/objetivos-servicio.md) · [Sonda HTTPS](docs/operations/sonda-https.md)
 - [Bloque 4.1](docs/fase-4-1.md) · [Métricas y alertas](docs/operations/metricas-alertas.md) · [Diagnóstico con Loki y Tempo](docs/operations/telemetria.md) · [Instrumentación de los adaptadores](docs/architecture/trazas-adaptadores.md)
 - [Fase 3 y actualización de datos](docs/fase-3.md) · [Eventos RabbitMQ](docs/architecture/eventos-rabbitmq.md) · [API interna](docs/architecture/api-interna-recordatorios.md) · [Operación de SMTP y colas](docs/operations/notificaciones-smtp.md)
