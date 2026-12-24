@@ -5,6 +5,7 @@ import com.danidev.taskflow.task.application.exception.TaskAccessDenied
 import com.danidev.taskflow.task.application.exception.RequestKeyConflict
 import java.security.MessageDigest
 import tools.jackson.databind.json.JsonMapper
+import com.danidev.taskflow.task.application.port.output.Completion
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Task
 import com.danidev.taskflow.task.domain.TaskStatus
@@ -124,11 +125,13 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
     }
 
     @Transactional
-    override fun complete(id: UUID, actor: UUID, transition: (Task) -> Task?) {
+    override fun complete(id: UUID, actor: UUID, transition: (Task) -> Completion) {
         val task = lock(id, actor)
-        val next = transition(task)
+        val (event, next) = transition(task)
+        check(event.taskId == task.id && task.status == TaskStatus.COMPLETED)
         persist(task)
         if (next != null) persist(next, task.id)
+        db.update("INSERT INTO task_event_outbox(kind,task_id) VALUES ('TASK_COMPLETED',?)", event.taskId)
     }
 
     private fun lock(id: UUID, actor: UUID): Task {

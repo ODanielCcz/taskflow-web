@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.domain
 
+import com.danidev.taskflow.task.api.event.TaskCompleted
 import com.danidev.taskflow.task.domain.exception.TaskAlreadyCompletedException
 import java.time.Instant
 import java.util.UUID
@@ -72,12 +73,13 @@ class Task private constructor(
         plan = normalized
     }
 
-    fun complete() {
+    fun complete(): TaskCompleted {
         if (status == TaskStatus.COMPLETED) {
             throw TaskAlreadyCompletedException(id)
         }
 
         status = TaskStatus.COMPLETED
+        return TaskCompleted(id)
     }
 
     /** A short month clips the date, but does not move the requested day for the next month. */

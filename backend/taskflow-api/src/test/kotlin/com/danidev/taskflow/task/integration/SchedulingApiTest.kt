@@ -1,6 +1,8 @@
 package com.danidev.taskflow.task.integration
 
-import com.danidev.taskflow.task.infrastructure.adapter.output.persistence.ReminderOutbox
+import com.danidev.taskflow.notification.application.port.output.CurrentReminder
+import com.danidev.taskflow.task.api.Receipt
+import com.danidev.taskflow.task.api.ReminderReceipts
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -62,6 +64,10 @@ class SchedulingApiTest {
         val id = create("""{"dueDate":"2028-01-31","recurrence":"MONTHLY","priority":"HIGH","tags":["casa"]}""")
         val results = List(2) { send("PATCH", "/$id/complete") }.map { it.join().statusCode() }
         assertEquals(listOf(204, 409), results.sorted())
+        assertEquals(1, db.queryForObject(
+            "SELECT count(*) FROM task_event_outbox WHERE task_id=? AND kind='TASK_COMPLETED'",
+            Int::class.java, UUID.fromString(id),
+        ))
         val feb = pending()
         assertEquals("2028-02-29", feb["dueDate"].asString())
         assertEquals("HIGH", feb["priority"].asString())
@@ -118,34 +124,33 @@ class SchedulingApiTest {
 
     @Test
     @Transactional
-    fun `outbox admits recent opted-in verified mail once and rechecks the recipient before delivery`() {
-        // Only this transaction can see the simulated due instant. The scheduled worker cannot send this fixture.
+    fun `only current eligible content is available and a sent receipt cannot be reclaimed`(
+        @Autowired current: CurrentReminder,
+        @Autowired receipts: ReminderReceipts,
+    ) {
         val id = UUID.fromString(create())
         val user = db.queryForObject("SELECT owner_id FROM tasks WHERE id=?", UUID::class.java, id)!!
-        val sent = mutableListOf<String>()
-        val outbox = ReminderOutbox(db) { _, title -> sent.add(title) }
         val alert = UUID.randomUUID()
         db.update(
             """INSERT INTO task_reminders(id, task_id, user_id, remind_at, time_zone)
                VALUES (?,?,?,now()-interval '2 minutes','UTC')""", alert, id, user,
         )
         db.update("INSERT INTO user_preferences(user_id,email_notifications) VALUES (?,true)", user)
-        assertNull(outbox.claim())
+        assertNull(current.lookup(alert))
         db.update("UPDATE users SET verified=true WHERE id=?", user)
         db.update("UPDATE task_reminders SET remind_at=now()-interval '16 minutes' WHERE id=?", alert)
-        assertNull(outbox.claim())
+        assertNull(current.lookup(alert))
         db.update("UPDATE task_reminders SET remind_at=now()-interval '1 minute' WHERE id=?", alert)
-        assertEquals(alert, outbox.claim())
-        assertNull(outbox.claim())
+        assertEquals("Riego", current.lookup(alert)?.title)
+        assertTrue(receipts.start(alert, retry = false))
+        assertFalse(receipts.start(alert, retry = false))
         db.update("UPDATE user_preferences SET email_notifications=false WHERE user_id=?", user)
-        outbox.deliver(alert)
-        assertTrue(sent.isEmpty())
+        assertNull(current.lookup(alert))
         db.update("UPDATE user_preferences SET email_notifications=true WHERE user_id=?", user)
-        outbox.deliver(alert)
-        outbox.deliver(alert)
-        assertEquals(listOf("Riego"), sent)
+        assertEquals("Riego", current.lookup(alert)?.title)
+        receipts.resolve(alert, Receipt.SENT)
         assertEquals("SENT", db.queryForObject("SELECT email_status FROM task_reminders WHERE id=?", String::class.java, alert))
-        assertNull(outbox.claim())
+        assertFalse(receipts.start(alert, retry = true))
     }
 
     @Test

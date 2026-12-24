@@ -29,13 +29,14 @@ class ArchitectureTest {
     fun `the shared module has no feature dependencies`() {
         noClasses().that().resideInAPackage("com.danidev.taskflow.shared..")
             .should().dependOnClassesThat().resideInAnyPackage(
-                "com.danidev.taskflow.user..", "com.danidev.taskflow.task..", "com.danidev.taskflow.auth.."
+                "com.danidev.taskflow.user..", "com.danidev.taskflow.task..", "com.danidev.taskflow.auth..",
+                "com.danidev.taskflow.notification.."
             ).check(production)
     }
 
     @Test
     fun `adapters and configuration are private to their owning module`() {
-        for (feature in listOf("auth", "shared", "task", "user")) {
+        for (feature in listOf("auth", "shared", "task", "user", "notification")) {
             classes().that().resideInAPackage("com.danidev.taskflow.$feature.infrastructure..")
                 .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.$feature..")
                 .check(production)
@@ -116,7 +117,7 @@ class ArchitectureTest {
 
     @Test
     fun `core remains independent of frameworks and persistence`() {
-        noClasses().that().resideInAnyPackage("..domain..", "..application..", "com.danidev.taskflow.user.api..")
+        noClasses().that().resideInAnyPackage("..domain..", "..application..", "com.danidev.taskflow.user.api..", "com.danidev.taskflow.task.api..")
             .should().dependOnClassesThat().resideInAnyPackage(
                 "..infrastructure..", "org.springframework..", "jakarta.persistence..",
                 "org.hibernate..", "java.sql..", "javax.sql..", "jakarta.servlet..", "jakarta.validation..",
@@ -135,8 +136,55 @@ class ArchitectureTest {
     @Test
     fun `only authentication adapters and configuration need identity lookups`() {
         classes().that().resideInAPackage("com.danidev.taskflow.user.api..")
+            .and().doNotHaveFullyQualifiedName("com.danidev.taskflow.user.api.NotificationRecipient")
             .should().onlyHaveDependentClassesThat().resideInAnyPackage(
                 "com.danidev.taskflow.user..", "com.danidev.taskflow.auth.infrastructure.."
+            ).check(production)
+    }
+
+    @Test
+    fun `only the delivery adapter can look up opted in mail recipients`() {
+        classes().that().haveFullyQualifiedName("com.danidev.taskflow.user.api.NotificationRecipient")
+            .should().onlyHaveDependentClassesThat().resideInAnyPackage(
+                "com.danidev.taskflow.user..", "com.danidev.taskflow.notification.infrastructure.adapter.output..",
+            ).check(production)
+    }
+
+    @Test
+    fun `the notification module consumes only the public contracts of tasks and users`() {
+        classes().that().resideInAPackage("com.danidev.taskflow.task..")
+            .and().resideOutsideOfPackage("com.danidev.taskflow.task.api..")
+            .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.task..")
+            .check(production)
+        noClasses().that().resideInAPackage("com.danidev.taskflow.notification..")
+            .should().dependOnClassesThat().resideInAPackage("com.danidev.taskflow.auth..")
+            .check(production)
+        classes().that().resideInAPackage("com.danidev.taskflow.task.api..")
+            .should().onlyHaveDependentClassesThat().resideInAnyPackage(
+                "com.danidev.taskflow.task..", "com.danidev.taskflow.notification..",
+            ).check(production)
+    }
+
+    @Test
+    fun `the event source never depends on its notification consumer`() {
+        classes().that().resideInAPackage("com.danidev.taskflow.notification..")
+            .should().onlyHaveDependentClassesThat().resideInAPackage("com.danidev.taskflow.notification..")
+            .check(production)
+        noClasses().that().resideInAPackage("com.danidev.taskflow.task..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus..",
+            ).check(production)
+    }
+
+    @Test
+    fun `output adapters cannot send mail from persistence or reach JDBC from mail`() {
+        noClasses().that().resideInAPackage("..notification.infrastructure.adapter.output.persistence..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "org.springframework.mail..", "jakarta.mail..", "org.eclipse.angus..", "..adapter.output.mail..",
+            ).check(production)
+        noClasses().that().resideInAPackage("..notification.infrastructure.adapter.output.mail..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                "..adapter.output.persistence..", "org.springframework.transaction..",
             ).check(production)
     }
 

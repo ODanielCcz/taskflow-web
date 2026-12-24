@@ -5,6 +5,9 @@ spring:
   profiles:
     default: local
 
+  # Outbox publication and cleanup continue while the third worker awaits SMTP.
+  task.scheduling.pool.size: 3
+
   mail:
     host: ${SMTP_HOST:127.0.0.1}
     port: ${SMTP_PORT:1025}

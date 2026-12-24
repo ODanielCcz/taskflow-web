@@ -1,9 +1,7 @@
 package com.danidev.taskflow.task.infrastructure.configuration
 
 import com.danidev.taskflow.shared.application.port.output.CurrentUser
-import com.danidev.taskflow.task.application.DispatchReminders
 import com.danidev.taskflow.task.application.Reminders
-import com.danidev.taskflow.task.application.port.output.ReminderQueue
 import com.danidev.taskflow.task.application.port.output.ReminderRepository
 import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.application.port.output.TaskTransitions
@@ -23,9 +21,6 @@ import java.util.UUID
 
 @Configuration(proxyBeanMethods = false)
 class TaskConfiguration {
-    @Bean
-    fun dispatchReminders(queue: ReminderQueue) = DispatchReminders(queue)
-
     @Bean
     fun reminders(actor: CurrentUser, repository: ReminderRepository, clock: Clock) =
         Reminders(actor, repository, clock)

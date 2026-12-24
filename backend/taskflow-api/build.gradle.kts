@@ -78,6 +78,7 @@ val ktlintCli = configurations.create("ktlintCli")
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation("org.eclipse.angus:angus-mail")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     detektCli("io.gitlab.arturbosch.detekt:detekt-cli:1.23.8:all") { isTransitive = false }
     ktlintCli("com.pinterest.ktlint:ktlint-cli:1.7.1:all") { isTransitive = false }

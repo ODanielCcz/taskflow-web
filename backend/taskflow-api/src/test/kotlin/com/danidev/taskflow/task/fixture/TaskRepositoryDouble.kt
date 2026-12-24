@@ -1,6 +1,7 @@
 package com.danidev.taskflow.task.fixture
 
 import com.danidev.taskflow.task.application.exception.TaskNotFoundException
+import com.danidev.taskflow.task.application.port.output.Completion
 import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Task
@@ -22,9 +23,9 @@ interface TaskRepositoryDouble : TaskReaderDouble, TaskRepository {
     override fun create(actor: UUID, projectId: UUID?, key: UUID?, build: (UUID) -> Task): UUID =
         build(actor).also(::save).id
 
-    override fun complete(id: UUID, actor: UUID, transition: (Task) -> Task?) {
+    override fun complete(id: UUID, actor: UUID, transition: (Task) -> Completion) {
         val task = findById(id, actor) ?: throw TaskNotFoundException(id)
-        val next = transition(task)
+        val next = transition(task).successor
         save(task)
         next?.let(::save)
     }
