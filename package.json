@@ -22,6 +22,7 @@
     "check": "npm run check:dev && npm run check:backend && npm run check:web",
     "test:e2e": "npm run build:backend && node infrastructure/dev/run.mjs test",
     "test:delivery-load": "npm run build:backend && node infrastructure/dev/delivery-load.mjs",
+    "test:release": "npm run build:backend && node infrastructure/ops/lab/release.mjs",
     "test:restore": "npm run build:backend && node infrastructure/ops/lab/restore.mjs",
     "test:recovery": "npm run build:backend && node infrastructure/dev/recovery.mjs",
     "test": "npm run check && node infrastructure/dev/run.mjs test && node infrastructure/dev/recovery.mjs"

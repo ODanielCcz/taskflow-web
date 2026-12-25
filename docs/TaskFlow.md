@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 4, bloque 4.5 · 24 de diciembre de 2026**
+**Memoria del proyecto · Fase 4, bloque 4.6 · 25 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -441,6 +441,8 @@ Prometheus observa ocho objetivos y evalúa once [alertas de diagnóstico](opera
 
 El [bloque 4.5](fase-4-5.md) prueba la negociación de STARTTLS y la autenticación en las dos aplicaciones. El [comprobador de SMTP](operations/proveedor-smtp.md) verifica la sesión sin entregar mensajes. La pila HTTPS usa un buzón de laboratorio con credenciales propias.
 
+El [bloque 4.6](fase-4-6.md) mantiene juntas las imágenes de la API y Notificaciones durante una actualización. Comprueba la disponibilidad y la compatibilidad de las dos bases antes de una reversión. Los [pasos de producción](operations/despliegue-reversion.md) incluyen la recuperación de una operación interrumpida.
+
 ### Verificación del monorepo
 
 Usa `npm run check:ops` para validar las configuraciones, los paneles y las reglas. Con la pila HTTPS local activa, `./infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo` comprueba en Grafana el recorrido completo de un recordatorio enviado a Mailpit.
@@ -529,7 +531,7 @@ EXPLAIN ANALYZE utilizó `tasks_active_priority` en la consulta de prioridad y `
 
 La rama de trabajo principal es `main`. El monorepo conserva la licencia de TaskFlow en la raíz y en cada aplicación. El código de desarrollo y el de los contenedores comparten los contratos de transporte y las migraciones.
 
-El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el frontend y los dos servicios. La integración consume los dos JAR verificados. La publicación de las imágenes y el despliegue mantienen activación manual desde la rama predeterminada. La prueba HTTPS comprueba las fuentes de Grafana y la correlación entre los dos procesos. Las mediciones de fase 3 y las verificaciones del bloque 4.1 se hicieron en laboratorio.
+El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) comprueba el frontend y los dos servicios. La integración consume los dos JAR verificados. La publicación de las imágenes y el despliegue mantienen activación manual desde la rama predeterminada. La prueba HTTPS comprueba las fuentes de Grafana y la correlación entre los dos procesos. La primera instalación y los ejercicios de las fases 3 y 4 se realizaron en laboratorio. La recuperación de una pareja previamente verificada se solicita de forma manual en el mismo flujo.
 
 ### Commits relevantes del backend
 
@@ -629,9 +631,9 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 
 Consulta [el estado de la fase 4](fase-4.md). El [bloque 4.2](fase-4-2.md) añade la sonda HTTPS y mide la aceptación SMTP desde la hora elegida. El diagnóstico separa correos tardíos, resultados inciertos y problemas de autorización.
 
-La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 continúa con la preparación operativa. El [bloque 4.4](fase-4-4.md) comprueba la restauración en otro proyecto con las colas vacías. Queda por validar el tráfico representativo y acordar tolerancias de recuperación y una política de retención.
+La [hoja de ruta](fase-2.md#hoja-de-ruta) prevé cuatro fases. Ya se separó el envío de recordatorios y se añadió diagnóstico entre servicios. La fase 4 documenta las comprobaciones operativas. El [bloque 4.4](fase-4-4.md) comprueba la restauración en otro proyecto con las colas vacías. Queda por validar el tráfico representativo y acordar tolerancias de recuperación y una política de retención.
 
-Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Para producción conviene ensayar recuperación de copias, alertas y entrega con un proveedor SMTP real.
+Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Antes de poner el servicio en Internet hay que ensayar con copias representativas, medir desde una red externa, conectar las alertas con una guardia y validar la entrega con el proveedor SMTP elegido.
 
 ### Decisiones de producto pendientes
 

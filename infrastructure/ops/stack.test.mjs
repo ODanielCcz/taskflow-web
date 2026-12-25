@@ -449,6 +449,20 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   shared.grafana.environment.GF_SECURITY_ADMIN_PASSWORD =
     services.api.environment.TASKFLOW_SERVICE_KEY;
   assert.throws(() => validateProduction(shared, env), /secretos distintos/);
+  for (const secret of [
+    'invalid',
+    '!'.repeat(43),
+    randomBytes(31).toString('base64'),
+    randomBytes(33).toString('base64'),
+  ]) {
+    const invalid = structuredClone(services);
+    invalid.api.environment.TASKFLOW_JWT_SECRET = secret;
+    assert.throws(() => validateProduction(invalid, env), /JWT/);
+  }
+  const unpadded = structuredClone(services);
+  unpadded.api.environment.TASKFLOW_JWT_SECRET =
+    services.api.environment.TASKFLOW_JWT_SECRET.replace(/=$/, '');
+  validateProduction(unpadded, env);
   const sharedMail = structuredClone(services);
   for (const service of [sharedMail.api, sharedMail.notifications]) {
     service.environment.SMTP_PASSWORD = services.api.environment.TASKFLOW_JWT_SECRET;

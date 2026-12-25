@@ -1,22 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { healthHost } from './release/health.mjs';
 import { validateSmtpConfig } from './smtp-check.mjs';
 
+export function validImages(repo, images) {
+  if (typeof repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return false;
+  const repository = 'ghcr.io/' + repo.toLowerCase();
+  return [
+    ['api', repository],
+    ['notifications', repository + '-notifications'],
+  ].every(([key, name]) => {
+    const ref = images?.[key];
+    return (
+      typeof ref === 'string' &&
+      ref.startsWith(name + '@') &&
+      /^sha256:[0-9a-f]{64}$/.test(ref.slice(name.length + 1))
+    );
+  });
+}
+
 export function validateProduction({ api, notifications, grafana }, env) {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || ''))
-    throw new Error('Repositorio de origen inválido.');
-  const repository = 'ghcr.io/' + env.GITHUB_REPOSITORY.toLowerCase();
-  for (const [service, expected, name] of [
-    [api, env.TASKFLOW_IMAGE, repository],
-    [notifications, env.TASKFLOW_NOTIFICATIONS_IMAGE, repository + '-notifications'],
-  ]) {
-    if (
-      service.image !== expected ||
-      !expected?.startsWith(name + '@') ||
-      !/^sha256:[0-9a-f]{64}$/.test(expected.slice(name.length + 1))
-    ) {
-      throw new Error('La referencia debe incluir el paquete esperado y su digest SHA-256.');
-    }
+  if (
+    !validImages(env.GITHUB_REPOSITORY, { api: api.image, notifications: notifications.image }) ||
+    api.image !== env.TASKFLOW_IMAGE ||
+    notifications.image !== env.TASKFLOW_NOTIFICATIONS_IMAGE
+  ) {
+    throw new Error('La referencia debe incluir el paquete esperado y su digest SHA-256.');
+  }
+  for (const service of [api, notifications]) {
     const { TASKFLOW_OTLP_ENDPOINT: endpoint, TASKFLOW_TRACE_SAMPLE_RATE: rate } =
       service.environment;
     if (!['', 'http://otel-collector:4318'].includes(endpoint))
@@ -47,6 +58,12 @@ export function validateProduction({ api, notifications, grafana }, env) {
   ) {
     throw new Error('La comunicación con la API requiere HTTPS interno.');
   }
+  if (
+    typeof config.TASKFLOW_JWT_SECRET !== 'string' ||
+    !/^[A-Za-z0-9+/]{43}=?$/.test(config.TASKFLOW_JWT_SECRET) ||
+    Buffer.from(config.TASKFLOW_JWT_SECRET, 'base64').length !== 32
+  )
+    throw new Error('TASKFLOW_JWT_SECRET debe codificar 32 bytes en Base64.');
   const previous = config.TASKFLOW_PREVIOUS_SERVICE_KEY;
   if (previous != null && !/^[!-~]{32,}$/.test(previous))
     throw new Error('Clave de transición inválida.');
@@ -71,24 +88,7 @@ export function validateProduction({ api, notifications, grafana }, env) {
       'Utiliza secretos distintos y una clave interna de al menos 32 caracteres ASCII visibles.',
     );
   }
-  const health = URL.parse(env.TASKFLOW_HEALTH_URL);
-  if (
-    !health ||
-    health.protocol !== 'https:' ||
-    health.username ||
-    health.password ||
-    health.pathname !== '/actuator/health' ||
-    health.search ||
-    health.hash ||
-    health.port === '0' ||
-    !/^https:\/\/[a-z0-9.-]+(?::\d+)?\/actuator\/health$/i.test(env.TASKFLOW_HEALTH_URL) ||
-    !health.hostname
-      .split('.')
-      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
-  ) {
-    throw new Error('Configura TASKFLOW_HEALTH_URL con la URL HTTPS de /actuator/health.');
-  }
-  return health.hostname;
+  return healthHost(env.TASKFLOW_HEALTH_URL);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
