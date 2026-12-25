@@ -32,6 +32,12 @@ Los módulos viven en `src/main/kotlin/com/danidev/taskflow`. El dominio expresa
 
 `Dashboard` solicita una fila adicional a `DashboardReader` y delega la firma en `TaskCursors`. El adaptador `JdbcDashboard` comprueba permisos y orden en una sola sentencia con parámetros. El [bloque F](../../docs/bloque-f.md) explica la migración V17, la búsqueda literal y las mediciones por operación.
 
+## Colaboración en tiempo real
+
+[LiveChanges](src/main/kotlin/com/danidev/taskflow/task/application/LiveChanges.kt) comparte una lectura del puerto `ChangeFeed` entre los usuarios conectados. [JdbcChangeFeed](src/main/kotlin/com/danidev/taskflow/task/infrastructure/adapter/output/persistence/JdbcChangeFeed.kt) utiliza PostgreSQL `LISTEN` con una conexión del pool mientras haya suscripciones. [V18](src/main/resources/db/migration/V18__live_changes.sql) emite avisos al confirmar los cambios.
+
+El canal `/api/live` acepta una sola credencial de acceso como primer mensaje. Envía únicamente señales. Todo dato y toda escritura pasan por la autorización HTTP habitual. El campo adicional `task` de `GET /api/tasks/{id}/plan` permite refrescar el detalle con la versión y el permiso de edición de la misma consulta. El [bloque G](../../docs/bloque-g.md) documenta el protocolo, los límites, la actualización del proxy y las pruebas.
+
 ## Observabilidad
 
 [HttpTelemetryFilter](src/main/kotlin/com/danidev/taskflow/infrastructure/HttpTelemetryFilter.kt) inicia las operaciones HTTP antes de limitar intentos y comprobar credenciales. Las solicitudes públicas ignoran cualquier padre externo. Las dos rutas privadas solo admiten un `traceparent` tras validar la clave de servicio. La respuesta anuncia `X-Trace-Id` si la operación fue seleccionada para exportar.

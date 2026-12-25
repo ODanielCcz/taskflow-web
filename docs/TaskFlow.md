@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Bloque F · 25 de diciembre de 2026**
+**Memoria del proyecto · Bloque G · 25 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -18,7 +18,7 @@ Para trabajar con el código, empieza por [la guía de la raíz](../README.md), 
 8. [Pruebas y rendimiento](#8-pruebas-y-rendimiento)
 9. [Git, documentación y publicación](#9-git-documentación-y-publicación)
 10. [Bloque E](#10-bloque-e)
-11. [Bloque F y próximas entregas](#11-bloque-f-y-próximas-entregas)
+11. [Rendimiento, colaboración y próximos pasos](#11-rendimiento-colaboración-y-próximos-pasos)
 
 ## 1. Estado y decisiones
 
@@ -121,6 +121,8 @@ En cada proyecto los scripts de base de datos residen en `src/main/resources/db/
 | V14 | Validación del traslado y archivo de las dos tablas de V12 en `taskflow_v12` |
 | V15 | Al mover un aviso a una hora repetida, usar la primera aparición tanto en la tarea como en el evento |
 | V16 | Contexto de la petición guardado junto al evento de salida de Tareas |
+| V17 | Texto de búsqueda calculado, extensión `pg_trgm` e índices del tablero |
+| V18 | Avisos de cambios por destinatario al confirmar las transacciones de la API |
 
 La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. V3 conserva el contexto de la entrega para el trabajador y los recibos. V4 registra la hora de aceptación SMTP y la última decisión de aplazamiento. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
@@ -626,11 +628,17 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 - Cada persona dispone de un aviso por tarea pendiente. La campana funciona dentro de TaskFlow. El correo requiere SMTP, verificación y activación. La entrega se intenta hasta tres veces en los primeros 15 minutos si hay rechazos temporales. Si se desconoce la respuesta del servidor se conserva el caso para revisión y se detienen los reintentos.
 - El trabajo sin red cubre la captura de títulos. Las consultas de tareas, los cambios de permisos y la edición requieren conexión. La cola se guarda en texto claro en el dispositivo. Cerrar la sesión o cambiar de cuenta descarta los borradores de la sesión anterior.
 
-## 11. Bloque F y próximas entregas
+## 11. Rendimiento, colaboración y próximos pasos
 
 ### Rendimiento del tablero
 
 El [bloque F](bloque-f.md) mide la consulta con 100.000 y 1.000.000 de tareas, cuentas distintas y proyectos compartidos. La API puede entregar un `nextCursor` junto a la página. Angular lo usa al pulsar **Mostrar más**. El servidor vuelve a comprobar los permisos en cada petición y conserva la consulta por número para clientes anteriores.
+
+### Colaboración en tiempo real
+
+El [bloque G](bloque-g.md) conecta las sesiones abiertas mediante WebSocket. Al confirmar un cambio, PostgreSQL señala qué cuentas deben volver a consultar. El navegador recibe el tipo de cambio y solicita los datos con los permisos actuales. La edición mantiene el borrador y su versión original ante una modificación simultánea. Al perder el permiso de escritura se cierra el editor. Si se retira el acceso, también desaparecen las tareas del proyecto.
+
+Para verlo, abre el mismo proyecto en dos perfiles del navegador. Crea una tarea desde un perfil, abre la edición en el otro y cambia los permisos desde el primero. Prueba después con una sesión sin red y vuelve a conectarla. Al restablecerse el canal se vuelve a consultar la vista aunque se hayan perdido avisos. El envío de recordatorios sigue su circuito independiente con RabbitMQ.
 
 ### Operación por bloques
 

@@ -14,6 +14,8 @@ El [bloque 5.1](docs/fase-5-1.md) reúne Angular, la API y Notificaciones en una
 
 El [bloque F](docs/bloque-f.md) añade paginación por cursor y una prueba de carga con proyectos compartidos. Si actualizas una base con datos, [prepara V17](docs/bloque-f.md#actualizar-la-api) antes de arrancar la API.
 
+El [bloque G](docs/bloque-g.md) actualiza tareas, proyectos, permisos e historial entre sesiones sin recargar la página. Requiere la migración V18 de la API y un proxy que admita WebSocket en `/api/live`. [Prueba el recorrido con dos cuentas](docs/bloque-g.md#probar-con-dos-cuentas).
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
@@ -71,9 +73,11 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run check:web` | Comprueba lint, tipos, dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
 | `npm run check:ops` | Comprueba Compose, despliegue, alertas, consultas, paneles y correlación. Requiere Docker y PowerShell 7.2 o superior (`pwsh`). |
 | `npm run test:release` | Compila las tres aplicaciones y ensaya el despliegue, dos fallos, la reversión manual y la recuperación tras un corte. Comprueba que se conserve la sesión. |
-| `npm run test:release -- --browser` | Repite el ensayo con un navegador abierto. Crea una cuenta y una tarea con Angular, recarga tras cada cambio y comprueba la sesión y la tarea. |
+| `npm run test:release -- --browser` | Repite el ensayo con un navegador abierto. Crea una cuenta y una tarea con Angular, recarga tras cada cambio y comprueba la sesión, la tarea y el canal WSS autenticado. |
 | `npm run test:restore` | Prueba la copia y la restauración en dos proyectos temporales de Docker en Linux o WSL. |
-| `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración y correo en un entorno temporal. |
+| `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración entre cuentas, reconexión y correo en un entorno temporal. |
+| `npm run test:live` | Mide la entrega de cambios, interrumpe el lector compartido y comprueba la recuperación con tres cuentas. |
+| `npm run test:dashboard-load -- 1000000 --upgrade` | Carga un millón de tareas en V16, comprueba la actualización a V18 y mide el tablero. |
 | `npm run test:recovery` | Ensaya el traslado de V12, reinicios, fallos de RabbitMQ, API y SMTP, cambios de permiso y eventos repetidos. |
 | `npm run test:delivery-load -- 5000` | Mide 200 avisos con dos instancias de Notificaciones. Usa `30000` para el intervalo predeterminado. |
 | `npm test` | Verifica el entorno de desarrollo, ambos servicios y Angular. Ejecuta la integración y el ensayo de recuperación. Las pruebas de operación y carga se ejecutan aparte. |
@@ -93,6 +97,7 @@ La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de ser
 
 ## Guías
 
+- [Bloque G y colaboración en tiempo real](docs/bloque-g.md) · [Bloque F y rendimiento del tablero](docs/bloque-f.md)
 - [Fase 5 y piloto privado](docs/fase-5.md) · [Ensayo de las tres aplicaciones](docs/fase-5-1.md) · [Procedimiento de producción](docs/operations/despliegue-reversion.md)
 - [Correo autenticado y Mailpit](docs/fase-4-5.md) · [Preparar y comprobar el proveedor SMTP](docs/operations/proveedor-smtp.md)
 - [Copia y restauración de las dos bases](docs/operations/copias-recuperacion.md) · [Ensayo de recuperación](docs/fase-4-4.md)

@@ -8,7 +8,7 @@ TaskFlow se despliega como una aplicación Angular. Cada funcionalidad reúne su
 | --- | --- | --- |
 | Consultas de lista, totales y calendario | `TaskList` | Solo se aplica la última respuesta de la misma sesión. La paginación evita duplicados. |
 | Sugerencias de la paleta | `TaskSearch` | Espera 250 ms. Cancela la consulta anterior al escribir, borrar, abrir la papelera o destruir la vista. |
-| Detalle de la tarea y subtareas | `TaskSelection` | Descarta el detalle de otra selección y retira la vista previa cuando se actualiza la lista. |
+| Detalle de la tarea y subtareas | `TaskSelection` | Descarta respuestas de otra selección. Puede mantener abierto el detalle mientras se revalida una tarea fuera del filtro. |
 | Guardado, conflictos y cambios de fecha | `TaskStore` | Conserva la clave de reintento y la versión necesaria para deshacer. Coordina la actualización de los lectores. |
 | Deshacer un envío a la papelera | `UndoQueue` | Conserva avisos al navegar y los retira al cambiar de cuenta. |
 
@@ -35,6 +35,8 @@ src/app/
   app.routes.ts
   core/                 sesión, preferencias, avisos, borradores y caché
     http/               cliente común y traducción de errores de acceso
+    live.ts             agrupación de eventos y suscripciones de las vistas
+    live-channel.ts     conexión WebSocket y recuperación de la sesión
     state/              LatestQuery y MutationState
   shared/
     ui/                 atoms, molecules, organisms y templates
@@ -68,13 +70,31 @@ Las carpetas se crean cuando hay responsabilidades que alojar. Una funcionalidad
 
 Cada carga de la lista empieza con `GET /api/tasks/page?page=0&size=30` y los filtros activos. Si `hasMore` es verdadero, «Mostrar más» envía `nextCursor` como parámetro `cursor` en lugar de `page`. `HttpTasks` codifica la cadena sin interpretarla y conserva el tamaño y los filtros. Si la API omite el cursor, la lista continúa por número de página.
 
-`TaskList` conserva la posición en memoria para la consulta y la sesión vigentes. Un fallo de red o del servidor permite reintentar con el mismo cursor. Si la API rechaza el cursor con HTTP 400, el siguiente intento usa el número de página correspondiente. Al llegar al final o recargar la lista se descarta la posición.
+`TaskList` conserva la posición en memoria para la consulta y la sesión vigentes. Un fallo de red o del servidor permite reintentar con el mismo cursor. Si la API rechaza el cursor con HTTP 400, el siguiente intento usa el número de página correspondiente. Al llegar al final se descarta el cursor. Un cambio de filtro reinicia la paginación.
 
 ### Colaboración y catálogos
 
 `projects` incorpora los componentes y el estado de `collaboration`. Al aceptar una invitación o abandonar un equipo, `SharingStore` solicita actualizar los proyectos mediante el contrato `MembershipChanges`. La página vincula ese contrato a la instancia de `ProjectCatalog` con `useExisting`. Así se evita una dependencia circular.
 
 Los módulos de lectura `catalog-providers.ts` registran el lector HTTP y el catálogo. Los módulos `providers.ts` de los editores añaden el escritor. Separar estas importaciones mantiene el código de edición fuera del JavaScript de Historial y del escritorio. Las consultas de eventos, permisos y contadores de proyectos se hacen al servidor.
+
+### Actualizaciones en tiempo real
+
+`LiveUpdates` comparte una conexión WebSocket a `/api/live` por pestaña y sesión. La credencial se envía en el primer mensaje. Al recibir `ready`, tanto al conectar como al reconectar, solicita una sincronización completa. El canal comunica qué ha cambiado. Cada vista obtiene los datos y los permisos vigentes mediante sus lectores HTTP.
+
+Las páginas registran `watch` en su constructor. El servicio agrupa los avisos, invalida `QueryCache` y espera a que terminen las lecturas o escrituras pendientes que indica cada página. Combina eventos de distinto tipo en `sync` y retira la suscripción al destruir la vista. El canal se cierra cuando deja de haber vistas suscritas.
+
+| Evento | Escritorio | Proyectos | Historial |
+| --- | --- | --- | --- |
+| `tasks` | Lista, contadores, calendario, detalle, sugerencias abiertas, catálogos y recordatorios | Contadores del catálogo | Actividad del filtro actual |
+| `projects` | Proyectos y etiquetas | Catálogo, invitaciones y equipo abierto | Actividad y proyectos |
+| `access` o `sync` | Todas las lecturas y permisos de la edición abierta | Catálogo, invitaciones y equipo abierto | Actividad y proyectos |
+
+La página Etiquetas vuelve a consultar su catálogo en cada aviso. Los botones conservan su identidad por etiqueta mientras llega la respuesta. Si el canal tarda más de cinco segundos, el panel de sincronización ofrece **Actualizar ahora** y explica la lectura cada 30 segundos con la pestaña visible. Los borradores pendientes y el estado sin red tienen prioridad en ese panel. Consulta el [protocolo y los límites](../../docs/bloque-g.md#protocolo-y-límites).
+
+Tareas e Historial conservan las filas visibles mientras vuelven a consultar desde la primera página hasta la última abierta. Cada página adicional de tareas utiliza el cursor recién recibido. Si el servidor lo rechaza, se reintenta esa página por número. Los resultados se deduplican por identificador antes de publicarlos juntos.
+
+El detalle usa `GET /api/tasks/{id}/plan`. Su campo `task` permite revalidar una tarea abierta desde la paleta aunque no aparezca en la lista. Una edición remota conserva el formulario, el foco y la versión original que se enviará al guardar. Perder el permiso de edición cierra el formulario. Perder el acceso retira el detalle y prevalece sobre una respuesta tardía de la lista. El diálogo de miembros también conserva el correo escrito durante una actualización y se cierra si el proyecto deja de estar disponible.
 
 ## Criterios para modificar una funcionalidad
 
@@ -97,11 +117,11 @@ npm run build -- --stats-json
 node --test checks/lazy-routes.mjs
 ```
 
-Las pruebas de alcance en `src/app/feature-scope.spec.ts` comprueban las dependencias de cada pantalla. Las pruebas de carga recorren las importaciones estáticas del grafo de producción en `dist/taskflow-web/browser-stats.json`. La guía [WEB.md](WEB.md) incluye los recorridos de Chromium y las pruebas con la API real.
+Las pruebas de alcance en `src/app/feature-scope.spec.ts` comprueban las dependencias de cada pantalla. Las pruebas de carga recorren las importaciones estáticas del grafo de producción en `dist/taskflow-web/browser-stats.json`. Para verificar el canal y la reacción de las vistas, consulta `core/live.spec.ts` y los archivos `*-live.spec.ts` de las páginas. La guía [WEB.md](WEB.md) incluye los recorridos de Chromium y las pruebas con la API real.
 
 ## Alcance y coste
 
-Se conserva una sola aplicación Angular con Signals, RxJS y carga diferida de páginas. La migración no requiere instalar paquetes ni modificar la API JDBC. Las mismas dependencias de Angular permiten probar los casos de uso con lectores pequeños. Se puede volver a evaluar una biblioteca de estado cuando varias áreas tengan que coordinar escrituras sobre los mismos datos persistentes.
+Se conserva una sola aplicación Angular con Signals, RxJS y carga diferida de páginas. El canal usa la API WebSocket del navegador. Las mismas dependencias de Angular permiten probar los casos de uso con lectores pequeños. La tabla recoge las mediciones de la modularización anterior a las actualizaciones en tiempo real.
 
 | Medición en Chromium | Bloque E | Versión modular |
 | --- | ---: | ---: |

@@ -59,6 +59,8 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npx playwright test --work
 
 Para ejecutar solo los recorridos con datos simulados puedes añadir `--grep-invert 'registro, sesión, tareas y cuenta|API real'`. Para probar solo la integración usa `--grep 'registro, sesión, tareas y cuenta|API real'`. Estos recorridos usan el proxy real hacia la API de desarrollo. El recorrido de acceso comprueba la renovación de la cookie al recargar y la respuesta 204 al cerrar sesión. También confirma que se retiró la cookie y que, sin ella, un intento de renovación recibe 401. Si enlazas varios recorridos contra la misma API y aparece un 429, espera el intervalo que indica `Retry-After`.
 
+En `e2e/live-recovery.spec.ts` se simula un corte de red mientras otra sesión crea una tarea mediante la API. También se interrumpe solo el canal para comprobar que **Actualizar ahora** vuelve a consultar por HTTP.
+
 ### Colaboración con dos cuentas locales
 
 Con la API de pruebas en `127.0.0.1:8080`, Mailpit en `127.0.0.1:8025` y `npm start` en el puerto 4200, ejecuta en otra terminal
@@ -67,7 +69,7 @@ Con la API de pruebas en `127.0.0.1:8080`, Mailpit en `127.0.0.1:8025` y `npm st
 node --test --test-concurrency=1 checks/collaboration.mjs checks/roles-browser.mjs
 ```
 
-La primera prueba verifica invitaciones, cambios de rol, un único correo al reprogramar y la retirada de permisos. La segunda mantiene dos ventanas abiertas mientras el propietario retira el acceso a una tarea en edición. Comprueba que la escritura se rechaza y que la información compartida desaparece del editor. Ambas crean cuentas temporales y las eliminan al terminar. Los mensajes de prueba quedan en el buzón local.
+La primera prueba verifica invitaciones, cambios de rol, un único correo al reprogramar y la retirada de permisos. La segunda mantiene dos ventanas abiertas para probar [la colaboración en tiempo real](../../docs/bloque-g.md). Mide 20 cambios de título hasta que se ven en la ventana de la invitada. Verifica que una escritura con una versión anterior devuelva 409 y conserve el borrador. Comprueba la transición a solo lectura, la recuperación del permiso y la retirada del acceso con el editor abierto. Ambas crean cuentas temporales y las eliminan al terminar. Los mensajes de prueba quedan en el buzón local.
 
 Para otros puertos de la misma máquina usa `TASKFLOW_TEST_PORT`, `TASKFLOW_TEST_WEB_PORT` y `MAIL_PORT`. El proxy de Angular debe apuntar a esa misma API. Si usas Chromium, configura `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` como en el ejemplo anterior.
 

@@ -1,0 +1,10 @@
+serie,operacion,muestras,p50_ms,p95_ms,max_ms
+1,aviso_8_conexiones,40,7.85,13.62,13.90
+1,detalle_http,40,13.91,20.73,24.53
+1,fila_visible_chromium,20,133.42,150.56,150.58
+2,aviso_8_conexiones,40,8.60,16.04,22.07
+2,detalle_http,40,15.23,26.17,31.23
+2,fila_visible_chromium,20,133.37,135.30,151.05
+3,aviso_8_conexiones,40,7.64,10.40,12.61
+3,detalle_http,40,12.86,16.84,17.09
+3,fila_visible_chromium,20,133.31,135.35,150.16

@@ -5,6 +5,7 @@ Cliente de tareas personales y proyectos compartidos con Angular, TypeScript y T
 | Guía | Contenido |
 | --- | --- |
 | [Arquitectura Angular](ARQUITECTURA.md) | Funcionalidades, contratos, estado y pruebas de dependencias. |
+| [Colaboración en tiempo real](../../docs/bloque-g.md) | Actualización de vistas, permisos, reconexión y pruebas con dos cuentas. |
 | [Organización](ORGANIZACION.md) | Proyectos, invitaciones, roles, etiquetas e historial. |
 | [Planificación](PLANIFICACION.md) | Recurrencia, avisos y cambios de fecha con ratón o teclado. |
 | [Preferencias y PWA](PREFERENCIAS-PWA.md) | Ajustes de cuenta, instalación, trabajo sin red y sincronización. |
@@ -20,7 +21,7 @@ npm ci
 npm start
 ```
 
-Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --proxy-config proxy.stack.local.json`. En el [bloque 4.1](../../docs/fase-4-1.md) Flyway llega a V16 en la API y V3 en [Notificaciones](../../backend/taskflow-notifications/README.md). Cuando la respuesta de la API incluye `X-Trace-Id`, puedes copiarlo desde la pestaña Red del navegador para consultar Tempo. Los contratos de sesión con `X-TaskFlow-Web`, tareas y recordatorios se mantienen. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
+Si el backend ya está detrás del proxy HTTPS local en 8443, usa `npm start -- --ssl --proxy-config proxy.stack.local.json` y abre la dirección HTTPS de Angular. El canal `/api/live` requiere el mismo origen, incluido el puerto. En el arranque habitual con la API HTTP de desarrollo se conserva `npm start`. En el [bloque 4.1](../../docs/fase-4-1.md) Flyway llega a V16 en la API y V3 en [Notificaciones](../../backend/taskflow-notifications/README.md). Cuando la respuesta de la API incluye `X-Trace-Id`, puedes copiarlo desde la pestaña Red del navegador para consultar Tempo. Los contratos de sesión con `X-TaskFlow-Web`, tareas y recordatorios se mantienen. La [guía web](WEB.md) detalla las pruebas y el [contrato del bloque E](../../docs/bloque-e.md) explica las operaciones de planificación.
 
 ## Docker
 

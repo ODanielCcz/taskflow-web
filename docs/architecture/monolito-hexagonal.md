@@ -2,6 +2,8 @@
 
 La API conserva el monolito modular de autenticación, usuarios y tareas. La [fase 3](../fase-3.md) separa los recordatorios por correo en [otra aplicación Spring Boot](../../backend/taskflow-notifications/README.md). Cada proceso tiene una base PostgreSQL 17 y límites hexagonales propios. El [cliente Angular](../../frontend/taskflow-web/ARQUITECTURA.md) habla con la API mediante HTTP.
 
+En el [bloque G](../bloque-g.md), `LiveSocket` es un adaptador de entrada del módulo de tareas. El servicio de aplicación `LiveChanges` mantiene las suscripciones por cuenta y depende del puerto de salida `ChangeFeed`. Su adaptador JDBC recibe señales de PostgreSQL. Las lecturas y escrituras continúan pasando por los casos de uso HTTP existentes.
+
 ## Cómo leer el código
 
 El siguiente diagrama representa dependencias del código. Las implementaciones externas conocen los contratos de la aplicación. Los casos de uso pueden ejecutarse sin iniciar Spring.
@@ -10,6 +12,7 @@ El siguiente diagrama representa dependencias del código. Las implementaciones 
 flowchart LR
   HTTP["Controladores y filtros HTTP"] --> A["Casos de uso"]
   JOB["Planificadores"] --> A
+  WS["Canal WebSocket"] --> A
   A --> D["Dominio"]
   A --> P["Puertos de salida"]
   JDBC["Adaptadores JDBC"] -. implementan .-> P

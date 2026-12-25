@@ -1,14 +1,16 @@
 # Organización de tareas y colaboración
 
-La organización se incorporó en V8. La [fase 2](../../docs/fase-2.md) requiere la API completa y las migraciones hasta V12. Actualiza primero la API y después la web. Las tareas que ya existían permanecen sin proyecto y las etiquetas de texto conservan sus nombres.
+La organización se incorporó en V8. El [bloque G](../../docs/bloque-g.md) utiliza V18 para mantener al día las ventanas abiertas. Actualiza el proxy, la API y la web según la [guía de operación](../../docs/bloque-g.md#actualizar-la-api-y-el-proxy). Las tareas que ya existían permanecen sin proyecto y las etiquetas de texto conservan sus nombres.
 
 ## Cómo trabajar en equipo
 
 1. En **Proyectos** elige **Nuevo proyecto**, asigna un nombre, icono y color, y guárdalo. Selecciona el nombre del proyecto para abrir sus tareas. La tarjeta muestra el número de tareas completadas y el avance porcentual.
 2. En **Miembros**, introduce el correo de la otra persona y elige **Solo lectura** o **Edición**. La invitación aparece dentro de TaskFlow y caduca a los 14 días. Comunica a la persona que tiene una invitación pendiente, ya que la invitación en sí no genera un correo.
-3. Desde la cuenta invitada, verifica ese mismo correo en **Mi cuenta**. Abre **Proyectos** y acepta o rechaza la invitación. Si la pantalla ya estaba abierta, usa **Actualizar proyectos e invitaciones**.
+3. Desde la cuenta invitada, verifica ese mismo correo en **Mi cuenta**. Abre **Proyectos** y acepta o rechaza la invitación. Si la pantalla ya estaba abierta, la invitación aparece automáticamente. También puedes usar **Actualizar proyectos e invitaciones**.
 4. Como propietario puedes cambiar los permisos, retirar accesos o cancelar invitaciones desde **Miembros**. Cualquier miembro invitado puede elegir **Salir del proyecto** para perder el acceso.
 5. Al archivar se conservan los miembros y las tareas. Las altas de tareas e invitaciones quedan en pausa. En **Archivados** puedes consultar las tareas y el historial, o restaurar el proyecto si eres el propietario.
+
+Las tareas, las invitaciones, los miembros y los permisos se actualizan al recibir un aviso. Si dos personas editan la misma tarea, el servidor protege la primera versión guardada. La segunda persona conserva su borrador mientras siga teniendo permiso de escritura. Una baja retira las tareas correspondientes del escritorio y el historial.
 
 ## Etiquetas e historial
 
