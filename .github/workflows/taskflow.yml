@@ -50,8 +50,26 @@ jobs:
       - name: Validar aislamiento, imágenes de observabilidad, alertas y paneles
         run: npm run check:ops
       - name: Probar, analizar y empaquetar los dos servicios
+        id: gradle
         working-directory: backend
         run: bash gradlew check jacocoTestReport bootJar --no-daemon
+      - name: Identificar las pruebas fallidas sin publicar datos de las solicitudes
+        if: failure() && steps.gradle.outcome == 'failure'
+        working-directory: backend
+        shell: python
+        run: |
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          for report in sorted(Path('.').glob('taskflow-*/build/test-results/test/TEST-*.xml')):
+              for case in ElementTree.parse(report).iter('testcase'):
+                  if case.find('failure') is None and case.find('error') is None:
+                      continue
+                  suite = case.get('classname', '').split('.')[-1]
+                  method = re.split(r'[\[(]', case.get('name', ''), 1)[0]
+                  label = re.sub(r'[^\w .-]', '_', f'{suite}.{method}')
+                  print(f'::error title=JUnit::{label[:200]}')
       - name: Conservar informes de cada servicio
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
