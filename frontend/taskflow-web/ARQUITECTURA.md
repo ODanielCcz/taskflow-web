@@ -14,6 +14,18 @@ TaskFlow se despliega como una aplicación Angular. Cada funcionalidad reúne su
 
 El adaptador `HttpTasks` implementa cuatro contratos. `useExisting` comparte su instancia en la página. Las sugerencias llevan una señal de cancelación propia para que cancelar la paleta no interrumpa una consulta de lista con el mismo texto. La vista lee las señales públicas y llama a métodos para solicitar cambios. `asReadonly()` oculta `set` y `update`. Los objetos contenidos en una señal se siguen tratando como inmutables por convención.
 
+## Foco y accesibilidad
+
+La ruta proporciona el título de la pestaña. Al activar una página, `App` espera a que Angular la pinte. Si al salir de la página anterior el foco se perdió, `focusContent` lo lleva al primer `h1` del contenido principal. Un cambio de filtro en la misma página conserva el campo activo.
+
+`Shell` agrupa el enlace de salto, la búsqueda, el menú y la navegación. La página `Desk` decide cuándo el detalle funciona como diálogo. En una ventana estrecha, `inert` retira del recorrido los controles que quedan detrás y `CdkTrapFocus` mantiene el teclado dentro del panel. `DeskFocus` recuerda el control que inició una acción y vuelve a localizarlo por el identificador de la tarea si Angular recrea la lista. Respeta el foco elegido mientras una petición seguía en curso.
+
+La paleta mantiene un identificador estable por destino, acción y tarea. Al llegar sugerencias remotas, `afterRenderEffect` desplaza la opción seleccionada dentro de la lista ya actualizada. El texto visible se actualiza al escribir. La región de estado agrupa los cambios durante 180 ms para que el lector de pantalla alcance a anunciar el estado del buscador.
+
+Cada borrador tiene su propio aviso de guardado. `TaskStore` recarga la versión actual ante un conflicto y comunica el error a la página. `Desk` verifica la identidad del borrador antes de asociarlo a **Guardar**. Si el usuario ya abrió otro, muestra un aviso sobre el guardado anterior sin cambiar el formulario activo.
+
+`TaskTrigger` comparte el nombre y la descripción de cada tarea entre fila y tarjeta. La directiva `DateNavigation` comparte la navegación de días entre el calendario y el selector. Las reglas del negocio, los permisos y los contratos HTTP siguen en sus capas respectivas. Los [recorridos del bloque H](../../docs/bloque-h.md) comprueban el resultado en el navegador.
+
 ## Lecturas y escrituras
 
 | Pantalla | Lecturas de catálogos | Escrituras de catálogos |

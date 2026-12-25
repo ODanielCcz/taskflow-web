@@ -16,6 +16,8 @@ El [bloque F](docs/bloque-f.md) añade paginación por cursor y una prueba de ca
 
 El [bloque G](docs/bloque-g.md) actualiza tareas, proyectos, permisos e historial entre sesiones sin recargar la página. Requiere la migración V18 de la API y un proxy que admita WebSocket en `/api/live`. [Prueba el recorrido con dos cuentas](docs/bloque-g.md#probar-con-dos-cuentas).
 
+El [bloque H](docs/bloque-h.md) mejora el uso con teclado, lector de pantalla y tacto. Para probarlo, pulsa **Tab** hasta **Saltar al contenido**, abre la paleta con **Ctrl + K** y elige **Calendario**. Las flechas recorren las fechas. **Enter** elige un día.
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
@@ -97,6 +99,7 @@ La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de ser
 
 ## Guías
 
+- [Bloque H, accesibilidad y navegación móvil](docs/bloque-h.md)
 - [Bloque G y colaboración en tiempo real](docs/bloque-g.md) · [Bloque F y rendimiento del tablero](docs/bloque-f.md)
 - [Fase 5 y piloto privado](docs/fase-5.md) · [Ensayo de las tres aplicaciones](docs/fase-5-1.md) · [Procedimiento de producción](docs/operations/despliegue-reversion.md)
 - [Correo autenticado y Mailpit](docs/fase-4-5.md) · [Preparar y comprobar el proveedor SMTP](docs/operations/proveedor-smtp.md)

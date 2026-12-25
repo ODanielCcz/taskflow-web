@@ -1,0 +1,109 @@
+estado,ancho_css_px,alto_css_px,tema,reglas_con_hallazgos_antes,reglas_con_hallazgos_despues,ids_antes,ids_despues,con_control_menor_de_24_px_antes,con_control_menor_de_24_px_despues,revision_manual_despues
+Iniciar sesión,320,568,claro,0,0,,,0,0,color-contrast
+Crear cuenta,320,568,claro,0,0,,,0,0,color-contrast
+Recuperar acceso,320,568,claro,0,0,,,0,0,color-contrast
+Verificar correo,320,568,claro,0,0,,,0,0,color-contrast
+Nueva contraseña,320,568,claro,0,0,,,0,0,color-contrast
+Componentes,320,568,claro,0,0,,,1,0,
+Muestra de tareas,320,568,claro,0,0,,,1,0,
+Hoy,320,568,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Navegación expandida,320,568,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Menú de cuenta,320,568,claro,2,0,label-content-name-mismatch | region,,1,0,color-contrast
+Paleta de comandos,320,568,claro,2,0,label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Paleta sin resultados,320,568,claro,3,0,aria-required-children | label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,
+Nueva tarea,320,568,claro,1,0,label-content-name-mismatch,,1,0,aria-hidden-focus | color-contrast | label-content-name-mismatch
+Selector de fecha,320,568,claro,0,0,,,1,0,
+Detalle de tarea,320,568,claro,1,0,label-content-name-mismatch,,1,0,aria-hidden-focus | label-content-name-mismatch
+Tablero,320,568,claro,2,0,heading-order | label-content-name-mismatch,,0,0,color-contrast
+Calendario,320,568,claro,1,0,label-content-name-mismatch,,0,0,color-contrast | label-content-name-mismatch
+Estadísticas,320,568,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Mis tareas,320,568,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Completadas,320,568,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Papelera,320,568,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Próximas,320,568,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Proyectos,320,568,claro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Miembros de proyecto,320,568,claro,0,0,,,0,0,
+Etiquetas,320,568,claro,1,0,label-content-name-mismatch,,0,0,
+Historial,320,568,claro,1,0,label-content-name-mismatch,,0,0,
+Cuenta,320,568,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Iniciar sesión,390,844,oscuro,0,0,,,0,0,color-contrast
+Crear cuenta,390,844,oscuro,0,0,,,0,0,color-contrast
+Recuperar acceso,390,844,oscuro,0,0,,,0,0,color-contrast
+Verificar correo,390,844,oscuro,0,0,,,0,0,color-contrast
+Nueva contraseña,390,844,oscuro,0,0,,,0,0,color-contrast
+Componentes,390,844,oscuro,0,0,,,1,0,
+Muestra de tareas,390,844,oscuro,0,0,,,1,0,
+Hoy,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Navegación expandida,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Menú de cuenta,390,844,oscuro,2,0,label-content-name-mismatch | region,,1,0,color-contrast
+Paleta de comandos,390,844,oscuro,2,0,label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Paleta sin resultados,390,844,oscuro,3,0,aria-required-children | label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,
+Nueva tarea,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,aria-hidden-focus | color-contrast | label-content-name-mismatch
+Selector de fecha,390,844,oscuro,0,0,,,1,0,
+Detalle de tarea,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,aria-hidden-focus | label-content-name-mismatch
+Tablero,390,844,oscuro,2,0,heading-order | label-content-name-mismatch,,0,0,color-contrast
+Calendario,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast | label-content-name-mismatch
+Estadísticas,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,
+Mis tareas,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Completadas,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Papelera,390,844,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Próximas,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Proyectos,390,844,oscuro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Miembros de proyecto,390,844,oscuro,0,0,,,0,0,
+Etiquetas,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,
+Historial,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,
+Cuenta,390,844,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Iniciar sesión,1024,820,claro,0,0,,,0,0,color-contrast
+Crear cuenta,1024,820,claro,0,0,,,0,0,color-contrast
+Recuperar acceso,1024,820,claro,0,0,,,0,0,color-contrast
+Verificar correo,1024,820,claro,0,0,,,0,0,color-contrast
+Nueva contraseña,1024,820,claro,0,0,,,0,0,color-contrast
+Componentes,1024,820,claro,0,0,,,1,0,
+Muestra de tareas,1024,820,claro,0,0,,,1,0,
+Hoy,1024,820,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Navegación expandida,1024,820,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Menú de cuenta,1024,820,claro,2,0,label-content-name-mismatch | region,,1,0,color-contrast
+Paleta de comandos,1024,820,claro,2,0,label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Paleta sin resultados,1024,820,claro,3,0,aria-required-children | label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Nueva tarea,1024,820,claro,1,0,label-content-name-mismatch,,1,0,aria-valid-attr-value | color-contrast | label-content-name-mismatch
+Selector de fecha,1024,820,claro,0,0,,,1,0,
+Detalle de tarea,1024,820,claro,1,0,label-content-name-mismatch,,1,0,aria-valid-attr-value | color-contrast | label-content-name-mismatch
+Tablero,1024,820,claro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Calendario,1024,820,claro,1,0,label-content-name-mismatch,,0,0,color-contrast | label-content-name-mismatch
+Estadísticas,1024,820,claro,1,0,label-content-name-mismatch,,0,0,
+Mis tareas,1024,820,claro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Completadas,1024,820,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Papelera,1024,820,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Próximas,1024,820,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Proyectos,1024,820,claro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Miembros de proyecto,1024,820,claro,0,0,,,0,0,
+Etiquetas,1024,820,claro,1,0,label-content-name-mismatch,,0,0,
+Historial,1024,820,claro,1,0,label-content-name-mismatch,,0,0,
+Cuenta,1024,820,claro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Iniciar sesión,1280,820,oscuro,0,0,,,0,0,color-contrast
+Crear cuenta,1280,820,oscuro,0,0,,,0,0,color-contrast
+Recuperar acceso,1280,820,oscuro,0,0,,,0,0,color-contrast
+Verificar correo,1280,820,oscuro,0,0,,,0,0,color-contrast
+Nueva contraseña,1280,820,oscuro,0,0,,,0,0,color-contrast
+Componentes,1280,820,oscuro,0,0,,,1,0,
+Muestra de tareas,1280,820,oscuro,0,0,,,1,0,
+Hoy,1280,820,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Navegación expandida,1280,820,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Menú de cuenta,1280,820,oscuro,2,0,label-content-name-mismatch | region,,1,0,color-contrast
+Paleta de comandos,1280,820,oscuro,2,0,label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Paleta sin resultados,1280,820,oscuro,3,0,aria-required-children | label-content-name-mismatch | landmark-contentinfo-is-top-level,,1,0,color-contrast
+Nueva tarea,1280,820,oscuro,1,0,label-content-name-mismatch,,1,0,aria-valid-attr-value | color-contrast | label-content-name-mismatch
+Selector de fecha,1280,820,oscuro,0,0,,,1,0,
+Detalle de tarea,1280,820,oscuro,1,0,label-content-name-mismatch,,1,0,aria-valid-attr-value | color-contrast | label-content-name-mismatch
+Tablero,1280,820,oscuro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Calendario,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast | label-content-name-mismatch
+Estadísticas,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,
+Mis tareas,1280,820,oscuro,1,0,label-content-name-mismatch,,1,0,color-contrast
+Completadas,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Papelera,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Próximas,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast
+Proyectos,1280,820,oscuro,2,0,heading-order | label-content-name-mismatch,,0,0,
+Miembros de proyecto,1280,820,oscuro,0,0,,,0,0,
+Etiquetas,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,
+Historial,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,
+Cuenta,1280,820,oscuro,1,0,label-content-name-mismatch,,0,0,color-contrast

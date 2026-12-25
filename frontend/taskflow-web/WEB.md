@@ -9,6 +9,12 @@ npm.cmd start
 
 Abre http://localhost:4200/login. El token de acceso queda en memoria. Al recargar una ruta protegida se renueva mediante una cookie HttpOnly y Secure. Se guarda un identificador aleatorio de sesión sin credenciales para coordinar pestañas. Usa localhost en desarrollo y HTTPS en despliegues. La recuperación y la verificación requieren que el servidor entregue el código.
 
+## Uso con teclado y tacto
+
+Las rutas identifican cada pantalla en la pestaña y al entrar se enfoca su encabezado. **Saltar al contenido** permite omitir la cabecera y la navegación. **Ctrl + K** o **⌘ + K** abre la paleta. En el calendario, usa las flechas para recorrer días y **Enter** para seleccionar. Puedes editar la fecha y la prioridad de una tarea sin arrastrar.
+
+Consulta la [guía del bloque H](../../docs/bloque-h.md) para repetir los recorridos de lector de pantalla, contraste, teclado y móvil. La validación de accesibilidad con axe se ejecuta solo en las pruebas de navegador.
+
 ## Estructura de la aplicación
 
 | Ruta bajo `src/app` | Responsabilidad |

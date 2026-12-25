@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Bloque G · 25 de diciembre de 2026**
+**Memoria del proyecto · Bloque H · 25 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -534,7 +534,7 @@ EXPLAIN ANALYZE utilizó `tasks_active_priority` en la consulta de prioridad y `
 
 La rama de trabajo principal es `main`. El monorepo conserva la licencia de TaskFlow en la raíz y en cada aplicación. El código de desarrollo y el de los contenedores comparten los contratos de transporte y las migraciones.
 
-El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) usa acciones compatibles con Node.js 24. La integración recibe los dos JAR verificados. Angular se empaqueta desde la compilación probada y su imagen se reutiliza en la prueba HTTPS. Solo una ejecución manual autorizada en la rama predeterminada permite publicar las tres imágenes por digest y desplegarlas. El servidor guarda la configuración y las referencias para la reversión. El ensayo local se ejecuta con `npm run test:release`.
+El [flujo de GitHub Actions](../.github/workflows/taskflow.yml) usa acciones compatibles con Node.js 24. La integración recibe los dos JAR verificados. La configuración de pruebas limita la caché de Spring a tres contextos para liberar antes los contenedores de PostgreSQL. Si falla la verificación de Gradle, el flujo publica anotaciones con los nombres de las pruebas que fallaron. Angular se empaqueta desde la compilación probada y su imagen se reutiliza en la prueba HTTPS. Solo una ejecución manual autorizada en la rama predeterminada permite publicar las tres imágenes por digest y desplegarlas. El servidor guarda la configuración y las referencias para la reversión. El ensayo local se ejecuta con `npm run test:release`.
 
 ### Commits relevantes del backend
 
@@ -640,11 +640,19 @@ El [bloque G](bloque-g.md) conecta las sesiones abiertas mediante WebSocket. Al 
 
 Para verlo, abre el mismo proyecto en dos perfiles del navegador. Crea una tarea desde un perfil, abre la edición en el otro y cambia los permisos desde el primero. Prueba después con una sesión sin red y vuelve a conectarla. Al restablecerse el canal se vuelve a consultar la vista aunque se hayan perdido avisos. El envío de recordatorios sigue su circuito independiente con RabbitMQ.
 
+### Navegación con teclado, lector de pantalla y tacto
+
+El [bloque H](bloque-h.md) incorpora el enlace **Saltar al contenido** al principio de cada vista privada. **Ctrl + K** o **⌘ + K** abre la paleta. Busca una acción, usa las flechas para elegirla y confirma con **Enter**. Si llegan resultados adicionales, la selección sigue a la tarea elegida por su identificador. Si la lista se queda vacía, el buscador comunica qué ha pasado. **Esc** cierra la paleta y devuelve el foco.
+
+Abre una tarea con **Enter** y recorre sus controles con **Tab**. En una ventana estrecha, el panel ocupa el primer plano y el resto de la vista queda inactivo. Abre el selector de fecha, muévete con las flechas y pulsa **Esc** para volver al editor sin aplicar la nueva fecha. Otra pulsación cierra la edición. Si una escritura entra en conflicto, el borrador se conserva y **Guardar** describe el problema. También puedes cambiar la prioridad desde **Acciones** y usar **Cambiar fecha** sin arrastrar.
+
 ### Operación por bloques
 
 Consulta [el estado de la fase 4](fase-4.md). El [bloque 4.2](fase-4-2.md) añade la sonda HTTPS y mide la aceptación SMTP desde la hora elegida. El diagnóstico separa correos tardíos, resultados inciertos y problemas de autorización.
 
 La [hoja de ruta](fase-2.md#hoja-de-ruta) recoge las cuatro fases iniciales y la [preparación del piloto privado](fase-5.md). La [recuperación de las dos bases](fase-4-4.md) y el [despliegue conjunto](fase-5-1.md) se ensayan por separado. Queda por validar el tráfico representativo y acordar tolerancias de recuperación y una política de retención.
+
+El [registro del bloque H](mediciones-bloque-h.csv) conserva la comparación en 108 estados. Queda validar la navegación con lectores de pantalla en dispositivos físicos y con personas usuarias.
 
 El ensayo sintético del bloque F cubre páginas profundas y permisos compartidos. Queda medir otras distribuciones de datos y comprobar la instalación de la PWA en dispositivos físicos. Antes de poner el servicio en Internet hay que ensayar con copias representativas, medir desde una red externa, conectar las alertas con una guardia y validar la entrega con el proveedor SMTP elegido.
 
