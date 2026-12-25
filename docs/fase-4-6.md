@@ -1,6 +1,8 @@
 # Bloque 4.6 · Despliegue y reversión
 
-La unidad de despliegue de TaskFlow es la pareja **API y Notificaciones**. Cada servicio usa una imagen y una base propias. Para volver a una versión anterior hace falta saber qué dos imágenes funcionaron juntas, qué configuración cargaban y qué cambios se aplicaron en las bases.
+El [bloque 5.1](fase-5-1.md) amplía este procedimiento para incluir Angular. Esta página conserva el diseño de la fase 4 y las mediciones del ensayo original.
+
+En el bloque 4.6 la unidad de despliegue era la pareja **API y Notificaciones**. Cada servicio usa una imagen y una base propias. Para volver a una versión anterior hace falta saber qué dos imágenes funcionaron juntas, qué configuración cargaban y qué cambios se aplicaron en las bases.
 
 ## Cómo decide el sistema
 
@@ -17,7 +19,7 @@ El [procedimiento de producción](operations/despliegue-reversion.md) detalla la
 
 ## Repetir el ensayo local
 
-Usa Linux o WSL con almacenamiento POSIX, Node.js 24, JDK 21, PowerShell 7.2 o posterior, curl y Docker Compose v2 con un motor local. Desde la raíz ejecuta lo siguiente.
+En la revisión histórica `eb16989`, usa Linux o WSL con almacenamiento POSIX, Node.js 24, JDK 21, PowerShell 7.2 o posterior, curl y Docker Compose v2 con un motor local. Los comandos actuales incluyen la compilación de Angular y un fallo adicional. Sigue las [instrucciones del ensayo actual](fase-5-1.md#repetir-el-ensayo-local) desde una copia reciente.
 
 ```sh
 npm run check:ops

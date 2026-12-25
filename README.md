@@ -10,6 +10,8 @@ La [fase 4](docs/fase-4.md) reúne las comprobaciones de operación. El [bloque 
 
 El [bloque 4.3](docs/fase-4-3.md) protege las llamadas a la API y las conexiones de RabbitMQ en Docker. Si actualizas una pila anterior, sigue la [guía de actualización](docs/fase-4-3.md#preparar-o-actualizar-la-pila-local).
 
+El [bloque 5.1](docs/fase-5-1.md) reúne Angular, la API y Notificaciones en una misma versión. El despliegue comprueba el sitio y la PWA antes de permitir el acceso. Si falla una comprobación, intenta recuperar la versión anterior cuando las dos bases siguen siendo compatibles.
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
@@ -66,7 +68,8 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run check:backend` | Ejecuta JUnit, ArchUnit, Testcontainers, Detekt, ktlint y JaCoCo y empaqueta los dos JAR. Admite las variantes `check:api` y `check:notifications`. |
 | `npm run check:web` | Comprueba lint, tipos, dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
 | `npm run check:ops` | Comprueba Compose, despliegue, alertas, consultas, paneles y correlación. Requiere Docker y PowerShell 7.2 o superior (`pwsh`). |
-| `npm run test:release` | Prueba actualización, mantenimiento, vuelta automática, reversión manual y recuperación con dos parejas de imágenes locales. |
+| `npm run test:release` | Compila las tres aplicaciones y ensaya el despliegue, dos fallos, la reversión manual y la recuperación tras un corte. Comprueba que se conserve la sesión. |
+| `npm run test:release -- --browser` | Repite el ensayo con un navegador abierto. Crea una cuenta y una tarea con Angular, recarga tras cada cambio y comprueba la sesión y la tarea. |
 | `npm run test:restore` | Prueba la copia y la restauración en dos proyectos temporales de Docker en Linux o WSL. |
 | `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración y correo en un entorno temporal. |
 | `npm run test:recovery` | Ensaya el traslado de V12, reinicios, fallos de RabbitMQ, API y SMTP, cambios de permiso y eventos repetidos. |
@@ -88,7 +91,7 @@ La prueba registra y elimina una cuenta temporal. Comprueba en [Objetivos de ser
 
 ## Guías
 
-- [Ensayo de despliegue y reversión](docs/fase-4-6.md) · [Procedimiento de producción](docs/operations/despliegue-reversion.md)
+- [Fase 5 y piloto privado](docs/fase-5.md) · [Ensayo de las tres aplicaciones](docs/fase-5-1.md) · [Procedimiento de producción](docs/operations/despliegue-reversion.md)
 - [Correo autenticado y Mailpit](docs/fase-4-5.md) · [Preparar y comprobar el proveedor SMTP](docs/operations/proveedor-smtp.md)
 - [Copia y restauración de las dos bases](docs/operations/copias-recuperacion.md) · [Ensayo de recuperación](docs/fase-4-4.md)
 - [Objetivos y alertas de servicio](docs/operations/objetivos-servicio.md) · [Sonda HTTPS](docs/operations/sonda-https.md)

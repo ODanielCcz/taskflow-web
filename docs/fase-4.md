@@ -16,3 +16,5 @@ Cada bloque tiene una comprobación independiente. Las pruebas usan datos desech
 ## Qué comprobar antes de abrir el servicio a usuarios
 
 La medición de puntualidad, el diagnóstico de interrupciones y la vuelta a una versión anterior ya se ensayaron con tráfico controlado. El paso siguiente es acordar el tiempo de recuperación y la pérdida de datos admisible, medir la disponibilidad desde una red externa y repetir el ejercicio con una copia representativa. Antes de enviar correos, elige un dominio y un proveedor autorizados y verifica remitente, entrega y rebotes. Consulta el [procedimiento de despliegue](operations/despliegue-reversion.md) para la ventana de mantenimiento y los controles del servidor.
+
+La [fase 5](fase-5.md) organiza esos pasos. El [primer bloque](fase-5-1.md) incorpora la web al despliegue y a las pruebas de recuperación de la API y Notificaciones.

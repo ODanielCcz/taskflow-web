@@ -1,6 +1,6 @@
 # Desplegar y revertir TaskFlow
 
-Este procedimiento sirve para una instalación de Docker Compose en **un solo servidor**. El proyecto se llama `taskflow-stack`. Cada cambio interrumpe temporalmente el acceso. Reserva una ventana de mantenimiento. La publicación de Angular y la conmutación entre servidores quedan fuera de este procedimiento.
+Este procedimiento sirve para una instalación de Docker Compose en **un solo servidor**. El proyecto se llama `taskflow-stack`. Cada cambio interrumpe temporalmente el acceso. Reserva una ventana de mantenimiento. Cada versión incluye el cliente Angular, la API y Notificaciones. Los tres componentes se despliegan y revierten juntos. El servicio depende de ese servidor mientras dure el cambio.
 
 ## Elegir una operación
 
@@ -9,7 +9,7 @@ Usa **Actions → TaskFlow → Run workflow** en la rama predeterminada. Los tre
 | Necesidad | `deploy` | `recovery` | Resultado esperado |
 | --- | --- | --- | --- |
 | Solo comprobar el código | Desactivado | `none` | Pruebas sin publicación ni acceso al servidor. |
-| Actualizar | Activado | `none` | Publica en GHCR las dos imágenes verificadas y despliega sus referencias por digest. |
+| Actualizar | Activado | `none` | Publica en GHCR las tres imágenes verificadas y despliega sus referencias por digest. |
 | Volver a la versión anterior | Desactivado | `rollback` | Recupera las imágenes y la configuración archivadas de `previous` si los esquemas coinciden. |
 | Resolver un cambio interrumpido | Desactivado | `recover` | Aísla la operación pendiente y vuelve a comprobar `current` con las bases actuales. |
 
@@ -17,7 +17,7 @@ La combinación de despliegue y recuperación en una misma ejecución es inváli
 
 ## Antes de actualizar
 
-1. Instala Node.js 24, Git, Bash, `flock` y Docker Compose v2 en un runner Linux etiquetado `taskflow-production`. Usa un único motor local. El socket predeterminado es `unix:///var/run/docker.sock`. Si usas Docker sin privilegios, configura `DOCKER_HOST` con la misma ruta Unix absoluta en todos los trabajos.
+1. Instala Node.js 24, Git, Bash, `flock`, Docker Engine 25 o posterior y Docker Compose v2 con soporte de `!reset` y `start_interval`. Mantén actualizado el runner Linux etiquetado `taskflow-production`. Las acciones basadas en Node.js 24 requieren al menos la versión `2.327.1` del runner. Usa un único motor local. El socket predeterminado es `unix:///var/run/docker.sock`. Si usas Docker sin privilegios, configura `DOCKER_HOST` con la misma ruta Unix absoluta en todos los trabajos.
 2. Prepara `/opt/taskflow` para el usuario del runner con permisos privados. Guarda `/etc/taskflow/production.env` con permisos `0600` y valores exclusivos siguiendo [la plantilla](../../.env.example). Evita cualquier edición concurrente de secretos y certificados. Usa el [procedimiento de rotación](../fase-4-3.md) para las claves internas y las [comprobaciones de correo](proveedor-smtp.md) para el proveedor.
 3. Define `TASKFLOW_HEALTH_URL` en el runner, por ejemplo `https://tareas.example.org/actuator/health`. El DNS debe apuntar a esta instalación. Prepara `cert.pem` con la cadena del servidor y `key.pem` en el directorio absoluto `TLS_DIR`. Comprueba los [certificados privados de la API y RabbitMQ](../fase-4-3.md#material-de-una-instalación-real) en `/etc/taskflow/internal`.
 4. Conserva una [copia reciente y ensayada de las dos bases](copias-recuperacion.md), los certificados y los secretos en su almacén protegido. Revisa migraciones, cambios de contratos y compatibilidad con los datos escritos por la candidata. Revisa también espacio de disco y disponibilidad de las imágenes antiguas. Evita limpiar imágenes o directorios durante un despliegue.
@@ -25,12 +25,29 @@ La combinación de despliegue y recuperación en una misma ejecución es inváli
 
 ## Qué comprueba el despliegue
 
-Antes de publicar, el [flujo de GitHub](../../.github/workflows/taskflow.yml) repite el [ensayo de despliegue](../fase-4-6.md). Conserva y publica las imágenes de la API y de Notificaciones que pasaron el ensayo HTTPS. El [script del servidor](../../infrastructure/ops/deploy.sh) invoca la [operación de despliegue](../../infrastructure/ops/release.mjs).
+El [flujo de la web](../../.github/workflows/web.yml) empaqueta la compilación verificada de Angular. Conserva la imagen y su identificador para el [flujo principal](../../.github/workflows/taskflow.yml), que los compara al cargarla. La prueba integrada comprueba los tres contenedores y los archivos de la PWA por HTTPS. Antes de publicar, una actualización manual ejecuta el [ensayo con fallos](../fase-5-1.md) y verifica en Chrome que una tarea guardada siga visible después de cada cambio. Se contrastan los identificadores al guardar y al volver a cargar las imágenes.
 
-- **Preparación.** Las referencias deben pertenecer al repositorio esperado en GHCR y terminar en `@sha256:` con 64 dígitos hexadecimales. El servidor descarga ambas imágenes y los auxiliares ausentes antes del corte. Valida la clave JWT, SMTP, las claves privadas, la identidad de los certificados y las imágenes locales necesarias para el retorno. En una actualización comprueba por TCP la autenticación de cada aplicación en PostgreSQL y compara la pareja de bases antes de detener nada.
-- **Corte.** Registra una operación pendiente. Cierra el acceso y detiene en orden el proxy, Notificaciones y la API. Vuelve a leer el historial después de detener los escritores. Se conservan los volúmenes. Las bases existentes se inician sin recrearlas. Se preparan las credenciales actuales de RabbitMQ y se inician los auxiliares, la API y Notificaciones. La sustitución de los auxiliares se realiza por grupos para reducir el espacio transitorio necesario. Prometheus y Blackbox comparten la red y se actualizan juntos.
-- **Validación.** Confirma que cada servicio tiene un solo contenedor sano con el identificador de la imagen esperada. En RabbitMQ coteja la cola `taskflow.notifications` y el canal activo del usuario `taskflow-consumer`. [Nginx en mantenimiento](../../compose.release.yaml) permite la sonda y devuelve 503 para el resto de las rutas mientras la versión está sin verificar. Desde el runner se exige HTTPS válido, estado 200 y JSON con `status` igual a `UP`, sin seguir redirecciones. Tras comprobar de nuevo el esquema se permite el acceso y se confirma la pareja.
-- **Fallo.** Si la candidata no supera los controles después del corte, se detienen el proxy y ambos escritores. Si la pareja y su historial siguen siendo compatibles, el sistema reactiva la versión inicial, repite los controles y comunica **fallo del cambio** aunque el servicio se haya recuperado. Revisa el registro para distinguir ese caso de una instalación pendiente.
+En GHCR, cada referencia termina en `@sha256:` y 64 dígitos hexadecimales. Los nombres se generan con el propietario y el repositorio en minúsculas.
+
+| Componente | Paquete de este repositorio | Variable del trabajo de despliegue |
+| --- | --- | --- |
+| API | `ghcr.io/odanielccz/taskflow-web` | `TASKFLOW_IMAGE` |
+| Notificaciones | `ghcr.io/odanielccz/taskflow-web-notifications` | `TASKFLOW_NOTIFICATIONS_IMAGE` |
+| Angular | `ghcr.io/odanielccz/taskflow-web-web` | `TASKFLOW_WEB_IMAGE` |
+
+El sufijo `-web` se añade incluso si el nombre del repositorio ya termina en `-web`. El [script del servidor](../../infrastructure/ops/deploy.sh) invoca el [desplegador](../../infrastructure/ops/release.mjs) con esos valores. Este combina por orden `compose.stack.yaml`, `compose.web.yaml` y `compose.release.yaml` desde el archivo de la versión. El propio desplegador establece `TASKFLOW_SECURITY_DIR` y `TASKFLOW_TRAFFIC_DIR`. Deja las referencias de versión y estos directorios fuera de `production.env`.
+
+- **Preparación.** El desplegador exige el paquete y digest de cada aplicación. El servidor descarga las tres imágenes y los auxiliares ausentes antes del corte. Valida la clave JWT, SMTP, las claves privadas, la identidad de los certificados y las imágenes locales necesarias para el retorno. En una actualización comprueba por TCP la autenticación de cada aplicación en PostgreSQL y compara la pareja de bases antes de detener nada.
+- **Corte.** Registra una operación pendiente. Cierra el acceso y detiene en orden el proxy, Notificaciones, la API y la web. Vuelve a leer el historial después de detener los escritores. Se conservan los volúmenes. Las bases existentes se inician sin recrearlas. Se preparan las credenciales actuales de RabbitMQ y se inician los auxiliares, la API, Notificaciones y la web. La sustitución de los auxiliares se realiza por grupos para reducir el espacio transitorio necesario. Prometheus y Blackbox comparten la red y se actualizan juntos.
+- **Validación.** Confirma que cada servicio tiene un solo contenedor sano con el identificador de la imagen esperada. En RabbitMQ coteja la cola `taskflow.notifications` y el canal activo del usuario `taskflow-consumer`. [Nginx en mantenimiento](../../compose.release.yaml) permite la sonda y devuelve 503 para el resto de las rutas mientras la versión está sin verificar. Desde el runner se exige HTTPS válido, estado 200 y JSON con `status` igual a `UP`, sin seguir redirecciones. La sonda de salud puede responder correctamente aunque un navegador todavía reciba 503.
+- **Web.** Una [sonda privada](../../infrastructure/ops/release/web-probe.conf) dentro del contenedor del proxy comparte la misma configuración del sitio. Escucha en `127.0.0.1:8081` sin publicar un puerto. Comprueba que `/` y `/login` sirvan el mismo índice, los archivos con nombre versionado de Angular, el manifiesto, el servicio sin conexión, los borradores y los dos iconos PNG. Rechaza redirecciones, archivos truncados y tipos de contenido incorrectos. Tras comprobar de nuevo el esquema se permite el acceso y se confirma la versión.
+- **Fallo.** Si la candidata no supera los controles después del corte, se detienen el proxy y las tres aplicaciones. Si la pareja y su historial siguen siendo compatibles, el sistema reactiva la versión inicial, repite los controles y comunica **fallo del cambio** aunque el servicio se haya recuperado. Revisa el registro para distinguir ese caso de una instalación pendiente.
+
+## Actualizar desde el bloque 4.6
+
+El formato `2` de cada nueva entrada exige las tres imágenes. Las entradas históricas sin campo `format` mantienen las dos imágenes originales y usan sus propios archivos de Compose. Conserva el registro completo de la versión anterior antes de actualizar. El desplegador comprueba la huella de la configuración archivada antes de usarla. Una referencia web vacía o la pérdida del archivo de Compose de la web impide activar una versión nueva.
+
+**Volver a 4.6 recupera únicamente la API y Notificaciones.** Antes del primer cambio deja preparado el procedimiento anterior para servir Angular. Si vuelves a esa versión, verifica también el alojamiento previo de la web. La reversión conjunta de tres componentes requiere que la entrada de destino ya sea de formato `2`. Evita modificar el registro a mano para añadir o quitar componentes.
 
 ## Consultar el estado sin revelar secretos
 
@@ -40,13 +57,13 @@ Desde el servidor puedes consultar el registro protegido. Ejecútalo con el mism
 node -e '
 const {current, previous, pending} = require("/opt/taskflow/release-state.json")
 for (const [name, item] of Object.entries({current, previous, pending})) {
-  if (item) console.log(name, item.id, item.commit, item.images.api, item.images.notifications)
+  if (item) console.log(name, item.id, item.commit, item.images.api, item.images.notifications, item.images.web ?? "web externa de 4.6")
 }'
 ```
 
 Cada directorio `/opt/taskflow/releases/<id>/` contiene la configuración de Compose, Nginx, el broker, las métricas y la observabilidad. Se comprueba su huella antes de usarlo. Conserva los directorios e imágenes de las tres entradas mientras tengan referencia. El registro se reemplaza de forma atómica. No edites su contenido, no crees manualmente el marcador de tráfico y evita imprimir la configuración expandida de Compose.
 
-La vuelta atrás recupera el código y la configuración archivada. **Mantiene los datos, las credenciales y los certificados actuales del servidor.** Antes del corte y de abrir el acceso se comprueba que los archivos de credenciales y certificados no hayan cambiado durante la operación. Sus huellas se conservan solo en memoria. El desplegador nunca recupera secretos retirados. Una rotación de contraseña en PostgreSQL debe coordinarse con el cambio del rol. Una reversión tampoco puede retirar correos que un proveedor ya aceptó ni deshacer escrituras. Las JVM pueden procesar trabajo pendiente durante las comprobaciones internas.
+La vuelta atrás recupera el código y la configuración archivada. **Mantiene los datos, las credenciales y los certificados actuales del servidor.** Antes del corte, al arrancar y antes de abrir el acceso se repite la comprobación de la configuración archivada y de los archivos de credenciales y certificados. Las huellas de los secretos y certificados se conservan solo en memoria. El desplegador nunca recupera secretos retirados. Una rotación de contraseña en PostgreSQL debe coordinarse con el cambio del rol. Una reversión tampoco puede retirar correos que un proveedor ya aceptó ni deshacer escrituras. Las JVM pueden procesar trabajo pendiente durante las comprobaciones internas.
 
 ## Si el trabajo se interrumpe
 
@@ -54,6 +71,6 @@ La vuelta atrás recupera el código y la configuración archivada. **Mantiene l
 2. Si el esquema coincide y están disponibles los archivos, certificados e imágenes, elige `recover`. Esta operación necesita una versión confirmada. Con una primera instalación fallida, conserva el registro y los volúmenes y reconstruye la instalación en un destino aislado tras corregir la causa. Si hubo datos previos, aplica el procedimiento de recuperación antes de abrir el tráfico.
 3. Si cambió una migración, el identificador de pareja o la marca `ready`, deja los escritores detenidos. Compara las migraciones y los datos reales con la copia. Prepara una corrección compatible en un entorno aislado o restaura las dos bases en otro proyecto y concilia eventos, permisos y entregas. No fuerces un descenso de Flyway, un borrado de volúmenes ni una restauración unilateral.
 4. Si la versión ya se registró pero falló la sincronización con el disco, revisa el almacenamiento y confirma el estado y las imágenes que se ejecutan antes de intervenir. Si falla el almacenamiento, conserva las evidencias en otro medio protegido.
-5. Tras recuperar el servicio, revisa [las alertas y los paneles](metricas-alertas.md), el consumidor activo, las entregas inciertas y los recibos. La sonda de salud queda accesible durante la validación y puede indicar éxito aun con el tráfico normal restringido. Comprueba también una ruta de usuario autorizada.
+5. Tras recuperar el servicio, revisa [las alertas y los paneles](metricas-alertas.md), el consumidor activo, las entregas inciertas y los recibos. La sonda de salud queda accesible durante la validación y puede indicar éxito aun con el tráfico normal restringido. Abre `/login` en una sesión limpia y comprueba que inicia Angular. Con una cuenta de prueba autorizada verifica el acceso y la renovación de una sesión existente. En una pestaña que seguía abierta puede ser necesaria una recarga para obtener los archivos de la versión activa.
 
 La huella de Flyway incluye orden, versión, tipo, archivo, descripción, checksum y resultado de cada migración de los dos servicios. Permite bloquear cambios conocidos de esquema y exige la misma pareja activa. Los cambios SQL manuales fuera de Flyway y los cambios semánticos de los eventos también requieren revisión humana.

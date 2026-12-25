@@ -127,7 +127,7 @@ En el perfil `prod`, Nginx termina TLS, sobrescribe las cabeceras de reenvío y 
 
 El flujo `.github/workflows/taskflow.yml` se ejecuta en solicitudes de cambio y envíos a GitHub. Comprueba Angular, los dos módulos de Gradle, el aislamiento de Compose, las consultas y la activación y recuperación de alertas con `promtool`. Después prueba la pila HTTPS, la carga con datos desechables y la integración de Chromium y recuperación con los dos JAR verificados. Conserva los informes de ambos servicios y los JAR como artefactos.
 
-La publicación es opcional. Requiere `Run workflow` en la rama predeterminada con `deploy` activado. El trabajo `publish` carga las dos imágenes probadas, las publica en GHCR y obtiene sus referencias por digest. La imagen de la API conserva el nombre del repositorio. La del segundo servicio añade `-notifications`. La publicación de imágenes se limita a estos dos servicios. La web Angular de laboratorio se añade con `compose.web.yaml`.
+La publicación requiere `Run workflow` en la rama predeterminada con `deploy` activado. El flujo conserva la imagen de Angular probada en Nginx, comprueba el identificador después de cargarla y la verifica por HTTPS con las dos aplicaciones de servidor. Tras ensayar el cambio y la reversión, `publish` publica las tres imágenes probadas en GHCR y obtiene sus referencias por digest. La API usa el nombre del repositorio. Notificaciones y la web añaden los sufijos `-notifications` y `-web` respectivamente.
 
 Antes de habilitar el despliegue prepara los siguientes elementos.
 
@@ -136,7 +136,7 @@ Antes de habilitar el despliegue prepara los siguientes elementos.
 3. Prepara `/etc/taskflow/production.env` con permisos restringidos siguiendo `.env.example`. Usa secretos aleatorios distintos para `TASKFLOW_DB_PASSWORD`, `TASKFLOW_NOTIFICATIONS_DB_PASSWORD`, `TASKFLOW_RABBIT_PUBLISHER_PASSWORD`, `TASKFLOW_RABBIT_CONSUMER_PASSWORD`, `TASKFLOW_JWT_SECRET`, `TASKFLOW_SERVICE_KEY` y `GRAFANA_PASSWORD`. La clave JWT requiere 32 bytes en Base64 y la clave interna al menos 32 caracteres. Configura un directorio TLS absoluto con `cert.pem`, su cadena completa y `key.pem`. Configura `SMTP_TLS=true` y `SMTP_AUTH=true`. Usa una contraseña SMTP exclusiva y [comprueba el proveedor y el remitente](proveedor-smtp.md). Mailpit queda fuera de producción.
 4. Prepara [las claves y los certificados internos](../fase-4-3.md#material-de-una-instalación-real) antes de iniciar la instalación. Comprueba [los respaldos](copias-recuperacion.md) y las migraciones antes de aprobar el trabajo. El nombre `taskflow-stack` pertenece a una única instalación. Para la primera separación de bases aplica el [procedimiento de V12](#actualizar-desde-v12).
 
-El [procedimiento de despliegue y reversión](despliegue-reversion.md) explica cómo registrar la pareja, validar las imágenes y recuperar la versión anterior. El servidor mantiene `/opt/taskflow/release-state.json` con las referencias confirmadas y las operaciones pendientes. Para ensayar una actualización, un error 503 y el retorno de ambas aplicaciones, sigue el [bloque 4.6](../fase-4-6.md).
+El [procedimiento de despliegue y reversión](despliegue-reversion.md) explica cómo registrar y recuperar cada versión. El servidor mantiene `/opt/taskflow/release-state.json` con las referencias confirmadas y las operaciones pendientes. El [ensayo local](../fase-5-1.md) reproduce una actualización correcta, un error 503 y una web a la que le falta el JavaScript principal. También comprueba la renovación de la sesión después de cada cambio.
 
 ### Observabilidad
 

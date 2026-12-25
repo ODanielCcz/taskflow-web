@@ -1,6 +1,6 @@
 # TaskFlow local con Docker y HTTPS
 
-Necesitas Java 21, Node.js 24, Docker Compose v2 con `--wait` y PowerShell 7.2 o superior. Si ya usas el entorno de desarrollo, ejecuta `npm stop` para liberar el puerto 8025 de Mailpit. Si conservas una base de la fase 2, sigue primero el [procedimiento de actualización desde V12](modulos-9-14.md#actualizar-desde-v12).
+Necesitas Java 21, Node.js 24, Docker Compose v2 con `--wait` y `start_interval`, y PowerShell 7.2 o superior. Usa Docker Engine 25 o posterior para que se respete el intervalo inicial de la comprobación web. Si ya usas el entorno de desarrollo, ejecuta `npm stop` para liberar el puerto 8025 de Mailpit. Si conservas una base de la fase 2, sigue primero el [procedimiento de actualización desde V12](modulos-9-14.md#actualizar-desde-v12).
 
 Desde la raíz del monorepo, ejecuta el siguiente comando.
 
@@ -8,7 +8,7 @@ Desde la raíz del monorepo, ejecuta el siguiente comando.
 .\infrastructure\ops\Start-TaskFlow.ps1
 ```
 
-Gradle genera los JAR de `taskflow-api` y `taskflow-notifications`. La primera ejecución prepara las claves y un certificado autofirmado en `.local`. El arranque prepara las dos bases de datos y verifica el traslado antes de levantar las aplicaciones. Docker compila Angular y las dos imágenes de Java.
+Gradle genera los JAR de `taskflow-api` y `taskflow-notifications`. La primera ejecución prepara las claves y un certificado autofirmado en `.local`. El arranque prepara las dos bases de datos y verifica el traslado antes de levantar las aplicaciones. Docker compila Angular y las dos imágenes de Java. La comprobación del contenedor web espera una respuesta válida de `/login`. Para probar también los recursos de Angular, la continuidad de una sesión y la vuelta a la versión anterior, sigue el [ensayo aislado del bloque 5.1](../fase-5-1.md#repetir-el-ensayo-local).
 
 Abre [TaskFlow en HTTPS](https://localhost:8443/login). Nginx sirve Angular, envía `/api/` a la API y rechaza las rutas `/internal` con HTTP 404. El servicio de notificaciones usa estas últimas solo dentro de Docker. El panel de [Grafana](http://127.0.0.1:3000/d/taskflow) muestra la actividad de los dos procesos y de RabbitMQ. [Mailpit](http://127.0.0.1:8025) recoge los correos de prueba.
 

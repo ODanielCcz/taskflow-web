@@ -120,7 +120,7 @@ Estas pruebas verifican el comportamiento de la cola bajo concurrencia. SMTP pue
 
 ## Verificación
 
-Resultados de laboratorio del 24 de diciembre de 2026. El [flujo de integración](../.github/workflows/taskflow.yml) conserva las dos imágenes verificadas para una publicación manual. Los resultados de esta guía se obtuvieron en el entorno de desarrollo.
+Resultados de laboratorio del 24 de diciembre de 2026. La fase 3 verificó la API y Notificaciones en el entorno de desarrollo. Desde el [bloque 5.1](fase-5-1.md), el [flujo de integración](../.github/workflows/taskflow.yml) conserva también la imagen de Angular para la publicación manual.
 
 | Comprobación | Resultado |
 | --- | --- |
