@@ -158,7 +158,8 @@ test('el ensayo y la publicación conservan los IDs probados y los tres digest d
   ordered(
     verify,
     'Test-LocalStack.ps1',
-    'node infrastructure/ops/lab/release.mjs --verified-images',
+    'npm run setup',
+    'node infrastructure/ops/lab/release.mjs --verified-images --browser',
     'docker image save -o images.tar ' + tags,
     'name: verified-images',
     'images.tar',
@@ -167,6 +168,9 @@ test('el ensayo y la publicación conservan los IDs probados y los tres digest d
   for (const token of ['lab/release.mjs', 'docker image save', 'name: verified-images']) {
     assert.equal(condition(step(verify, token)), publishWhen);
   }
+  const rehearsal = step(verify, 'lab/release.mjs');
+  ordered(rehearsal, 'npm run setup', 'lab/release.mjs --verified-images --browser');
+  assert.doesNotMatch(rehearsal, /docker build|npm run build/);
   const save = step(verify, 'docker image save');
   ordered(save, tags, 'cmp - image-ids.txt', 'docker image save -o images.tar ' + tags);
   const publish = job('publish');

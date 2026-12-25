@@ -106,9 +106,12 @@ jobs:
       - name: Medir el dashboard con los dos servicios y datos temporales
         shell: pwsh
         run: ./infrastructure/ops/Test-Load.ps1
-      - name: Ensayar el cambio y el retorno antes de publicar las imágenes
+      - name: Comprobar en el navegador la actualización y la reversión antes de publicar
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: node infrastructure/ops/lab/release.mjs --verified-images
+        run: |
+          set -euo pipefail
+          npm run setup
+          node infrastructure/ops/lab/release.mjs --verified-images --browser
       - name: Conservar los dos JAR verificados
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

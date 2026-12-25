@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { imageSet, verifiedImages } from './lab/release-images.mjs';
+import { imageSet, rehearsalOptions } from './lab/release-images.mjs';
 import { checkClosed, checkWeb, startSession } from './lab/release-probe.mjs';
 
 const originals = {
@@ -38,15 +38,23 @@ function builds(verified, { failAt, manifestIds = false } = {}) {
   return { set, calls, images };
 }
 
-test('el ensayo admite exclusivamente el modo compilado o las tres imágenes verificadas', () => {
-  assert.equal(verifiedImages([]), false);
-  assert.equal(verifiedImages(['--verified-images']), true);
+test('el navegador es optativo en los dos modos de ensayo y cada opción se admite una sola vez', () => {
+  assert.deepEqual(rehearsalOptions([]), { verified: false, browser: false });
+  assert.deepEqual(rehearsalOptions(['--verified-images']), { verified: true, browser: false });
+  assert.deepEqual(rehearsalOptions(['--browser']), { verified: false, browser: true });
+  assert.deepEqual(rehearsalOptions(['--browser', '--verified-images']), {
+    verified: true,
+    browser: true,
+  });
   for (const args of [
     ['--verified'],
     ['--verified-images', 'another'],
     ['--verified-images=true'],
+    ['--browser', '--browser'],
+    ['--verified-images', '--verified-images'],
+    ['--browser', 'https://external.test'],
   ]) {
-    assert.throws(() => verifiedImages(args));
+    assert.throws(() => rehearsalOptions(args));
   }
 });
 

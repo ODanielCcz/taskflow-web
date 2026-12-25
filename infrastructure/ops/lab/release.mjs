@@ -16,7 +16,7 @@ import {
 } from '../release/docker.mjs';
 import { releaseStore } from '../release/store.mjs';
 import { changeRelease, ReleaseError } from '../release/strategy.mjs';
-import { imageSet, verifiedImages } from './release-images.mjs';
+import { imageSet, rehearsalOptions } from './release-images.mjs';
 import { angularAssets, checkClosed, checkWeb, loopback, startSession } from './release-probe.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -33,6 +33,7 @@ const docker = (...args) => command('docker', args, { cwd: root, env, timeout: 3
 const applications = ['api', 'notifications', 'web'];
 let stage = 'aislamiento del motor';
 let teardown;
+let observer;
 let cancelled = false;
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, () => {
@@ -93,7 +94,7 @@ function prepare(temp) {
   return local;
 }
 
-async function exercise(temp, builds) {
+async function exercise(temp, builds, withBrowser) {
   stage = 'preparación de la pila';
   const local = prepare(temp);
   stage = 'preparación de las tres imágenes de cada versión';
@@ -111,6 +112,12 @@ async function exercise(temp, builds) {
   const traffic = join(local, 'traffic');
   const gate = trafficGate(traffic);
   const request = loopback(ports.TASKFLOW_WEB_PORT, ca);
+  if (withBrowser) {
+    stage = 'inicio de Chromium para el ensayo de la web';
+    const { observeRelease } =
+      await import('../../../frontend/taskflow-web/checks/release-browser.mjs');
+    observer = await observeRelease(ports.TASKFLOW_WEB_PORT, ca);
+  }
   const refused = new Set();
   const pages = new Map();
   let session;
@@ -299,11 +306,16 @@ async function exercise(temp, builds) {
     assert.equal(pending, null);
     stage = 'comprobación de los recursos web y de la sesión tras la apertura del tráfico';
     assert.equal((await request('/api/users/me')).status, 401);
-    const web = await checkWeb(request, current.id === a.id ? 'A' : 'B');
+    const version = current.id === a.id ? 'A' : 'B';
+    const web = await checkWeb(request, version);
     if (pages.has(current.id)) assert.deepEqual(web, pages.get(current.id));
     else pages.set(current.id, web);
     if (session) await session.renew();
     else session = await startSession(request);
+    if (observer) {
+      stage = 'sesión y tarea en Chromium después del cambio';
+      await observer.check(version);
+    }
     builds.check();
     assert.ok(since !== null);
     console.log(
@@ -349,6 +361,7 @@ async function exercise(temp, builds) {
   await interrupted.verify();
   assert.deepEqual(await change('recover'), initial);
   assert.equal(sql("SELECT id FROM users WHERE email='release@example.test'"), marker);
+  await observer?.remove(request);
   await session.remove();
   log('Prueba funcional después de la reversión.');
   command(
@@ -373,7 +386,7 @@ async function exercise(temp, builds) {
 }
 
 try {
-  const verified = verifiedImages(process.argv.slice(2));
+  const { verified, browser } = rehearsalOptions(process.argv.slice(2));
   isolated();
   process.umask(0o077);
   const temp = mkdtempSync(join(tmpdir(), 'taskflow-release-'));
@@ -384,8 +397,14 @@ try {
     docker: (args, input) => command('docker', args, { cwd: root, env, timeout: 360_000, input }),
   });
   try {
-    await exercise(temp, builds);
+    await exercise(temp, builds, browser);
   } finally {
+    try {
+      await observer?.close();
+    } catch {
+      console.error('No se pudo confirmar el cierre de Chromium.');
+      process.exitCode = 1;
+    }
     try {
       teardown?.();
     } catch {

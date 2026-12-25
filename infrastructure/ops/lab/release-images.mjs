@@ -6,10 +6,15 @@ const originals = {
   web: 'taskflow-web:local',
 };
 
-export function verifiedImages(args) {
-  if (!args.length) return false;
-  if (args.length === 1 && args[0] === '--verified-images') return true;
-  throw new Error('Usa release.mjs sin argumentos o con --verified-images.');
+export function rehearsalOptions(args) {
+  const flags = new Set(args);
+  if (
+    flags.size !== args.length ||
+    args.some((flag) => !['--verified-images', '--browser'].includes(flag))
+  ) {
+    throw new Error('Usa release.mjs [--verified-images] [--browser].');
+  }
+  return { verified: flags.has('--verified-images'), browser: flags.has('--browser') };
 }
 
 // Pin the local IDs observed at the start. A changed tag must never be removed as ours.
