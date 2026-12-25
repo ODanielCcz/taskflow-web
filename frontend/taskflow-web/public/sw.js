@@ -1,7 +1,7 @@
 // Only the standalone capture page and its public assets are available offline.
 // Increment this version when changing the page or its dependencies.
 const cachePrefix = 'taskflow-offline-';
-const cacheName = cachePrefix + 'v2';
+const cacheName = cachePrefix + 'v3';
 const assets = [
   '/offline.html',
   '/offline.js',

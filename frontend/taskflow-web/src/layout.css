@@ -35,6 +35,8 @@ button:disabled {
   z-index: 10;
   width: max-content;
   max-width: 90%;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 .bar,
@@ -64,7 +66,7 @@ button:disabled {
 
 .finder {
   border: 1px solid var(--color-control);
-  padding: 10px 16px;
+  padding: 4px 12px;
   border-radius: 7px;
   flex: 1;
   max-width: 660px;
@@ -72,6 +74,7 @@ button:disabled {
 }
 
 .finder input {
+  min-height: 36px;
   min-width: 0;
   flex: 1;
 }
@@ -261,7 +264,8 @@ aside {
 }
 
 .frame .btn {
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   flex-shrink: 0;
 }
 
@@ -311,27 +315,40 @@ aside {
 }
 
 .frame .check {
+  display: grid;
+  place-items: center;
   appearance: none;
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.frame .check:disabled {
+  cursor: default;
+}
+
+.frame .check::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 1.25rem;
+  height: 1.25rem;
   border: 1.5px solid currentColor;
   border-radius: 3px;
-  cursor: pointer;
 }
 
-.frame .check:checked {
+.frame .check:checked::before {
   background: var(--color-mint);
-  color: var(--color-ink);
   border-color: var(--color-mint);
-  opacity: 1;
 }
 
-.frame .check:checked:after {
+.frame .check:checked::after {
   content: '';
-  display: block;
+  grid-area: 1 / 1;
   width: 7px;
   height: 13px;
-  border: solid currentColor;
+  border: solid var(--color-ink);
   border-width: 0 2px 2px 0;
-  transform: translate(5px, 1px) rotate(45deg);
+  transform: translateY(-1px) rotate(45deg);
 }
 
 .frame progress {
@@ -486,13 +503,13 @@ details[open] > summary:before {
 
 .priority-filter {
   appearance: none;
-  width: 40px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 6px;
   cursor: pointer;
   color: transparent;
   background: var(--color-ink) center/21px no-repeat
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23929ca8' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2 5h20M6 12h12M10 19h4'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2375808e' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2 5h20M6 12h12M10 19h4'/%3E%3C/svg%3E");
 }
 
 .priority-filter option {
@@ -503,6 +520,50 @@ details[open] > summary:before {
 .priority-filter.filtered,
 .priority-filter:hover {
   outline: 1px solid var(--color-mint);
+}
+
+.priority-filter:focus-visible {
+  outline: 2px solid var(--color-mint);
+}
+
+@media (any-pointer: coarse) {
+  .bar .finder {
+    padding-block: 2px;
+  }
+  .finder input {
+    min-height: 44px;
+  }
+  .frame .entry .check {
+    width: 44px;
+    height: 44px;
+    margin-inline: -5px;
+    outline-offset: -4px;
+  }
+}
+
+@media (forced-colors: active) {
+  .frame .check,
+  .frame progress,
+  .priority-filter {
+    appearance: auto;
+  }
+  .frame .check::before,
+  .frame .check:checked::after {
+    content: none;
+  }
+  .priority-filter {
+    width: auto;
+    max-width: 100%;
+    background-image: none;
+    color: ButtonText;
+  }
+  .priority-filter,
+  .btn {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 @media (max-height: 660px) {

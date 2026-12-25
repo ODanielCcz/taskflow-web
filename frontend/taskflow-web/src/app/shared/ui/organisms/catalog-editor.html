@@ -4,23 +4,41 @@
     <label>
       {{ fields().nameLabel }}
       <input
+        #nameField
         class="field"
         formControlName="name"
         required
         [maxlength]="fields().maxLength"
         [pattern]="fields().pattern"
-        [title]="fields().nameHint"
+        [attr.aria-describedby]="error() ? 'catalog-name-hint catalog-error' : 'catalog-name-hint'"
         [readOnly]="busy()"
         autocomplete="off"
       />
     </label>
+    <small id="catalog-name-hint"
+      >{{ fields().nameHint }}. Máximo {{ fields().maxLength }} caracteres.</small
+    >
+    @if (error()) {
+      <p id="catalog-error" role="alert" class="text-danger">{{ error() }}</p>
+    }
+    <span id="catalog-keys" class="sr-only">
+      Usa las flechas para recorrer las opciones y la barra espaciadora para elegir.
+    </span>
     @if (fields().showIcon) {
       <fieldset [disabled]="busy()">
-        <legend>Icono</legend>
-        <div class="flex flex-wrap gap-2">
+        <legend id="catalog-icon">Icono</legend>
+        <div
+          #iconList
+          role="toolbar"
+          aria-labelledby="catalog-icon"
+          aria-describedby="catalog-keys"
+        >
           @for (icon of icons; track icon.name) {
             <button
               type="button"
+              [tabIndex]="iconTab() === $index ? 0 : -1"
+              (focus)="iconTab.set($index)"
+              (keydown)="navigate($event, iconList, $index)"
               [attr.aria-label]="icon.label"
               [title]="icon.label"
               [attr.aria-pressed]="controls.icon.value === icon.name"
@@ -33,11 +51,19 @@
       </fieldset>
     }
     <fieldset [disabled]="busy()">
-      <legend>Color</legend>
-      <div class="flex flex-wrap gap-2">
+      <legend id="catalog-color">Color</legend>
+      <div
+        #colorList
+        role="toolbar"
+        aria-labelledby="catalog-color"
+        aria-describedby="catalog-keys"
+      >
         @for (choice of colors; track choice[0]) {
           <button
             type="button"
+            [tabIndex]="colorTab() === $index ? 0 : -1"
+            (focus)="colorTab.set($index)"
+            (keydown)="navigate($event, colorList, $index)"
             [attr.aria-label]="choice[1]"
             [title]="choice[1]"
             [attr.aria-pressed]="controls.color.value.toUpperCase() === choice[0]"
@@ -47,19 +73,22 @@
           </button>
         }
       </div>
-      <label class="flex items-center gap-3 text-sm">
+      <label class="flex flex-wrap items-center gap-3 text-sm">
         <input
           type="color"
           class="field"
           formControlName="color"
           aria-label="Color personalizado"
+          aria-describedby="catalog-code"
         />
-        Color personalizado <span class="font-mono text-muted">{{ controls.color.value }}</span>
+        <span
+          >Color personalizado
+          <span id="catalog-code" class="font-mono text-muted whitespace-nowrap">{{
+            controls.color.value
+          }}</span>
+        </span>
       </label>
     </fieldset>
-    @if (error()) {
-      <p role="alert" class="text-danger">{{ error() }}</p>
-    }
     <div class="flex flex-wrap gap-2 actions">
       <button
         type="button"

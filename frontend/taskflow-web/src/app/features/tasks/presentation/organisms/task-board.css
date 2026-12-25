@@ -13,6 +13,11 @@
   border-top: 2px solid var(--color-mint);
 }
 
+.board h2 {
+  font-size: 1.125rem;
+  padding: 0;
+}
+
 .card {
   display: flex;
   align-items: flex-start;
@@ -28,13 +33,19 @@
   overflow-wrap: anywhere;
 }
 
-.card:hover {
+.card.active {
+  border-inline-start-width: 4px;
+  color: var(--color-paper);
+}
+
+.card:hover,
+.card.active,
+.card:focus-within {
   border-color: var(--color-mint);
 }
 
-.card > button {
+.card > app-task-trigger {
   padding: 6px;
-  cursor: grab;
 }
 
 .card small {
@@ -46,6 +57,7 @@
     flex-direction: column;
   }
   .board section {
+    flex: none;
     min-height: 100px;
   }
 }

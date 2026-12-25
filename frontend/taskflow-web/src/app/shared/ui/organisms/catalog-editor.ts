@@ -1,4 +1,14 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  viewChild,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ModalDialog } from '../molecules/modal-dialog';
 import { CatalogMark, catalogIcons } from '../atoms/catalog-mark';
@@ -26,16 +36,30 @@ interface Entry {
   templateUrl: './catalog-editor.html',
   styles: `
     fieldset {
+      container-type: inline-size;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       min-width: 0;
       gap: 0.55rem;
+    }
+    #catalog-name-hint {
+      color: var(--color-muted);
     }
     legend {
       margin-bottom: 0.5rem;
     }
+    [role='toolbar'] {
+      display: grid;
+      grid-template-columns: repeat(6, 2.75rem);
+      gap: 0.5rem;
+    }
+    @container (width < 19rem) {
+      [role='toolbar'] {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
     button[aria-pressed] {
-      width: 2.5rem;
-      height: 2.5rem;
+      min-height: 2.75rem;
       display: grid;
       place-items: center;
       border-radius: 10px;
@@ -43,8 +67,13 @@ interface Entry {
     button[aria-pressed='true'] {
       box-shadow: 0 0 0 2px var(--color-mint);
     }
-    app-catalog-mark {
-      width: 100%;
+    @media (forced-colors: active) {
+      button[aria-pressed='true'] {
+        border: 2px solid Highlight;
+      }
+      .sample {
+        forced-color-adjust: none;
+      }
     }
     .sample {
       width: 1.7rem;
@@ -72,6 +101,7 @@ export class CatalogEditor {
   readonly cancelled = output<void>();
   readonly saved = output<Required<Entry>>();
   private readonly builder = inject(NonNullableFormBuilder);
+  private readonly nameField = viewChild.required<ElementRef<HTMLInputElement>>('nameField');
   protected readonly icons = catalogIcons;
   protected readonly colors = [
     ['#7DE2B2', 'Menta'],
@@ -92,6 +122,45 @@ export class CatalogEditor {
       color: original?.color ?? '#7DE2B2',
     });
   });
+  protected readonly iconTab = linkedSignal(() =>
+    Math.max(
+      0,
+      this.icons.findIndex((item) => item.name === this.form().controls.icon.value),
+    ),
+  );
+  protected readonly colorTab = linkedSignal(() =>
+    Math.max(
+      0,
+      this.colors.findIndex(([value]) => value === this.form().controls.color.value.toUpperCase()),
+    ),
+  );
+
+  constructor() {
+    afterRenderEffect(() => {
+      if (this.error() && !this.busy() && document.activeElement === document.body) {
+        this.nameField().nativeElement.focus();
+      }
+    });
+  }
+
+  protected navigate(event: KeyboardEvent, group: HTMLElement, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const buttons = Array.from(group.querySelectorAll('button'));
+    const columns = buttons.findIndex((button) => button.offsetTop !== buttons[0]?.offsetTop);
+    const step = columns > 0 ? columns : 1;
+    const target: Record<string, number> = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      ArrowUp: index - step,
+      ArrowDown: index + step,
+      Home: 0,
+      End: buttons.length - 1,
+    };
+    const next = target[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    buttons[(next + buttons.length) % buttons.length]?.focus();
+  }
   protected submit() {
     const { name, icon, color } = this.form().getRawValue();
     if (this.busy() || !name.trim() || this.form().invalid) return;

@@ -8,6 +8,7 @@ app-command-palette {
   color: var(--color-paper);
   border: 1px solid var(--color-control);
   border-radius: 5px;
+  min-height: 36px;
   padding: 3px 7px;
 }
 .command-key:hover,
@@ -48,7 +49,7 @@ app-command-palette {
   flex: 1;
   min-width: 0;
   font-size: 17px;
-  outline: none;
+  min-height: 36px;
 }
 .palette-search:focus-within {
   border-color: var(--color-mint);
@@ -76,13 +77,31 @@ app-command-palette {
 .palette [aria-selected='true'] {
   background: color-mix(in srgb, var(--color-mint) 12%, transparent);
   color: var(--color-mint);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media (any-pointer: coarse) {
+  .command-key,
+  .palette-search input,
+  .palette-search button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .undo-notice .icon {
+    min-width: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .palette [aria-selected='true'] {
+    outline-color: Highlight;
+  }
 }
 .palette small {
   margin-left: auto;
   white-space: nowrap;
   color: var(--color-muted);
 }
-.palette footer {
+.palette-help {
   font-size: 13px;
   color: var(--color-muted);
   text-align: center;
@@ -130,6 +149,10 @@ app-command-palette {
   background: var(--color-panel);
   font-size: 15px;
 }
+.removals[inert],
+app-root:has(#task-panel[aria-modal='true']) app-offline-panel section {
+  visibility: hidden;
+}
 .undo-notice > div {
   flex: 1;
 }
@@ -150,6 +173,18 @@ body:has(app-undo-notice) .toast {
   }
   .palette-search input {
     font-size: 16px;
+  }
+}
+@media (max-height: 420px) {
+  .palette {
+    margin: 8px auto 0;
+    max-height: calc(100dvh - 16px);
+  }
+  .palette-search {
+    padding: 8px 12px;
+  }
+  .palette-help {
+    padding: 6px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

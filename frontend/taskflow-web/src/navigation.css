@@ -1,8 +1,42 @@
+.skip-link {
+  position: fixed;
+  z-index: 1001;
+  inset: 0.75rem auto auto 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-mint);
+  color: var(--color-ink);
+  border-radius: 0.5rem;
+  font-weight: 650;
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(calc(-100% - 1rem));
+}
+
 .bar .brand-group {
   display: flex;
   align-items: center;
   margin-right: auto;
   gap: 10px;
+}
+.bar .brand-group > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.frame nav .icon:focus-visible {
+  outline-offset: -3px;
+}
+.frame nav .active {
+  position: relative;
+  font-weight: 650;
+}
+.frame nav .active::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  height: 50%;
+  border-inline-start: 3px solid currentColor;
 }
 .bar .brand-group .icon {
   color: var(--color-muted);
@@ -21,6 +55,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  height: auto;
+  min-height: 44px;
   gap: 12px;
   font-size: 15px;
   padding-inline: 12px;
@@ -57,6 +93,13 @@ nav.expanded .active .nav-count {
   }
 }
 @media (max-width: 940px) {
+  .frame nav:not(.expanded) .active::before {
+    inset: auto auto 1px;
+    width: 50%;
+    height: 0;
+    border-inline: 0;
+    border-bottom: 3px solid currentColor;
+  }
   .frame nav.expanded {
     width: 100%;
     display: grid;
@@ -71,17 +114,15 @@ nav.expanded .active .nav-count {
     padding-inline: 6px;
   }
   .frame nav.expanded .icon span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .bar .brand-group {
     gap: 2px;
   }
 }
 @media (max-width: 420px) {
-  .bar .brand-group .icon {
-    width: 34px;
+  .bar {
+    padding-inline: 8px;
   }
   .bar .profile {
     padding-inline: 2px;

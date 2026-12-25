@@ -1,4 +1,4 @@
-import { navigation, Destination } from '@core/navigation';
+import { navigation, Destination, focusContent } from '@core/navigation';
 import { Component, computed, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { CommandPalette, Command } from '../organisms/command-palette';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
@@ -43,6 +43,7 @@ export class Shell {
   protected ui = inject(Ui);
   counts = input<Record<string, number | undefined>>({});
   searchable = input(true);
+  modalOpen = input(false);
   query = output<string>();
   private search = viewChild<ElementRef<HTMLInputElement>>('search');
   private router = inject(Router);
@@ -55,6 +56,7 @@ export class Shell {
     ...(this.searchable()
       ? [
           {
+            id: 'search',
             label: 'Buscar en esta vista',
             group: 'Acción',
             run: () => this.search()?.nativeElement.focus(),
@@ -62,20 +64,27 @@ export class Shell {
         ]
       : []),
     ...this.links.map(({ path, label }) => ({
+      id: 'nav-' + path,
       label,
       group: 'Ir a',
       run: () => void this.router.navigateByUrl('/' + path),
     })),
     {
+      id: 'theme',
       label: this.ui.light() ? 'Usar modo oscuro' : 'Usar modo claro',
       group: 'Tema',
       run: () => this.ui.theme(),
     },
     ...this.extras().filter((c) => c.group === 'Tarea'),
   ]);
+  protected skip(event: Event) {
+    event.preventDefault();
+    focusContent();
+  }
+
   launch(e: Event) {
     e.preventDefault();
-    if (!document.querySelector('dialog[open]')) this.palette().show();
+    if (!document.querySelector('dialog[open], [aria-modal="true"]')) this.palette().show();
   }
   protected readonly links = (Object.keys(navigation) as Destination[]).map((path) => ({
     path,

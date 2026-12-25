@@ -29,6 +29,7 @@ import { Task } from '../../domain/task';
   styles: `
     summary {
       cursor: pointer;
+      min-height: 44px;
       font-size: 0.85rem;
       font-weight: 500;
       padding-block: 0.48rem;
@@ -41,6 +42,7 @@ import { Task } from '../../domain/task';
     }
     form {
       margin: 0.3rem 0 0.5rem;
+      max-width: 100%;
     }
   `,
 })

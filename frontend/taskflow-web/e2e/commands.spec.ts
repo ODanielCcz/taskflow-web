@@ -71,7 +71,8 @@ test('paleta, filtros, papelera y deshacer en otra vista', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.getByLabel('Abrir paleta de comandos').click();
   await command.fill('xyz');
-  await expect(page.getByText(/Sin coincidencias. Prueba/)).toBeVisible();
+  await expect(page.locator('.palette-empty')).toHaveText(/Sin coincidencias. Prueba/);
+  await expect(page.locator('.palette-empty')).toBeVisible();
   await command.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('Abrir paleta de comandos').click();

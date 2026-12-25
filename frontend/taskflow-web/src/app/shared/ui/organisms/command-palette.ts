@@ -1,6 +1,18 @@
-import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { debounceTime } from 'rxjs';
 import { LucideSearch, LucideArrowUpRight } from '@lucide/angular';
 export interface Command {
+  id: string;
   label: string;
   group: string;
   run: () => void;
@@ -28,39 +40,50 @@ function fold(text: string) {
       <input
         #field
         role="combobox"
-        aria-label="Buscar comandos"
+        aria-label="Buscar comandos o tareas"
         aria-autocomplete="list"
-        aria-expanded="true"
+        [attr.aria-expanded]="matches().length > 0"
         aria-controls="commands"
-        [attr.aria-activedescendant]="matches().length ? 'command-' + index() : null"
-        placeholder="Buscar comandos o tareas…"
+        [attr.aria-activedescendant]="activeDescendant()"
+        placeholder="Comandos o tareas…"
         autocomplete="off"
         [value]="term()"
         (input)="filter(field.value)"
         (keydown)="key($event)"
       />
-      <button type="button" (click)="modal.close()" aria-label="Cerrar paleta">Esc</button>
+      <button
+        type="button"
+        (click)="modal.close()"
+        aria-label="Cerrar paleta con Esc"
+        aria-keyshortcuts="Escape"
+      >
+        Esc
+      </button>
     </div>
-    <div role="listbox" aria-label="Comandos" id="commands" #list>
-      @for (cmd of matches(); track cmd; let i = $index) {
+    <div role="listbox" aria-label="Comandos" id="commands" #list [hidden]="!matches().length">
+      @for (cmd of matches(); track cmd.id) {
         <button
           type="button"
           role="option"
           tabindex="-1"
-          [id]="'command-' + i"
-          [attr.aria-selected]="i === index()"
-          (pointermove)="index.set(i)"
+          [id]="'command-' + cmd.id"
+          [attr.aria-selected]="cmd === active()"
+          (pointermove)="point(cmd)"
           (mousedown)="$event.preventDefault()"
           (click)="choose(cmd)"
         >
           <svg lucideArrowUpRight></svg><span>{{ cmd.label }}</span
           ><small>{{ cmd.group }}</small>
         </button>
-      } @empty {
-        <p class="p-6 text-muted">Sin coincidencias. Prueba con «Hoy» o «Cuenta».</p>
       }
     </div>
-    <footer>↑ ↓ Seleccionar · Enter Ejecutar · Esc Cerrar</footer>
+    <p role="status" aria-live="polite" aria-atomic="true" class="sr-only">
+      {{ announcement() }}
+    </p>
+    @if (!matches().length) {
+      <p class="palette-empty p-6 text-muted" aria-hidden="true">{{ resultLabel() }}</p>
+    }
+    <p class="palette-help">↑ ↓ Elegir · Enter Ejecutar · Esc Cerrar</p>
   </dialog>`,
 })
 export class CommandPalette {
@@ -71,7 +94,7 @@ export class CommandPalette {
   private list = viewChild.required<ElementRef<HTMLElement>>('list');
   opened = signal(false);
   term = signal('');
-  index = signal(0);
+  private readonly selection = signal<{ id: string; keyboard: boolean } | null>(null);
   matches = computed(() => {
     if (!this.opened()) return [];
     const words = fold(this.term()).split(/\s+/);
@@ -82,6 +105,40 @@ export class CommandPalette {
       })
       .slice(0, 60);
   });
+  // Remote suggestions can be inserted before the command chosen with the arrows.
+  protected readonly active = computed(() => {
+    const commands = this.matches();
+    const id = this.selection()?.id;
+    return commands.find((cmd) => cmd.id === id) ?? commands[0];
+  });
+  protected readonly activeDescendant = computed(() => {
+    const command = this.active();
+    return command ? 'command-' + command.id : null;
+  });
+
+  constructor() {
+    afterRenderEffect(() => {
+      if (!this.selection()?.keyboard || !this.matches().length) return;
+      this.list()
+        .nativeElement.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  }
+
+  protected point(cmd: Command) {
+    this.selection.set({ id: cmd.id, keyboard: false });
+  }
+
+  protected readonly resultLabel = computed(() => {
+    if (!this.opened()) return '';
+    const total = this.matches().length;
+    if (!total) return 'Sin coincidencias. Prueba con «Hoy» o «Cuenta».';
+    return total === 1 ? '1 resultado.' : total + ' resultados.';
+  });
+  // Let assistive technology finish announcing the combobox state before the result.
+  protected readonly announcement = toSignal(
+    toObservable(this.resultLabel).pipe(debounceTime(180)),
+  );
   show() {
     this.filter('');
     this.opened.set(true);
@@ -91,7 +148,7 @@ export class CommandPalette {
   filter(value: string) {
     this.termChange.emit(value);
     this.term.set(value);
-    this.index.set(0);
+    this.selection.set(null);
     this.list().nativeElement.scrollTop = 0;
   }
   choose(cmd: Command) {
@@ -99,17 +156,19 @@ export class CommandPalette {
     cmd.run();
   }
   key(event: KeyboardEvent) {
-    const n = this.matches().length;
-    if (event.isComposing || !n) return;
+    const current = this.active();
+    if (event.isComposing || !current) return;
     if (event.key === 'Enter') {
       event.preventDefault();
-      const cmd = this.matches()[this.index()];
-      if (cmd) this.choose(cmd);
+      this.choose(current);
       return;
     }
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     event.preventDefault();
-    this.index.update((i) => (i + (event.key === 'ArrowDown' ? 1 : -1) + n) % n);
-    this.list().nativeElement.children[this.index()]?.scrollIntoView({ block: 'nearest' });
+    const commands = this.matches();
+    const n = commands.length;
+    const index = commands.indexOf(current);
+    const next = commands[(index + (event.key === 'ArrowDown' ? 1 : -1) + n) % n];
+    if (next) this.selection.set({ id: next.id, keyboard: true });
   }
 }

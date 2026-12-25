@@ -1,5 +1,3 @@
-<router-outlet />
+<router-outlet (activate)="pageChanged()" />
 <app-offline-panel />
-@if (ui.notice()) {
-  <div role="status" class="toast">{{ ui.notice() }}</div>
-}
+<div role="status" aria-atomic="true" [class.toast]="!!ui.notice()">{{ ui.notice() }}</div>

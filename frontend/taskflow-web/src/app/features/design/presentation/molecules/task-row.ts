@@ -12,7 +12,7 @@ import { TaskItem } from '../../domain/sample-task';
     >
       <input
         type="checkbox"
-        class="size-5 accent-mint"
+        class="check shrink-0"
         [checked]="task().done"
         (change)="toggled.emit(task().id)"
       />

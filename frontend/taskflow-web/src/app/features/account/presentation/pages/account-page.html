@@ -4,6 +4,9 @@
     @if (account.settings(); as settings) {
       <p>{{ settings.email }} · {{ settings.role }}</p>
       @if (!settings.verified) {
+        @if (account.error('verify'); as error) {
+          <p class="text-danger" role="alert">{{ error }}</p>
+        }
         <button class="btn btn-secondary" [disabled]="account.busy()" (click)="account.verify()">
           Verificar correo
         </button>
@@ -16,53 +19,90 @@
         (retried)="preferences.load(true)"
         (saved)="savePreferences($event)"
       />
-      <form class="stack" (submit)="$event.preventDefault(); rename(name.value)">
+      <form
+        class="stack"
+        #profileForm
+        novalidate
+        aria-label="Cambiar nombre"
+        (submit)="$event.preventDefault(); rename(profileForm, name.value)"
+      >
         <label
-          >Nombre<input
+          >Nombre
+          <input
             class="field"
             required
             maxlength="80"
             #name
+            autocomplete="name"
             [value]="account.profile()?.name"
-        /></label>
+            (input)="invalidName.set(false)"
+            [attr.aria-invalid]="invalidName()"
+            [attr.aria-describedby]="invalidName() ? 'name-error' : null"
+          />
+        </label>
+        @if (invalidName()) {
+          <p class="text-danger" role="alert" id="name-error">Escribe tu nombre.</p>
+        }
         <app-password-field
-          label="Contraseña actual"
+          label="Contraseña actual para cambiar el nombre"
           fieldId="confirm-name"
           [control]="confirmName"
         />
-        <button class="btn" [disabled]="account.busy()">Guardar nombre</button>
+        @if (account.error('rename'); as error) {
+          <p class="text-danger" role="alert">{{ error }}</p>
+        }
+        <button class="btn" [attr.aria-disabled]="account.busy() || null">Guardar nombre</button>
       </form>
       <details>
-        <summary>Cambiar contraseña</summary>
-        <form class="stack" (submit)="$event.preventDefault(); change()">
+        <summary class="min-h-11" id="change-label">Cambiar contraseña</summary>
+        <form
+          class="stack"
+          #passwordForm
+          novalidate
+          aria-labelledby="change-label"
+          (submit)="$event.preventDefault(); change(passwordForm)"
+        >
           <app-password-field label="Contraseña actual" fieldId="current" [control]="current" />
           <app-password-field
             label="Nueva contraseña"
             fieldId="replacement"
             [control]="replacement"
             autocomplete="new-password"
+            [hint]="passwordHint"
             [errorText]="passwordHint"
           />
-          @if (!replacement.touched || replacement.valid) {
-            <small>{{ passwordHint }}</small>
+          @if (account.error('password'); as error) {
+            <p class="text-danger" role="alert">{{ error }}</p>
           }
-          <button class="btn" [disabled]="account.busy()">Actualizar contraseña</button>
+          <button class="btn" [attr.aria-disabled]="account.busy() || null">
+            Actualizar contraseña
+          </button>
         </form>
       </details>
-      <h2>Sesiones</h2>
+      <h2 #sessionsHeading tabindex="-1">Sesiones</h2>
+      @if (account.error('sessions'); as error) {
+        <p role="alert" class="text-danger">{{ error }}</p>
+      }
       @if (account.devices(); as devices) {
-        @for (device of devices; track device.id) {
-          <div class="flex justify-between">
-            Expira {{ calendar.instant(device.expiresAt) }}
-            <button
-              class="text-mint"
-              [disabled]="account.busy()"
-              (click)="account.revoke(device.id)"
-            >
-              Revocar
-            </button>
-          </div>
-        } @empty {
+        @if (devices.length) {
+          <ul aria-label="Sesiones activas">
+            @for (device of devices; track device.id; let i = $index) {
+              <li class="flex flex-wrap items-center justify-between gap-x-2">
+                <span [id]="'expires-' + i">Expira {{ calendar.instant(device.expiresAt) }}</span>
+                <button
+                  #revokeButton
+                  class="text-mint min-h-11 px-2"
+                  [attr.aria-label]="devices.length > 1 ? 'Revocar sesión ' + (i + 1) : null"
+                  [attr.aria-describedby]="'expires-' + i"
+                  [disabled]="account.busy()"
+                  (click)="revoke(device.id, i, sessionsHeading)"
+                >
+                  Revocar
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
           <p>No hay sesiones activas.</p>
         }
       } @else {
@@ -78,19 +118,31 @@
         Cerrar todas las sesiones
       </button>
       <details>
-        <summary class="text-danger">Eliminar cuenta</summary>
-        <form class="stack" (submit)="$event.preventDefault(); erase()">
+        <summary id="delete-label" class="text-danger min-h-11">Eliminar cuenta</summary>
+        <form
+          class="stack"
+          #deletionForm
+          novalidate
+          aria-labelledby="delete-label"
+          (submit)="$event.preventDefault(); erase(deletionForm)"
+        >
           <app-password-field
-            label="Contraseña actual"
+            label="Contraseña actual para eliminar la cuenta"
             fieldId="confirm-deletion"
             [control]="confirmDeletion"
           />
-          <button class="text-danger" [disabled]="account.busy()">Eliminar definitivamente</button>
+          @if (account.error('delete'); as error) {
+            <p class="text-danger" role="alert">{{ error }}</p>
+          }
+          <button class="text-danger min-h-11" [attr.aria-disabled]="account.busy() || null">
+            Eliminar definitivamente
+          </button>
         </form>
       </details>
     } @else if (account.busy()) {
       <app-loading-state kind="form" label="Cargando cuenta…" />
     } @else {
+      <p role="alert" class="text-danger">{{ account.error('load') }}</p>
       <button class="btn" (click)="account.load()">Reintentar</button>
     }
   </section>

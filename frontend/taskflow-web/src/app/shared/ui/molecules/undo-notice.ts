@@ -15,7 +15,12 @@ import { LucideTrash2, LucideX } from '@lucide/angular';
       <strong>En la papelera</strong>
       <p class="truncate text-muted" [title]="name()">{{ name() }}</p>
     </div>
-    <button class="text-mint font-semibold" [disabled]="busy()" (click)="undo.emit()">
+    <button
+      class="text-mint font-semibold min-h-11"
+      [attr.aria-description]="name()"
+      [disabled]="busy()"
+      (click)="undo.emit()"
+    >
       Deshacer
     </button>
     <button class="icon" [attr.aria-label]="'Cerrar aviso de ' + name()" (click)="dismiss.emit()">

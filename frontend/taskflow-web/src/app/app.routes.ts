@@ -1,4 +1,5 @@
 import { accessModes } from '@features/auth/application/access-modes';
+import { screens } from '@features/auth/presentation/screens';
 import { titles, views } from '@core/navigation';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
@@ -18,18 +19,20 @@ const privatePage: CanActivateFn = async (route) => {
 export const routes: Routes = [
   {
     path: 'diseno',
+    title: 'Componentes · TaskFlow',
     loadComponent: () =>
       import('@features/design/presentation/pages/design-page').then((m) => m.DesignPage),
   },
   {
     path: 'diseno/hoy',
+    title: 'Muestra de tareas · TaskFlow',
     loadComponent: () =>
       import('@features/design/presentation/pages/today-page').then((m) => m.TodayPage),
   },
   ...accessModes.map((mode) => ({
     path: mode,
     data: { mode },
-    title: 'TaskFlow · Acceso',
+    title: screens[mode].title + ' · TaskFlow',
     loadComponent: () =>
       import('@features/auth/presentation/pages/auth-page').then((m) => m.AuthPage),
   })),

@@ -13,3 +13,11 @@
 .date-undo span {
   flex: 1 1 10rem;
 }
+
+.date-undo button {
+  min-height: 44px;
+}
+
+#task-panel:focus-visible {
+  border-radius: 4px;
+}

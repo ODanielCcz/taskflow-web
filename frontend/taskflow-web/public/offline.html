@@ -3,22 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101217" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101217" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fafc" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Sin conexión · TaskFlow</title>
     <style>
       :root {
-        color-scheme: dark;
+        color-scheme: light dark;
+        --background: #101217;
+        --text: #f5f3ed;
+        --muted: #b6b8c2;
+        --action: #7de2b2;
+        --danger: #fca5a5;
+        --border: #777f8c;
+        --field: #191c24;
         font:
           16px/1.5 system-ui,
           sans-serif;
-        background: #101217;
-        color: #f5f3ed;
+        background: var(--background);
+        color: var(--text);
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --background: #f8fafc;
+          --text: #101217;
+          --muted: #475569;
+          --action: #00694f;
+          --danger: #b91c1c;
+          --border: #64748b;
+          --field: #fff;
+        }
       }
       body {
         margin: 0 auto;
         max-width: 32rem;
         padding: clamp(1.2rem, 5vw, 3rem);
+        overflow-wrap: anywhere;
       }
       header,
       li {
@@ -40,7 +60,7 @@
         margin-top: 2rem;
       }
       p {
-        color: #b6b8c2;
+        color: var(--muted);
       }
       input,
       button {
@@ -53,14 +73,15 @@
       input {
         display: block;
         width: 100%;
-        border: 1px solid #777f8c;
-        background: #191c24;
+        border: 1px solid var(--border);
+        background: var(--field);
+        color: var(--text);
         margin: 0.5rem 0 1rem;
       }
       button {
-        background: #7de2b2;
-        color: #101217;
-        border: none;
+        background: var(--action);
+        color: var(--background);
+        border: 1px solid transparent;
         cursor: pointer;
         font-weight: 600;
       }
@@ -68,20 +89,26 @@
         padding: 0;
       }
       li {
+        flex-wrap: wrap;
         justify-content: space-between;
-        border-bottom: 1px solid #30343d;
+        border-bottom: 1px solid var(--border);
         overflow-wrap: anywhere;
       }
-      li button {
+      li button,
+      #title-error {
         background: transparent;
-        color: #fca5a5;
-        flex-shrink: 0;
+        color: var(--danger);
+      }
+      input[aria-invalid='true'] {
+        border-color: var(--danger);
       }
       a {
-        color: #7de2b2;
+        display: inline-block;
+        padding-block: 0.75rem;
+        color: var(--action);
       }
       :focus-visible {
-        outline: 2px solid #7de2b2;
+        outline: 2px solid var(--action);
         outline-offset: 3px;
       }
     </style>
@@ -89,20 +116,32 @@
   </head>
   <body>
     <header><img src="/icons/taskflow-192.png" alt="" width="44" height="44" />TaskFlow</header>
-    <h1>Sin conexión</h1>
-    <p id="status" role="status">Conéctate a Internet para volver a TaskFlow.</p>
-    <main hidden>
-      <form>
-        <label for="title">Nuevo borrador</label>
-        <input type="text" id="title" required maxlength="150" autocomplete="off" />
-        <button type="submit">Guardar sin conexión</button>
-      </form>
-      <h2>Pendientes de sincronizar</h2>
-      <ul aria-live="polite"></ul>
-      <p>
-        Los títulos se guardan en este dispositivo. Se eliminarán al cambiar o cerrar la sesión.
-      </p>
+    <main>
+      <h1>Sin conexión</h1>
+      <p id="status" role="status">Conéctate a Internet para volver a TaskFlow.</p>
+      <div id="capture" hidden>
+        <form novalidate>
+          <label for="title">Nuevo borrador</label>
+          <input
+            type="text"
+            id="title"
+            required
+            maxlength="150"
+            autocomplete="off"
+            aria-describedby="title-help"
+          />
+          <p id="title-error" role="alert" hidden></p>
+          <button type="submit">Guardar sin conexión</button>
+        </form>
+        <h2 aria-live="polite" aria-atomic="true">
+          Pendientes de sincronizar <span id="count"></span>
+        </h2>
+        <ul></ul>
+        <p id="title-help">
+          Los títulos se guardan en este dispositivo. Se eliminarán al cambiar o cerrar la sesión.
+        </p>
+      </div>
+      <a href="/inicio">Volver a TaskFlow</a>
     </main>
-    <a href="/inicio">Volver a TaskFlow</a>
   </body>
 </html>

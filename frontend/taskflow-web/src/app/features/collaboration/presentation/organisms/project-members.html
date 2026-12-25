@@ -4,9 +4,18 @@
   [busy]="busy()"
   (closed)="closed.emit()"
 >
+  <span role="status" aria-atomic="true" class="sr-only">{{ feedback() }}</span>
   @if (error()) {
     <p class="text-danger" role="alert">{{ error() }}</p>
-    <button type="button" class="btn btn-secondary mt-3" (click)="retry.emit()">Reintentar</button>
+    <button
+      #retryButton
+      type="button"
+      class="btn btn-secondary mt-3"
+      (click)="remember('retry'); retry.emit()"
+      [disabled]="busy()"
+    >
+      Reintentar
+    </button>
   }
   @if (loading()) {
     <app-loading-state kind="detail" label="Consultando miembros…" />
@@ -20,20 +29,24 @@
               class="field"
               type="email"
               #email
+              aria-describedby="invitation-help"
               required
               maxlength="254"
               [disabled]="busy()"
               autocomplete="off"
             />
           </label>
-          <div class="flex gap-2 items-center">
-            <select class="field" #role aria-label="Permiso de la invitación" [disabled]="busy()">
-              <option value="VIEWER">Solo lectura</option>
-              <option value="EDITOR">Edición</option>
-            </select>
+          <div class="flex flex-wrap gap-2 items-end">
+            <label class="min-w-0 flex-1 basis-36"
+              >Permiso de la invitación
+              <select class="field" #role [disabled]="busy()">
+                <option value="VIEWER">Solo lectura</option>
+                <option value="EDITOR">Edición</option>
+              </select>
+            </label>
             <button class="btn" [disabled]="busy()">Invitar</button>
           </div>
-          <p class="text-sm text-muted">
+          <p id="invitation-help" class="text-sm text-muted">
             La invitación aparecerá en Proyectos cuando la persona verifique su correo. Caduca en 14
             días.
           </p>
@@ -47,7 +60,7 @@
         <p class="text-danger" role="alert">{{ writeError() }}</p>
       }
       <section>
-        <h3>Personas con acceso</h3>
+        <h3 #people tabindex="-1">Personas con acceso</h3>
         <ul>
           @for (member of members(); track member.id) {
             <li class="person">
@@ -59,6 +72,8 @@
                 @if (owner) {
                   @let allowEdit = member.role === 'VIEWER';
                   <button
+                    #permission
+                    [attr.data-member]="member.id"
                     class="btn btn-secondary"
                     type="button"
                     [disabled]="busy()"
@@ -66,17 +81,18 @@
                       (allowEdit ? 'Permitir editar a ' : 'Dejar en solo lectura a ') + member.name
                     "
                     (click)="
+                      remember('role', member.id);
                       changeRole.emit({ id: member.id, role: allowEdit ? 'EDITOR' : 'VIEWER' })
                     "
                   >
-                    {{ allowEdit ? 'Dar edición' : 'Solo lectura' }}
+                    {{ allowEdit ? 'Permitir editar' : 'Dejar en solo lectura' }}
                   </button>
                   <button
                     class="text-danger"
                     type="button"
                     [disabled]="busy()"
                     [attr.aria-label]="'Retirar acceso a ' + member.name"
-                    (click)="remove.emit(member)"
+                    (click)="remember('remove', member.id); remove.emit(member)"
                   >
                     Retirar
                   </button>
@@ -85,7 +101,7 @@
                     class="text-danger"
                     type="button"
                     [disabled]="busy()"
-                    (click)="remove.emit(member)"
+                    (click)="remember('remove', member.id); remove.emit(member)"
                   >
                     Salir del proyecto
                   </button>
@@ -97,7 +113,7 @@
       </section>
       @if (owner && invited().length) {
         <section>
-          <h3>Invitaciones pendientes</h3>
+          <h3 #pendingInvites tabindex="-1">Invitaciones pendientes</h3>
           <ul>
             @for (invitation of invited(); track invitation.id) {
               <li class="person">
@@ -112,7 +128,7 @@
                   type="button"
                   [disabled]="busy()"
                   [attr.aria-label]="'Cancelar invitación a ' + invitation.email"
-                  (click)="cancelInvite.emit(invitation.id)"
+                  (click)="remember('cancel'); cancelInvite.emit(invitation.id)"
                 >
                   Cancelar
                 </button>

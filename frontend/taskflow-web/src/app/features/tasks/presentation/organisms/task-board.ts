@@ -4,7 +4,7 @@ import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { MenuButton } from '@shared/ui/atoms/menu-button';
 import { Label } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
-import { TaskLabels } from '../molecules/task-labels';
+import { TaskTrigger } from '../molecules/task-trigger';
 import { Priority, Task } from '../../domain/task';
 import { TaskAction, TaskMenu } from '../molecules/task-menu';
 import { levels, priorities } from '../priorities';
@@ -18,20 +18,21 @@ import { levels, priorities } from '../priorities';
     CdkContextMenuTrigger,
     MenuButton,
     TaskMenu,
-    TaskLabels,
+    TaskTrigger,
   ],
   host: { class: 'stack' },
   styleUrl: './task-board.css',
   template: `
-    <p class="text-muted">Arrastra una tarea o edita su prioridad.</p>
+    <p class="text-muted">Arrastra una tarea o cambia su prioridad en el menú Acciones.</p>
     <div class="board" cdkDropListGroup>
       @for (c of columns(); track c.level) {
         <section
+          [attr.aria-labelledby]="'column-' + c.level"
           cdkDropList
           cdkDropListSortingDisabled
           (cdkDropListDropped)="$event.isPointerOverContainer && move($event.item.data, c.level)"
         >
-          <h3>{{ priorities[c.level] }} ({{ c.rows.length }})</h3>
+          <h2 [id]="'column-' + c.level">{{ priorities[c.level] }} ({{ c.rows.length }})</h2>
           @for (t of c.rows; track t.id) {
             <ng-template #actions>
               <app-task-menu
@@ -42,6 +43,7 @@ import { levels, priorities } from '../priorities';
             </ng-template>
             <div
               class="card"
+              [class.active]="selected() === t.id"
               cdkDrag
               [cdkDragData]="t"
               [cdkDragDisabled]="busy() || t.editable === false"
@@ -49,19 +51,14 @@ import { levels, priorities } from '../priorities';
               [cdkContextMenuTriggerFor]="actions"
               [cdkContextMenuDisabled]="busy() || t.editable === false"
             >
-              <button
-                class="flex-1 text-left min-w-0"
-                [attr.aria-label]="t.title"
-                (click)="action.emit({ task: t, action: { kind: 'open' } })"
-              >
-                {{ t.title }}<small class="block">{{ t.category }} {{ t.dueDate }}</small>
-                <app-task-labels
-                  [project]="byId().get(t.projectId ?? '')"
-                  [labels]="labels()"
-                  [tags]="t.tags"
-                  [compact]="true"
-                />
-              </button>
+              <app-task-trigger
+                [task]="t"
+                [selected]="selected() === t.id"
+                [project]="byId().get(t.projectId ?? '')"
+                [labels]="labels()"
+                [board]="true"
+                (pick)="action.emit({ task: t, action: { kind: 'open' } })"
+              />
               @if (t.editable === false) {
                 <small>Solo lectura</small>
               } @else {

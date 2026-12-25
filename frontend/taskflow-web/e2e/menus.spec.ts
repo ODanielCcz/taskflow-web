@@ -85,10 +85,10 @@ test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', asyn
   await expect(high).toBeInViewport({ ratio: 1 });
   await high.click();
   await expect(p.locator('.entry').first()).toContainText('Alta');
-  await p.getByLabel('Menú de cuenta').click();
+  await p.getByRole('button', { name: /Menú de cuenta de/ }).click();
   await item('Modo claro').click();
   await expect(p.locator('html')).toHaveClass(/light/);
-  await p.getByLabel('Menú de cuenta').click();
+  await p.getByRole('button', { name: /Menú de cuenta de/ }).click();
   await p.locator('h1').click();
   await expect(p.getByRole('menu')).toHaveCount(0);
   await p.locator('nav a[href="/tablero"]').click();

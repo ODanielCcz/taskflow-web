@@ -13,7 +13,7 @@ import { Item, Task } from '../../domain/task';
   imports: [LoadingState, LucideBriefcase, RouterLink, TaskLabels],
   template: ` @let t = task();
     <section class="stack">
-      <h2>{{ t.title }}</h2>
+      <h2 id="task-panel-title" tabindex="-1">{{ t.title }}</h2>
       <div class="flex flex-wrap gap-2">
         <span class="badge inline-flex gap-2 items-center"
           ><svg lucideBriefcase class="size-4"></svg>{{ t.category || 'Sin categoría' }}</span
@@ -39,10 +39,11 @@ import { Item, Task } from '../../domain/task';
       }
       @for (i of items(); track i.id) {
         <div class="flex items-center gap-3">
-          <label class="flex gap-3 flex-1"
+          <label class="flex items-center gap-3 flex-1 min-w-0 min-h-11"
             ><input
               type="checkbox"
               class="check shrink-0"
+              [attr.data-subtask-id]="i.id"
               [checked]="i.done"
               [disabled]="busy() || t.editable === false"
               (click)="$event.preventDefault(); check.emit(i)"
@@ -50,7 +51,7 @@ import { Item, Task } from '../../domain/task';
           >
           @if (t.editable !== false) {
             <button
-              class="icon"
+              class="icon min-h-11"
               [attr.aria-label]="'Eliminar ' + i.title"
               [disabled]="busy()"
               (click)="remove.emit(i)"
@@ -64,6 +65,7 @@ import { Item, Task } from '../../domain/task';
         <div class="flex items-center gap-4">
           <progress
             aria-label="Avance"
+            [attr.aria-valuetext]="done() + ' de ' + items().length + ' subtareas completadas'"
             class="flex-1 accent-mint"
             [value]="done()"
             [max]="items().length"

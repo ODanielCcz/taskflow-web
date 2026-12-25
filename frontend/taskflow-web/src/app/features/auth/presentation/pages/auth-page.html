@@ -2,72 +2,108 @@
   <app-brand />
   <button class="icon" type="button" aria-label="Cambiar tema" (click)="ui.theme()">
     @if (ui.light()) {
-      <svg lucideMoon></svg>
+      <svg lucideMoon aria-hidden="true"></svg>
     } @else {
-      <svg lucideSun></svg>
+      <svg lucideSun aria-hidden="true"></svg>
     }
   </button>
 </header>
 <main>
   <img src="/layers.svg" alt="" width="500" height="480" />
-  <form [formGroup]="form()" (ngSubmit)="submit()" ngNativeValidate>
-    <h1>{{ screen().title }}</h1>
+  <form
+    #accessForm
+    [formGroup]="form()"
+    (ngSubmit)="submit(accessForm)"
+    (input)="error.set('')"
+    aria-labelledby="access-heading"
+    [attr.aria-busy]="busy()"
+  >
+    <h1 id="access-heading">{{ screen().title }}</h1>
     @if (mode() === 'registro') {
       <label
-        >Nombre<input
+        >Nombre
+        <input
           name="name"
           class="field"
           autocomplete="name"
           required
           maxlength="80"
           formControlName="name"
-      /></label>
+          [attr.aria-invalid]="invalid('name')"
+          [attr.aria-describedby]="invalid('name') ? 'name-error' : null"
+        />
+      </label>
+      @if (invalid('name')) {
+        <p id="name-error" class="text-danger" role="alert">Escribe tu nombre.</p>
+      }
     }
     @if (mode() === 'login' || mode() === 'registro' || mode() === 'recuperar') {
       <label
-        >Correo electrónico<span class="relative block"
-          ><input
-            class="field"
-            type="email"
-            required
-            autocomplete="email"
-            name="email"
-            placeholder="daniel@ejemplo.com"
-            formControlName="email" /></span
-      ></label>
+        >Correo electrónico
+        <input
+          class="field"
+          type="email"
+          required
+          autocomplete="email"
+          autocapitalize="none"
+          spellcheck="false"
+          name="email"
+          placeholder="daniel@ejemplo.com"
+          formControlName="email"
+          [attr.aria-invalid]="invalid('email')"
+          [attr.aria-describedby]="invalid('email') ? 'email-error' : null"
+        />
+      </label>
+      @if (invalid('email')) {
+        <p id="email-error" class="text-danger" role="alert">
+          Escribe un correo electrónico válido, por ejemplo ana@ejemplo.com.
+        </p>
+      }
     }
     @if (mode() === 'verificar' || mode() === 'restablecer') {
       <label
-        >Código recibido por correo<input
+        >Código recibido por correo
+        <input
           class="field"
           required
           autocomplete="one-time-code"
+          autocapitalize="none"
+          spellcheck="false"
           name="code"
           formControlName="code"
-      /></label>
+          [attr.aria-invalid]="invalid('code')"
+          [attr.aria-describedby]="invalid('code') ? 'code-error' : null"
+        />
+      </label>
+      @if (invalid('code')) {
+        <p id="code-error" class="text-danger" role="alert">
+          Escribe el código recibido por correo.
+        </p>
+      }
     }
     @if (mode() !== 'recuperar' && mode() !== 'verificar') {
       <app-password-field
         fieldId="clave"
         [control]="form().controls.password"
         [errorText]="mode() === 'login' ? 'Escribe tu contraseña.' : passwordHint"
+        [hint]="mode() === 'login' ? '' : passwordHint"
         [autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
       />
-      @if (
-        mode() !== 'login' && (!form().controls.password.touched || form().controls.password.valid)
-      ) {
-        <small>{{ passwordHint }}</small>
-      }
     }
     @if (mode() === 'login') {
       <a routerLink="/recuperar">¿Olvidaste tu contraseña?</a>
     }
     @if (error()) {
-      <p class="text-danger" role="alert">{{ error() }}</p>
+      <p id="access-error" class="text-danger" role="alert">{{ error() }}</p>
     }
-    <button class="btn" type="submit" [disabled]="busy()">
+    <button
+      class="btn"
+      type="submit"
+      [attr.aria-disabled]="busy() || null"
+      [attr.aria-describedby]="error() ? 'access-error' : null"
+    >
       @if (busy()) {
-        <span class="spinner"></span>
+        <span class="spinner" aria-hidden="true"></span>
       }
       {{ screen().action }}
     </button>

@@ -1,4 +1,14 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucidePlus, LucideRefreshCw } from '@lucide/angular';
 import { LiveEvent, LiveUpdates } from '@core/live';
@@ -55,6 +65,12 @@ export class ProjectsPage implements OnInit {
   protected readonly inactive = computed(() => this.catalog.projects().filter((p) => p.archived));
   protected readonly visible = computed(() => (this.archived() ? this.inactive() : this.active()));
   protected readonly busy = computed(() => this.team.busy() || this.editor.busy());
+  protected readonly refreshing = computed(
+    () => this.busy() || this.catalog.loading() || this.team.inbox.loading(),
+  );
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly view = inject(DestroyRef);
   constructor() {
     inject(LiveUpdates).watch(
       (event) => void this.refresh(event),
@@ -68,8 +84,27 @@ export class ProjectsPage implements OnInit {
   }
 
   protected reload() {
+    if (this.refreshing()) return;
     void this.catalog.loadProjects();
     void this.team.loadInbox();
+  }
+
+  private restoreFocus(id?: string) {
+    if (this.view.destroyed) return;
+    afterNextRender(
+      () => {
+        const page = this.host.nativeElement;
+        // A long request must not move focus away from another control.
+        if (page.ownerDocument.activeElement !== page.ownerDocument.body) return;
+        const edit =
+          id &&
+          Array.from(page.querySelectorAll<HTMLButtonElement>('button[data-edit]')).find(
+            (button) => button.dataset['edit'] === id,
+          );
+        (edit || page.querySelector<HTMLButtonElement>('.tabs [aria-pressed="true"]'))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async refresh(event: LiveEvent) {
@@ -78,10 +113,14 @@ export class ProjectsPage implements OnInit {
     await this.catalog.loadProjects(true);
     if (this.catalog.loading() || this.busy()) return;
     const draft = this.editing();
-    if (draft && this.catalog.project(draft.id)?.role !== 'OWNER') this.editing.set(undefined);
+    if (draft && this.catalog.project(draft.id)?.role !== 'OWNER') {
+      this.editing.set(undefined);
+      this.restoreFocus();
+    }
     if (!shared || this.sharing() !== shared) return;
     const project = this.catalog.project(shared.id);
     this.sharing.set(project ?? null);
+    if (!project) this.restoreFocus();
     if (project && event !== 'tasks') void this.team.open(project, true);
   }
 
@@ -95,12 +134,14 @@ export class ProjectsPage implements OnInit {
     if (await this.editor.saveProject(draft, original ?? undefined)) {
       this.archived.set(original?.archived ?? false);
       this.editing.set(undefined);
+      this.restoreFocus(original?.id);
     }
   }
 
-  protected archive(project: Project) {
+  protected async archive(project: Project) {
     if (project.archived || confirm('¿Archivar «' + project.name + '»? Conservarás sus tareas.')) {
-      void this.editor.archive(project);
+      await this.editor.archive(project);
+      this.restoreFocus();
     }
   }
 
@@ -120,10 +161,14 @@ export class ProjectsPage implements OnInit {
     )
       return;
     const saved = await this.team.remove(project, member.id);
-    if (saved && leave) this.sharing.set(null);
+    if (saved && leave) {
+      this.sharing.set(null);
+      this.restoreFocus();
+    }
   }
 
   protected async respond(id: string, accept: boolean) {
     if ((await this.team.respond(id, accept)) && accept) this.archived.set(false);
+    this.restoreFocus();
   }
 }

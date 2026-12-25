@@ -11,6 +11,11 @@ import { TaskSearch } from './task-search';
 import { TaskSelection } from './task-selection';
 import { UndoQueue } from './undo-queue';
 
+interface WriteOptions {
+  refresh?: () => Promise<void>;
+  reportError?: (text: string) => void;
+}
+
 @Injectable()
 export class TaskStore {
   private readonly api = inject(TaskWriter);
@@ -153,7 +158,7 @@ export class TaskStore {
     id: string | undefined,
     action: () => Promise<unknown>,
     feedback: string,
-    refresh: () => Promise<void> = () => this.load(),
+    options: WriteOptions = {},
   ) {
     if (this.busy() || !this.active()) return false;
     this.saving.set(true);
@@ -164,18 +169,19 @@ export class TaskStore {
       if (id && this.dateUndo()?.id === id) this.dismissDateUndo();
       this.changes.update((n) => n + 1);
       if (feedback) this.ui.toast(feedback);
-      await refresh();
+      await (options.refresh?.() ?? this.load());
       return this.active();
     } catch (e) {
       if (!this.active()) return false;
+      const report = options.reportError ?? ((text: string) => this.ui.toast(text));
       if (e instanceof PermissionDenied) {
         this.ui.toast(e.message);
         await this.forgetTask(id, revision);
       } else if (e instanceof TaskConflict) {
         if (id && this.dateUndo()?.id === id) this.dismissDateUndo();
-        this.ui.toast(e.message || 'La tarea ha cambiado. Vuelve a abrirla para editarla.');
+        report(e.message || 'La tarea ha cambiado. Vuelve a abrirla para editarla.');
         await this.load();
-      } else this.ui.toast(message(e));
+      } else report(message(e));
       return false;
     } finally {
       this.saving.set(false);
@@ -186,12 +192,13 @@ export class TaskStore {
     this.creation.reset();
   }
 
-  save(draft: Draft, original?: Task) {
+  save(draft: Draft, original?: Task, reportError?: (text: string) => void) {
     if (original?.editable === false) return Promise.resolve(false);
     return this.run(
       original?.id,
       () => (original ? this.api.edit(original, draft) : this.creation.execute(draft)),
       'Tarea guardada',
+      { reportError },
     );
   }
 
@@ -199,11 +206,8 @@ export class TaskStore {
     const version = task.version;
     if (!version || task.editable === false || task.dueDate === destination || !destination)
       return false;
-    return this.run(
-      task.id,
-      () => this.api.reschedule(task.id, destination, version),
-      '',
-      () => {
+    return this.run(task.id, () => this.api.reschedule(task.id, destination, version), '', {
+      refresh: () => {
         this.lastMove.set({
           id: task.id,
           title: task.title,
@@ -214,7 +218,7 @@ export class TaskStore {
         });
         return this.load();
       },
-    );
+    });
   }
 
   async undoDate() {
@@ -249,16 +253,13 @@ export class TaskStore {
       trash: task ? '' : 'En la papelera',
       restore: 'Tarea restaurada',
     };
-    await this.run(
-      id,
-      () => this.api[action](id),
-      feedback[action],
-      () => {
+    await this.run(id, () => this.api[action](id), feedback[action], {
+      refresh: () => {
         if (action === 'trash' && task) this.undo.add(task);
         if (action === 'restore') this.undo.dismiss(id);
         return this.load();
       },
-    );
+    });
   }
   addSubtask(id: string, title: string) {
     return this.updateSubtasks(id, () => this.subtasks.add(id, title.trim()));
@@ -270,8 +271,10 @@ export class TaskStore {
     return this.updateSubtasks(id, () => this.subtasks.remove(id, itemId));
   }
   private updateSubtasks(id: string, action: () => Promise<unknown>) {
-    return this.run(id, action, 'Subtareas actualizadas', async () => {
-      if (this.selected() === id) await this.select(id);
+    return this.run(id, action, 'Subtareas actualizadas', {
+      refresh: async () => {
+        if (this.selected() === id) await this.select(id);
+      },
     });
   }
 }

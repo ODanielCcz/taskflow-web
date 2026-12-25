@@ -19,3 +19,11 @@ export const navigation = {
   cuenta: 'Cuenta',
 };
 export type Destination = keyof typeof navigation;
+
+/** Start after the repeated navigation without adding a stop to the regular tab order. */
+export function focusContent() {
+  const heading = document.querySelector<HTMLElement>('main h1');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}

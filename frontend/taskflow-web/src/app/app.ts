@@ -1,5 +1,6 @@
-import { Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { afterNextRender, Component, inject, Injector } from '@angular/core';
+import { Router, RouterOutlet } from '@angular/router';
+import { focusContent } from '@core/navigation';
 import { Ui } from '@core/ui';
 import { OfflinePanel } from '@shared/ui/organisms/offline-panel';
 
@@ -10,4 +11,17 @@ import { OfflinePanel } from '@shared/ui/organisms/offline-panel';
 })
 export class App {
   protected ui = inject(Ui);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+
+  protected pageChanged() {
+    // The browser handles a direct entry. A query change reuses the outlet and keeps focus.
+    if (!this.router.lastSuccessfulNavigation()) return;
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) focusContent();
+      },
+      { injector: this.injector },
+    );
+  }
 }

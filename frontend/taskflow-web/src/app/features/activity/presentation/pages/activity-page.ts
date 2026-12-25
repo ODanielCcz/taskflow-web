@@ -1,4 +1,19 @@
-import { Component, computed, effect, inject, input, OnInit, untracked } from '@angular/core';
+import {
+  afterNextRender,
+  afterRenderEffect,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  OnInit,
+  untracked,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideRefreshCw } from '@lucide/angular';
 import { LiveUpdates } from '@core/live';
@@ -28,15 +43,22 @@ import { ProjectCatalog } from '@features/projects/state/project-catalog';
       gap: 0.5rem 2rem;
       padding: 1.1rem 0;
       border-top: 1px solid var(--color-line);
+      scroll-margin-block: 1rem;
     }
     .change {
       border-left: 2px solid var(--color-control);
       padding-left: 1rem;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 0.35rem;
     }
-    .change a:hover {
+    .change a {
+      min-height: 1.5rem;
       text-decoration: underline;
+      text-underline-offset: 0.2em;
+    }
+    .change a:hover {
+      text-decoration-thickness: 2px;
     }
     time {
       font-size: 0.8rem;
@@ -44,7 +66,7 @@ import { ProjectCatalog } from '@features/projects/state/project-catalog';
     }
     @media (max-width: 630px) {
       li {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       time {
         padding-left: 1rem;
@@ -70,6 +92,13 @@ export class ActivityPage implements OnInit {
     taskId: this.taskId(),
   }));
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly view = inject(DestroyRef);
+  private readonly filterControl = viewChild<ElementRef<HTMLElement>>('filter');
+  private readonly rows = viewChildren<ElementRef<HTMLLIElement>>('entryRow');
+  private readonly retry = viewChild<ElementRef<HTMLButtonElement>>('retry');
+  private readonly refreshButton =
+    viewChild.required<ElementRef<HTMLButtonElement>>('refreshButton');
 
   constructor() {
     inject(LiveUpdates).watch(
@@ -83,6 +112,14 @@ export class ActivityPage implements OnInit {
       const filter = this.filter();
       untracked(() => void this.history.load(filter));
     });
+    let initial = true;
+    afterRenderEffect(() => {
+      this.filter();
+      if (!initial && document.activeElement === document.body) {
+        this.filterControl()?.nativeElement.focus();
+      }
+      initial = false;
+    });
   }
   ngOnInit() {
     void this.catalog.loadProjects();
@@ -91,8 +128,24 @@ export class ActivityPage implements OnInit {
     void this.router.navigate(['/historial'], { queryParams: projectId ? { projectId } : {} });
   }
   protected refresh() {
-    void this.history.load(this.filter());
+    if (this.history.loading()) return;
     void this.catalog.loadProjects();
+    return this.history.load(this.filter());
+  }
+  protected async continueReading(button: HTMLButtonElement) {
+    if (this.history.loading()) return;
+    const append = this.history.more();
+    const first = append ? this.entries().length : 0;
+    await (append ? this.history.next() : this.refresh());
+    if (this.view.destroyed) return;
+    afterNextRender(
+      () => {
+        if (document.activeElement !== button && document.activeElement !== document.body) return;
+        const next = this.retry() ?? this.rows()[first] ?? this.refreshButton();
+        next.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
   protected detail(entry: Activity) {
     if (entry.event === 'MEMBER_JOINED' && entry.detail === entry.actorName) return null;

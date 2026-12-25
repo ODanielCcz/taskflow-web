@@ -72,11 +72,11 @@ test('dos sesiones reales cambian de permisos durante una edición', async (t) =
     const start = performance.now();
     await owner.call(path + '/title', 204, 'PATCH', { title: label });
     await reader.waitForFunction(
-      (text) =>
-        [...document.querySelectorAll('app-row button')].some(
-          (button) => button.getAttribute('aria-label') === text && button.checkVisibility(),
-        ),
-      label,
+      ({ id, text }) => {
+        const row = document.querySelector('app-row button[data-task-id="' + CSS.escape(id) + '"]');
+        return row?.checkVisibility() && row.innerText.trim() === text;
+      },
+      { id: created.id, text: label },
     );
     if (n >= 5) visible.push(performance.now() - start);
   }
@@ -115,6 +115,8 @@ test('dos sesiones reales cambian de permisos durante una edición', async (t) =
   );
   await button(reader, 'Guardar').click();
   assert.equal((await conflict).status(), 409);
+  await expect(reader.locator('app-editor').getByRole('alert')).toBeVisible();
+  await expect(button(reader, 'Guardar')).toHaveAccessibleDescription(/\S/);
   await expect(reader.getByLabel('Título', { exact: true })).toHaveValue(
     'Cambio pendiente de guardar',
   );

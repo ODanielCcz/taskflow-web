@@ -65,7 +65,7 @@ test('registro, sesión, tareas y cuenta', async ({ page }) => {
     await expect(page.getByText('Tarea completada')).toBeVisible();
     await nav('Estadísticas');
     await expect(page.getByText('1 de 1 completadas')).toBeVisible();
-    await button('Menú de cuenta');
+    await button('Menú de cuenta de Daniel');
     await page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
     await expect(page.getByText(email, { exact: false })).toBeVisible();
     await expect(page.getByText(/Expira \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
@@ -74,7 +74,7 @@ test('registro, sesión, tareas y cuenta', async ({ page }) => {
     await button('Guardar nombre');
     await expect(page.getByText('Nombre actualizado')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Menú de cuenta' })).toContainText('Daniel QA');
-    await button('Menú de cuenta');
+    await button('Menú de cuenta de Daniel QA');
     const logout = page.waitForResponse(
       (r) => r.url().endsWith('/api/auth/logout') && r.request().method() === 'POST',
     );

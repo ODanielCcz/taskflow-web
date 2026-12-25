@@ -1,4 +1,15 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucidePencil, LucidePlus } from '@lucide/angular';
 import { LiveUpdates } from '@core/live';
@@ -34,6 +45,10 @@ import { LabelStore } from '../../state/label-store';
     li a:hover {
       color: var(--color-mint);
     }
+    li a span:last-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
     .dot {
       width: 0.78rem;
       height: 0.78rem;
@@ -65,6 +80,9 @@ export class LabelsPage implements OnInit {
   protected readonly editor = inject(LabelStore);
   protected readonly editing = signal<Label | null | undefined>(undefined);
   protected readonly mine = computed(() => this.catalog.labels().filter((label) => label.mine));
+  private readonly injector = inject(Injector);
+  private readonly create = viewChild.required<ElementRef<HTMLButtonElement>>('create');
+  private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('editButton');
   constructor() {
     inject(LiveUpdates).watch(
       () => void this.catalog.loadLabels(true),
@@ -80,6 +98,16 @@ export class LabelsPage implements OnInit {
     this.editing.set(label);
   }
   protected async save(data: LabelDraft) {
-    if (await this.editor.saveLabel(data, this.editing()?.id)) this.editing.set(undefined);
+    const id = this.editing()?.id;
+    if (!(await this.editor.saveLabel(data, id))) return;
+    this.editing.set(undefined);
+    // Reloading the catalog replaces the original button, even if the label only changed color.
+    afterNextRender(
+      () => {
+        const index = this.mine().findIndex((label) => label.id === id);
+        (this.buttons()[index] ?? this.create()).nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 }

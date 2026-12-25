@@ -2,17 +2,18 @@
   <div class="content max-w-7xl mx-auto">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1>Proyectos</h1>
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center">
         <button
+          #refreshButton
           class="icon text-muted"
           aria-label="Actualizar proyectos e invitaciones"
           title="Actualizar"
           (click)="reload()"
-          [disabled]="busy() || catalog.loading() || team.inbox.loading()"
+          [attr.aria-disabled]="refreshing()"
         >
           <svg lucideRefreshCw class="size-5"></svg>
         </button>
-        <button class="btn" (click)="edit(null)" [disabled]="busy()">
+        <button class="btn" aria-haspopup="dialog" (click)="edit(null)" [disabled]="busy()">
           <svg lucidePlus class="size-5"></svg>Nuevo proyecto
         </button>
       </div>
@@ -20,17 +21,21 @@
 
     @if (team.inbox.error()) {
       <p role="alert" class="text-danger">No se pudieron consultar las invitaciones.</p>
-      <button class="btn btn-secondary self-start" [disabled]="busy()" (click)="team.loadInbox()">
+      <button
+        class="btn btn-secondary self-start"
+        [disabled]="busy()"
+        (click)="refreshButton.focus(); team.loadInbox()"
+      >
         Reintentar invitaciones
       </button>
     } @else if (team.inbox.data()?.length) {
       <section class="invitations">
         <h2>Invitaciones</h2>
         @for (item of team.inbox.data(); track item.id) {
-          <article>
+          <article [attr.aria-labelledby]="'invitation-' + item.id">
             <div class="min-w-0 flex-1 basis-52">
-              <h3>{{ item.projectName }}</h3>
-              <small
+              <h3 [id]="'invitation-' + item.id">{{ item.projectName }}</h3>
+              <small [id]="'invitation-detail-' + item.id"
                 >De {{ item.ownerName }} · {{ roles[item.role] }} · Caduca
                 {{ calendar.instant(item.expiresAt) }}</small
               >
@@ -38,6 +43,7 @@
             <button
               class="btn btn-secondary"
               [attr.aria-label]="'Rechazar invitación de ' + item.projectName"
+              [attr.aria-describedby]="'invitation-detail-' + item.id"
               (click)="respond(item.id, false)"
               [disabled]="busy()"
             >
@@ -46,6 +52,7 @@
             <button
               class="btn"
               [attr.aria-label]="'Aceptar invitación de ' + item.projectName"
+              [attr.aria-describedby]="'invitation-detail-' + item.id"
               (click)="respond(item.id, true)"
               [disabled]="busy()"
             >
@@ -80,7 +87,10 @@
       <app-loading-state label="Cargando proyectos…" kind="list" />
     } @else if (catalog.catalogError()) {
       <p role="alert" class="text-danger">{{ catalog.catalogError() }}</p>
-      <button class="btn btn-secondary self-start" (click)="catalog.loadProjects()">
+      <button
+        class="btn btn-secondary self-start"
+        (click)="refreshButton.focus(); catalog.loadProjects()"
+      >
         Reintentar proyectos
       </button>
     } @else if (visible().length) {
@@ -100,9 +110,9 @@
       </section>
     } @else {
       <div class="py-12 text-center">
-        <h3 class="text-xl">
+        <h2 class="empty">
           {{ archived() ? 'El archivo está vacío' : 'Aún no tienes proyectos activos' }}
-        </h3>
+        </h2>
         <p class="mt-2 text-muted">
           {{
             archived()

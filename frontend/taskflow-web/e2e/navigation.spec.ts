@@ -64,7 +64,7 @@ test('carga, navegación con contadores y vencimiento sin desfase', async ({ pag
   await expect(p.locator('[name=date]')).toHaveValue('');
   await p.setViewportSize({ width: 320, height: 568 });
   await picker.click();
-  await expect(p.getByRole('dialog')).toBeInViewport({ ratio: 1 });
+  await expect(p.getByRole('dialog', { name: 'Elegir vencimiento' })).toBeInViewport({ ratio: 1 });
   await p.getByRole('button', { name: 'Hoy', exact: true }).click();
   await picker.click();
   await expect(p.locator('[data-date][tabindex="0"]')).toBeFocused();

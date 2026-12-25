@@ -2,7 +2,14 @@
   <div class="content max-w-4xl mx-auto">
     <header class="flex flex-wrap justify-between items-center gap-3">
       <h1>Etiquetas</h1>
-      <button type="button" class="btn" [disabled]="editor.busy()" (click)="edit(null)">
+      <button
+        #create
+        type="button"
+        class="btn"
+        aria-haspopup="dialog"
+        [disabled]="editor.busy()"
+        (click)="edit(null)"
+      >
         <svg lucidePlus class="size-5"></svg>Nueva etiqueta
       </button>
     </header>
@@ -12,7 +19,11 @@
     </p>
     @if (catalog.catalogError()) {
       <p class="text-danger" role="alert">{{ catalog.catalogError() }}</p>
-      <button type="button" class="btn btn-secondary self-start" (click)="catalog.loadLabels()">
+      <button
+        type="button"
+        class="btn btn-secondary self-start"
+        (click)="create.focus(); catalog.loadLabels()"
+      >
         Reintentar
       </button>
     } @else if (catalog.loading() && !mine().length) {
@@ -27,8 +38,10 @@
             </a>
             <small class="font-mono">{{ label.color }}</small>
             <button
+              #editButton
               class="icon"
               title="Editar etiqueta"
+              aria-haspopup="dialog"
               [attr.aria-label]="'Editar ' + label.name"
               (click)="edit(label)"
               [disabled]="editor.busy()"

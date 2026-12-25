@@ -1,5 +1,5 @@
 import {
-  afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   ElementRef,
@@ -22,7 +22,7 @@ import { levels, priorities } from '../priorities';
   imports: [DatePicker, ReactiveFormsModule, ProjectSelect, TagField],
   template: `
     <form class="stack" [formGroup]="form()" (ngSubmit)="submit()" ngNativeValidate>
-      <h2>{{ task() ? 'Editar tarea' : 'Nueva tarea' }}</h2>
+      <h2 id="task-panel-title" tabindex="-1">{{ task() ? 'Editar tarea' : 'Nueva tarea' }}</h2>
       <label
         >Título
         <input class="field" #title name="title" formControlName="title" required maxlength="150" />
@@ -46,9 +46,11 @@ import { levels, priorities } from '../priorities';
           (valueChange)="form().controls.dueDate.setValue($event)"
         />
       </div>
-      <label
-        >Repetición
+      <div class="grid gap-1.5">
+        <label for="task-repeat">Repetición</label>
         <select
+          id="task-repeat"
+          [attr.aria-invalid]="needsDate() ? 'true' : null"
           class="field"
           name="recurrence"
           formControlName="recurrence"
@@ -59,14 +61,14 @@ import { levels, priorities } from '../priorities';
           <option value="WEEKLY">Semanal</option>
           <option value="MONTHLY">Mensual</option>
         </select>
-        <small id="repeat-hint" [class.text-danger]="needsDate()">
+        <small id="repeat-hint" aria-live="polite" [class.text-danger]="needsDate()">
           @if (needsDate()) {
             Elige una fecha de vencimiento para repetir la tarea.
           } @else if (form().controls.recurrence.value) {
             La siguiente tarea se creará al completar esta.
           }
         </small>
-      </label>
+      </div>
       <label
         >Prioridad
         <select class="field" name="priority" formControlName="priority">
@@ -86,13 +88,26 @@ import { levels, priorities } from '../priorities';
         [disabled]="busy()"
         (valueChange)="form().controls.tags.setValue($event)"
       />
-      <button class="btn" [disabled]="busy() || needsDate()">Guardar</button>
+      @if (error()) {
+        <p id="task-save-error" role="alert" class="text-danger">{{ error() }}</p>
+      }
+      <button
+        #submitButton
+        class="btn"
+        [attr.aria-describedby]="error() ? 'task-save-error' : null"
+        [class.opacity-65]="busy()"
+        [attr.aria-disabled]="busy() ? 'true' : null"
+        [disabled]="needsDate()"
+      >
+        Guardar
+      </button>
       <button type="button" class="btn btn-secondary" (click)="cancelled.emit()">Cancelar</button>
     </form>
   `,
 })
 export class Editor {
   private readonly title = viewChild.required<ElementRef<HTMLInputElement>>('title');
+  private readonly submitButton = viewChild.required<ElementRef<HTMLButtonElement>>('submitButton');
   private readonly builder = inject(NonNullableFormBuilder);
   protected readonly priorities = priorities;
   protected readonly levels = levels;
@@ -103,6 +118,7 @@ export class Editor {
   readonly initialTag = input('');
   readonly date = input('');
   readonly busy = input(false);
+  readonly error = input('');
   readonly save = output<Draft>();
   readonly cancelled = output<void>();
 
@@ -122,7 +138,15 @@ export class Editor {
   });
 
   constructor() {
-    afterNextRender(() => this.title().nativeElement.focus());
+    afterRenderEffect(() => {
+      this.task();
+      this.title().nativeElement.focus();
+    });
+    afterRenderEffect(() => {
+      if (!this.error()) return;
+      const button = this.submitButton().nativeElement;
+      if (document.activeElement === button) button.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   projectId() {

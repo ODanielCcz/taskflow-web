@@ -57,7 +57,8 @@ test('si el canal falla se puede actualizar por HTTP sin interrumpir la sesión 
     socket.onMessage(() => socket.close({ code: 1013 }));
   });
   await account.signIn(page);
-  const status = page.getByText('Reconectando cambios…', { exact: true });
+  const panel = page.getByRole('region', { name: 'Actualizaciones en tiempo real' });
+  const status = panel.getByText('Reconectando cambios…', { exact: true });
   await expect(status).toBeVisible({ timeout: 10000 });
   const title = 'Cambio mientras el canal se recupera';
   const response = await request.post('/api/tasks', {
@@ -68,7 +69,7 @@ test('si el canal falla se puede actualizar por HTTP sin interrumpir la sesión 
   const task = page.getByRole('button', { name: title, exact: true });
   await expect(task).toHaveCount(0);
   await status.click();
-  await page.getByRole('button', { name: 'Actualizar ahora' }).click();
+  await panel.getByRole('button', { name: 'Actualizar ahora' }).click();
   await expect(task).toBeVisible();
   await expect(page.getByRole('button', { name: 'Menú de cuenta' })).toBeVisible();
 });

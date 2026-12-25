@@ -1,5 +1,5 @@
 <details #panel (toggle)="opened.set(panel.open)">
-  <summary>Preferencias</summary>
+  <summary class="min-h-11">Preferencias</summary>
   @if (opened()) {
     @if (unavailable()) {
       <p>No se han podido cargar tus preferencias. Puedes seguir usando TaskFlow.</p>
@@ -7,19 +7,24 @@
         Reintentar preferencias
       </button>
     } @else {
-      <form [formGroup]="form" (ngSubmit)="submit()">
+      <form
+        [formGroup]="form"
+        (ngSubmit)="submit()"
+        aria-label="Preferencias de cuenta"
+        [attr.aria-busy]="saving()"
+      >
         <fieldset class="stack min-w-0" [disabled]="saving()">
           <legend class="sr-only">Preferencias de cuenta</legend>
           <label
             >Zona horaria
-            <select class="field min-w-0" formControlName="timeZone">
+            <select class="field min-w-0" formControlName="timeZone" aria-describedby="zone-help">
               <option [ngValue]="null">Dispositivo ({{ device }})</option>
               @for (zone of zones(); track zone) {
                 <option [ngValue]="zone">{{ zone }}</option>
               }
             </select>
           </label>
-          <small
+          <small id="zone-help"
             >La zona elegida determina cuándo cambia Hoy. Los vencimientos conservan su
             fecha.</small
           >
@@ -48,25 +53,32 @@
               <option value="system">Sistema</option>
             </select>
           </label>
-          <fieldset class="grid gap-2">
+          <fieldset class="grid min-w-0 gap-2">
             <legend class="font-semibold mb-2">Recordatorios</legend>
-            <label class="flex items-center gap-3">
+            <label class="flex min-h-11 items-center gap-3">
               <input type="checkbox" class="check" formControlName="inAppNotifications" />
               En la aplicación
             </label>
-            <label class="flex items-center gap-3">
-              <input type="checkbox" class="check" formControlName="emailNotifications" />
+            <label class="flex min-h-11 items-center gap-3">
+              <input
+                type="checkbox"
+                class="check"
+                formControlName="emailNotifications"
+                aria-describedby="email-help"
+              />
               Por correo electrónico
             </label>
-            <small>Los avisos por correo requieren una dirección verificada.</small>
+            <small id="email-help">Los avisos por correo requieren una dirección verificada.</small>
           </fieldset>
           @if (failure()) {
             <p role="alert" class="text-danger">
               No se pudieron guardar las preferencias. Inténtalo de nuevo.
             </p>
           }
-          <button type="submit" class="btn">Guardar preferencias</button>
         </fieldset>
+        <button type="submit" class="btn mt-3 w-full" [attr.aria-disabled]="saving() || null">
+          Guardar preferencias
+        </button>
       </form>
     }
   }

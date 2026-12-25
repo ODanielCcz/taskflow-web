@@ -11,8 +11,35 @@
   min-height: 48px;
 }
 
+/* The button name already includes the full date and the number of tasks. */
+.calendar b::before {
+  content: '·' attr(data-count);
+}
+
 .calendar button.active {
   border-color: var(--color-mint);
+  border-width: 2px;
+  font-weight: 700;
+}
+
+.calendar button[aria-current='date'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.calendar button:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (max-width: 540px) {
+  .calendar {
+    gap: 2px;
+  }
+
+  .calendar b {
+    display: block;
+    font-size: 0.8rem;
+  }
 }
 
 .calendar button.cdk-drop-list-receiving {

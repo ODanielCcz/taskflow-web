@@ -21,6 +21,7 @@ footer button {
 svg {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
 }
 dialog {
   margin: auto;
@@ -28,9 +29,12 @@ dialog {
   color: var(--color-paper);
   border: 1px solid var(--color-line);
   border-radius: 16px;
-  padding: 14px;
-  width: min(360px, 95vw);
+  padding: clamp(8px, 3vw, 14px);
+  width: min(380px, 95vw);
   max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   box-shadow: 0 20px 64px #0005;
 }
 dialog::backdrop {
@@ -55,7 +59,7 @@ header {
 }
 .dates {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
 }
 small {
@@ -66,10 +70,14 @@ small {
 dialog button {
   display: grid;
   place-items: center;
-  min-height: 38px;
-  min-width: 32px;
+  min-height: 44px;
+  min-width: 44px;
   border-radius: 8px;
   font-variant-numeric: tabular-nums;
+}
+.dates button {
+  min-width: 0;
+  min-height: clamp(38px, 11vw, 44px);
 }
 dialog button:hover {
   background: var(--color-ink);
@@ -85,11 +93,23 @@ dialog button[aria-pressed='true'] {
   color: var(--color-ink);
   font-weight: bold;
 }
+dialog button[aria-pressed='true']:focus-visible {
+  outline-color: currentColor;
+}
 footer {
+  flex-wrap: wrap;
   margin-top: 12px;
   padding-top: 8px;
   border-top: 1px solid var(--color-line);
   font-size: 14px;
+}
+@media (forced-colors: active) {
+  button[aria-pressed='true'] {
+    border: 2px solid Highlight;
+  }
+  button[aria-current='date'] {
+    text-decoration: underline;
+  }
 }
 footer button {
   padding-inline: 7px;

@@ -3,11 +3,13 @@ import { LoadingState } from '@shared/ui/molecules/loading-state';
 import { fullDate, localDay } from '@shared/calendar';
 import { LocalCalendar } from '@shared/local-calendar';
 import {
+  afterRenderEffect,
   Component,
   computed,
   inject,
   input,
   effect,
+  ElementRef,
   untracked,
   signal,
   linkedSignal,
@@ -16,6 +18,8 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Preferences } from '@core/preferences';
 import { Ui } from '@core/ui';
 import { LiveEvent, LiveUpdates } from '@core/live';
@@ -46,6 +50,7 @@ import { canCreateIn } from '../../domain/assignment';
 import { Draft, Task } from '../../domain/task';
 import { sections, listingFor, newTaskDate } from './presentation';
 import { titles, View } from '@core/navigation';
+import { DeskFocus } from './desk-focus';
 
 const readOnlyNotice = 'La tarea pasó a solo lectura. Se cerró el editor.';
 
@@ -54,6 +59,7 @@ const readOnlyNotice = 'La tarea pasó a solo lectura. Se cerró el editor.';
   imports: [
     CdkDropList,
     CdkDropListGroup,
+    CdkTrapFocus,
     ScopeFilters,
     ReminderInbox,
     ReminderForm,
@@ -82,6 +88,11 @@ export class Desk {
   readonly reminders = inject(ReminderStore);
   readonly preferences = inject(Preferences).value;
   private readonly editor = viewChild(Editor);
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  protected readonly focus = new DeskFocus();
+  private readonly viewport = toSignal(inject(BreakpointObserver).observe('(max-width: 940px)'), {
+    requireSync: true,
+  });
   private readonly ui = inject(Ui);
   private readonly refreshing = signal<LiveEvent | null>(null);
   private readonly offline = inject(OfflineDrafts);
@@ -117,6 +128,10 @@ export class Desk {
   editing = signal<{ original?: Task; date: string; projectId?: string; tag?: string } | null>(
     null,
   );
+  protected readonly saveError = linkedSignal({ source: this.editing, computation: () => '' });
+  protected readonly modalOpen = computed(
+    () => this.viewport().matches && !!(this.editing() || this.store.current()),
+  );
   rows = this.store.rows;
   private readonly request = computed(() =>
     listingFor(this.view(), {
@@ -129,6 +144,27 @@ export class Desk {
     }),
   );
   constructor() {
+    // A refreshed object for the same task must not interrupt the user.
+    const panelState = computed(() => this.editing() ?? this.store.current()?.id);
+    let previous: ReturnType<typeof panelState>;
+    afterRenderEffect(() => {
+      const entry = panelState();
+      const modal = this.modalOpen();
+      if (entry === previous) {
+        // Resizing may turn a docked panel into a modal while focus is outside it.
+        if (modal && !this.panel()?.nativeElement.contains(document.activeElement))
+          this.focusPanel();
+      } else if (typeof entry === 'string') {
+        const active = document.activeElement;
+        if (
+          typeof previous !== 'object' ||
+          active === document.body ||
+          active?.hasAttribute('data-task-id')
+        )
+          this.focusPanel();
+      } else if (!entry && previous) this.focus.closed();
+      previous = entry;
+    });
     inject(LiveUpdates).watch(
       (event) => void this.refresh(event),
       () =>
@@ -247,10 +283,16 @@ export class Desk {
     if (this.editing()) return [];
     const actions: Command[] = [];
     if (this.filtered())
-      actions.push({ label: 'Limpiar filtros', group: 'Acción', run: () => this.resetFilters() });
+      actions.push({
+        id: 'reset',
+        label: 'Limpiar filtros',
+        group: 'Acción',
+        run: () => this.resetFilters(),
+      });
     if (this.view() !== 'papelera') {
       if (this.canCreate())
         actions.push({
+          id: 'create',
           label: 'Nueva tarea',
           keywords: 'crear añadir',
           group: 'Acción',
@@ -258,10 +300,11 @@ export class Desk {
         });
       for (const t of this.store.options())
         actions.push({
+          id: 'task-' + t.id,
           label: t.title,
           group: 'Tarea',
           keywords: [t.description, t.category, ...t.tags].join(' '),
-          run: () => void this.store.select(t.id, t),
+          run: () => this.pick(t.id, t),
         });
     }
     return actions;
@@ -288,10 +331,32 @@ export class Desk {
   reload() {
     void this.store.load(this.request());
   }
-  pick(id: string | null) {
+  protected nextPage() {
+    const request = this.request();
+    const start = this.rows().length;
+    void this.focus.after(this.store.next(), () =>
+      this.request() === request ? this.rows()[start]?.id : undefined,
+    );
+  }
+  private focusPanel() {
+    const panel = this.panel()?.nativeElement;
+    if (panel?.parentElement) panel.parentElement.scrollTop = 0;
+    // Focus the heading of a modal to avoid reading every field as one long announcement.
+    const title = this.modalOpen() ? panel?.querySelector<HTMLElement>('#task-panel-title') : null;
+    (title ?? panel)?.focus({ preventScroll: true });
+  }
+  pick(id: string | null, preview?: Task) {
+    if (id) this.focus.remember(id);
     this.reminders.clearWriteError();
+    if (id && this.store.selected() === id && !this.editing()) this.focusPanel();
     this.editing.set(null);
-    void this.store.select(id);
+    void this.store.select(id, preview);
+  }
+  protected escapePanel(event: Event) {
+    if (event.defaultPrevented || (event.target as HTMLElement).closest('dialog')) return;
+    event.preventDefault();
+    if (this.editing()) this.editing.set(null);
+    else this.pick(null);
   }
   onAction(task: Task, action: TaskAction) {
     if (this.store.busy() || (task.editable === false && action.kind !== 'open')) return;
@@ -303,11 +368,15 @@ export class Desk {
         this.editTask(task);
         break;
       case 'priority':
-        void this.store.move(task, action.level);
+        void this.focus.after(this.store.move(task, action.level), task.id);
         break;
       case 'complete':
       case 'trash':
-        void this.store.change(task.id, action.kind);
+        void this.focus.after(
+          this.store.change(task.id, action.kind),
+          task.id,
+          action.kind === 'trash' ? 'undo' : 'row',
+        );
         break;
     }
   }
@@ -317,6 +386,7 @@ export class Desk {
   }
   create() {
     if (!this.canCreate()) return;
+    this.focus.remember();
     this.store.newDraft();
     this.pick(null);
     this.editing.set({
@@ -327,9 +397,13 @@ export class Desk {
   }
   async save(d: Draft) {
     const editor = this.editing();
-    if (editor && (await this.store.save(d, editor.original)) && editor === this.editing()) {
-      this.editing.set(null);
-    }
+    if (!editor) return;
+    this.saveError.set('');
+    const saved = await this.store.save(d, editor.original, (reason) => {
+      if (this.editing() === editor) this.saveError.set(reason);
+      else this.ui.toast('No se pudo guardar la tarea anterior. ' + reason);
+    });
+    if (saved && this.editing() === editor) this.editing.set(null);
   }
   async add(id: string, title: string) {
     const saved = await this.store.addSubtask(id, title);

@@ -27,7 +27,7 @@
   font-size: 15px;
   text-align: left;
   padding: 9px 12px;
-  min-height: 42px;
+  min-height: 44px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -129,6 +129,17 @@
 
 .cdk-drag-placeholder {
   opacity: 0.28;
+}
+
+@media (any-pointer: coarse) {
+  .frame .more,
+  .frame .close-panel {
+    width: 44px;
+    height: 44px;
+  }
+  .frame app-detail h2 {
+    padding-right: 96px;
+  }
 }
 
 @media (max-height: 660px) {

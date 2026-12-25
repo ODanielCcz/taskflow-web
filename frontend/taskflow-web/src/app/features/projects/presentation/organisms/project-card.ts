@@ -25,15 +25,11 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
   template: `
     @let p = project();
     <article>
-      <a
-        class="heading"
-        routerLink="/tareas"
-        [queryParams]="{ projectId: p.id }"
-        [attr.aria-label]="'Ver tareas de ' + p.name"
-      >
+      <a class="heading" routerLink="/tareas" [queryParams]="{ projectId: p.id }">
         <app-catalog-mark [icon]="p.icon" [color]="p.color" />
         <div class="min-w-0">
-          <h3>{{ p.name }}</h3>
+          <span class="sr-only">Ver tareas de </span>
+          <h2>{{ p.name }}</h2>
           <small
             ><span>{{ roles[p.role] }}</span
             >{{ p.role !== 'OWNER' && p.ownerName ? ' · ' + p.ownerName : '' }}</small
@@ -54,6 +50,7 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
       <div class="actions">
         <button
           [attr.aria-label]="'Miembros de ' + p.name"
+          aria-haspopup="dialog"
           (click)="share.emit()"
           [disabled]="busy()"
         >
@@ -71,6 +68,8 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
         @if (p.role === 'OWNER') {
           <button
             class="icon"
+            aria-haspopup="dialog"
+            [attr.data-edit]="p.id"
             title="Editar proyecto"
             [attr.aria-label]="'Editar ' + p.name"
             [disabled]="busy()"
@@ -113,7 +112,8 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
     article:hover {
       border-color: var(--color-control);
     }
-    h3 {
+    .heading h2 {
+      padding: 0;
       font-size: 1.13rem;
       letter-spacing: -0.02em;
     }
@@ -122,7 +122,7 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
       gap: 0.9rem;
       align-items: center;
     }
-    .heading:hover h3,
+    .heading:hover h2,
     .actions :is(button, a):hover {
       color: var(--color-mint);
     }
@@ -148,8 +148,8 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
       font-size: 0.92rem;
     }
     .actions .icon {
-      width: 2.5rem;
-      height: 2.5rem;
+      width: 2.75rem;
+      height: 2.75rem;
       color: var(--color-muted);
     }
     .actions svg {

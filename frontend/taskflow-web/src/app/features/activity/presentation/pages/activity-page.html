@@ -4,7 +4,7 @@
       <h1>Historial</h1>
       <div class="flex gap-2 items-center max-w-full">
         @if (taskId()) {
-          <a routerLink="/historial" class="text-mint underline">Ver toda la actividad</a>
+          <a #filter routerLink="/historial" class="text-mint underline">Ver toda la actividad</a>
         } @else {
           <select
             #filter
@@ -26,10 +26,11 @@
           </select>
         }
         <button
+          #refreshButton
           type="button"
           class="icon text-muted"
           (click)="refresh()"
-          [disabled]="history.loading()"
+          [attr.aria-disabled]="history.loading()"
           aria-label="Actualizar historial"
           title="Actualizar"
         >
@@ -43,10 +44,15 @@
     @if (catalog.catalogError()) {
       <p role="alert" class="text-danger">No se pudo cargar la lista de proyectos.</p>
     }
+    <span class="sr-only" role="status" aria-atomic="true">
+      @if (!history.error() && (entries().length || !history.loading())) {
+        {{ entries().length === 1 ? '1 cambio visible' : entries().length + ' cambios visibles' }}
+      }
+    </span>
     @if (entries().length) {
       <ol aria-label="Actividad reciente">
         @for (entry of entries(); track entry.id) {
-          <li>
+          <li #entryRow tabindex="-1">
             <div class="change">
               <p>
                 <strong>{{ entry.actorName || 'Cuenta eliminada' }}</strong>
@@ -94,17 +100,15 @@
     }
     @if (history.error()) {
       <p role="alert" class="text-danger">{{ history.error() }}</p>
-      <button
-        class="btn btn-secondary self-start"
-        (click)="history.more() ? history.next() : refresh()"
-      >
+      <button #retry class="btn btn-secondary self-start" (click)="continueReading(retry)">
         Reintentar
       </button>
     } @else if (history.more()) {
       <button
+        #loadMore
         class="btn btn-secondary self-center"
-        (click)="history.next()"
-        [disabled]="history.loading()"
+        (click)="continueReading(loadMore)"
+        [attr.aria-disabled]="history.loading()"
       >
         {{ history.loading() ? 'Cargando…' : 'Mostrar más' }}
       </button>

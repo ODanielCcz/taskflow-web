@@ -59,6 +59,11 @@ body {
   @apply min-h-screen bg-ink font-sans text-paper;
 }
 
+::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
 /* Componentes reutilizables */
 @layer components {
   /* Accesibilidad */
@@ -96,7 +101,7 @@ body {
 
   /* Checkbox */
   .check {
-    @apply size-5 accent-mint;
+    @apply size-6 accent-mint;
   }
 
   /* Etiqueta */

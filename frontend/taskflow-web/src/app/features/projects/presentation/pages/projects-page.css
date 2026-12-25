@@ -5,6 +5,7 @@
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: clamp(0.9rem, 3vw, 2rem);
   border-bottom: 1px solid var(--color-line);
 }
@@ -26,6 +27,13 @@
   padding: 0.1rem 0.4rem;
   border-radius: 0.4rem;
   font: small var(--font-mono);
+}
+h2.empty,
+.invitations h2 {
+  padding: 0;
+}
+h2.empty {
+  font-size: 1.25rem;
 }
 .invitations {
   padding: 1rem;
