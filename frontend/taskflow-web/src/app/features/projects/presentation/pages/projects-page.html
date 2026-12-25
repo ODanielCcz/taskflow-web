@@ -76,7 +76,7 @@
         Archivados <span>{{ inactive().length }}</span>
       </button>
     </div>
-    @if (catalog.loading()) {
+    @if (catalog.loading() && !catalog.projects().length) {
       <app-loading-state label="Cargando proyectos…" kind="list" />
     } @else if (catalog.catalogError()) {
       <p role="alert" class="text-danger">{{ catalog.catalogError() }}</p>
@@ -130,11 +130,11 @@
       [members]="team.members()"
       [invited]="team.invited()"
       [busy]="team.busy()"
-      [loading]="team.loading()"
+      [loading]="team.initialLoad()"
       [error]="team.error()"
       [writeError]="team.writeError()"
       (closed)="team.clearWriteError(); sharing.set(null)"
-      (retry)="team.open(project)"
+      (retry)="team.open(project, true)"
       (invite)="team.invite(project, $event)"
       (cancelInvite)="team.cancel(project, $event)"
       (changeRole)="team.changeRole(project, $event.id, $event.role)"

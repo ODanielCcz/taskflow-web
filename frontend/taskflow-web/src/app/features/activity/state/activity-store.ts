@@ -1,10 +1,12 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { ActivityFilter, ActivityPage, ActivityReader } from '../application/activity-reader';
 import { LatestQuery } from '@core/state/requests';
+import { injectSessionCheck } from '@core/session';
 
 @Injectable()
 export class ActivityStore {
   private readonly api = inject(ActivityReader);
+  private readonly active = injectSessionCheck();
   private readonly history = new LatestQuery<ActivityPage & { page: number }>();
   private filter: ActivityFilter = {};
   readonly items = computed(() => this.history.data()?.items ?? []);
@@ -15,6 +17,21 @@ export class ActivityStore {
   load(filter: ActivityFilter) {
     this.filter = filter;
     return this.history.load(async () => ({ ...(await this.api.activity(filter, 0)), page: 0 }));
+  }
+
+  refresh() {
+    const filter = this.filter;
+    const last = this.history.data()?.page ?? 0;
+    return this.history.load(async () => {
+      let page = 0;
+      let batch = await this.api.activity(filter, page);
+      const items = new Map(batch.items.map((item) => [item.id, item]));
+      while (batch.hasMore && page < last && filter === this.filter && this.active()) {
+        batch = await this.api.activity(filter, ++page);
+        for (const item of batch.items) items.set(item.id, item);
+      }
+      return { page, items: [...items.values()], hasMore: batch.hasMore };
+    }, true);
   }
 
   async next() {

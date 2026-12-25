@@ -34,6 +34,7 @@ export interface Stats {
   overdue: number;
 }
 export interface Details {
+  task?: Task;
   plan: Plan;
   subtasks: Item[];
 }

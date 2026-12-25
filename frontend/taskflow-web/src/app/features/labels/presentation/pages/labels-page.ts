@@ -1,6 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucidePencil, LucidePlus } from '@lucide/angular';
+import { LiveUpdates } from '@core/live';
 import { Shell } from '@shared/ui/templates/shell';
 import { LoadingState } from '@shared/ui/molecules/loading-state';
 import { Label, LabelDraft } from '../../domain/label';
@@ -64,6 +65,13 @@ export class LabelsPage implements OnInit {
   protected readonly editor = inject(LabelStore);
   protected readonly editing = signal<Label | null | undefined>(undefined);
   protected readonly mine = computed(() => this.catalog.labels().filter((label) => label.mine));
+  constructor() {
+    inject(LiveUpdates).watch(
+      () => void this.catalog.loadLabels(true),
+      () => this.editor.busy() || this.catalog.loading(),
+    );
+  }
+
   ngOnInit() {
     void this.catalog.loadLabels();
   }

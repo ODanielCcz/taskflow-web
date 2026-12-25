@@ -1,6 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucidePlus, LucideRefreshCw } from '@lucide/angular';
+import { LiveEvent, LiveUpdates } from '@core/live';
 import { Shell } from '@shared/ui/templates/shell';
 import { LocalCalendar } from '@shared/local-calendar';
 import { LoadingState } from '@shared/ui/molecules/loading-state';
@@ -54,6 +55,14 @@ export class ProjectsPage implements OnInit {
   protected readonly inactive = computed(() => this.catalog.projects().filter((p) => p.archived));
   protected readonly visible = computed(() => (this.archived() ? this.inactive() : this.active()));
   protected readonly busy = computed(() => this.team.busy() || this.editor.busy());
+  constructor() {
+    inject(LiveUpdates).watch(
+      (event) => void this.refresh(event),
+      () =>
+        this.busy() || this.catalog.loading() || this.team.inbox.loading() || this.team.loading(),
+    );
+  }
+
   ngOnInit() {
     this.reload();
   }
@@ -61,6 +70,19 @@ export class ProjectsPage implements OnInit {
   protected reload() {
     void this.catalog.loadProjects();
     void this.team.loadInbox();
+  }
+
+  private async refresh(event: LiveEvent) {
+    const shared = this.sharing();
+    if (event !== 'tasks') void this.team.loadInbox(true);
+    await this.catalog.loadProjects(true);
+    if (this.catalog.loading() || this.busy()) return;
+    const draft = this.editing();
+    if (draft && this.catalog.project(draft.id)?.role !== 'OWNER') this.editing.set(undefined);
+    if (!shared || this.sharing() !== shared) return;
+    const project = this.catalog.project(shared.id);
+    this.sharing.set(project ?? null);
+    if (project && event !== 'tasks') void this.team.open(project, true);
   }
 
   protected edit(project: Project | null) {

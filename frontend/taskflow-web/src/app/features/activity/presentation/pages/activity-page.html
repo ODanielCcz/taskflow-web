@@ -43,9 +43,9 @@
     @if (catalog.catalogError()) {
       <p role="alert" class="text-danger">No se pudo cargar la lista de proyectos.</p>
     }
-    @if (history.items().length) {
+    @if (entries().length) {
       <ol aria-label="Actividad reciente">
-        @for (entry of history.items(); track entry.id) {
+        @for (entry of entries(); track entry.id) {
           <li>
             <div class="change">
               <p>

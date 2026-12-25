@@ -1,5 +1,6 @@
 import { Component, inject, linkedSignal } from '@angular/core';
 import { OfflineDrafts } from '@core/offline';
+import { LiveUpdates } from '@core/live';
 
 @Component({
   selector: 'app-offline-panel',
@@ -74,6 +75,19 @@ import { OfflineDrafts } from '@core/offline';
           }
         </details>
       </section>
+    } @else if (live.delayed()) {
+      <section aria-label="Actualizaciones en tiempo real" class="shadow-xl">
+        <details>
+          <summary aria-live="polite">Reconectando cambios…</summary>
+          <p class="text-muted">
+            Puedes seguir trabajando. Mientras se recupera la conexión, consultaremos los cambios
+            cada 30 segundos si esta pestaña está visible.
+          </p>
+          <button type="button" class="btn btn-secondary" (click)="live.refresh()">
+            Actualizar ahora
+          </button>
+        </details>
+      </section>
     }
   `,
   styles: `
@@ -104,6 +118,7 @@ import { OfflineDrafts } from '@core/offline';
 })
 export class OfflinePanel {
   protected readonly drafts = inject(OfflineDrafts);
+  protected readonly live = inject(LiveUpdates);
   protected readonly title = linkedSignal({
     source: () => this.drafts.profile()?.id,
     computation: () => '',

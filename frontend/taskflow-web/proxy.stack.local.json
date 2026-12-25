@@ -1,1 +1,9 @@
-{"/api/**":{"target":"https://127.0.0.1:8443","secure":false,"changeOrigin":true}}
+{
+  "/api/live": {
+    "target": "https://127.0.0.1:8443",
+    "secure": false,
+    "ws": true,
+    "changeOrigin": false
+  },
+  "/api/**": { "target": "https://127.0.0.1:8443", "secure": false, "changeOrigin": true }
+}

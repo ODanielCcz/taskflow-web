@@ -11,6 +11,8 @@ export class ProjectCatalog {
   readonly projects = computed(() => this.projectList.data() ?? []);
   readonly catalogError = this.projectList.error;
   readonly loading = this.projectList.loading;
+  readonly hasSnapshot = computed(() => this.projectList.data() !== null);
+  readonly ready = computed(() => this.hasSnapshot() && !this.loading() && !this.catalogError());
   private readonly byId = computed(
     () => new Map(this.projects().map((project) => [project.id, project])),
   );
@@ -19,11 +21,11 @@ export class ProjectCatalog {
     return id ? this.byId().get(id) : undefined;
   }
 
-  loadProjects() {
+  loadProjects(keepPrevious = false) {
     return this.projectList.load(async () => {
       const projects = await this.api.projects();
       if (!Array.isArray(projects)) throw new Error('Invalid projects response');
       return projects;
-    });
+    }, keepPrevious);
   }
 }

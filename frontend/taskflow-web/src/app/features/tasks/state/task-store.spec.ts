@@ -425,6 +425,131 @@ it('distingue un error temporal al paginar de la retirada de acceso al proyecto'
   expect(store.error()).toBeTruthy();
 });
 
+it('renueva todas las páginas visibles con los cursores nuevos sin vaciar la lista', async () => {
+  const { store, page, http } = setup();
+  const second = { ...first, id: '2' };
+  const filter = { projectId: 'club', on: today, q: 'Vue' };
+  const stats = '/api/tasks/counters?day=' + today + '&projectId=club';
+  const calendar = '/api/tasks/month?day=' + today + '&projectId=club&q=Vue';
+  const loaded = store.load({ today, filter, calendar: today });
+  page({ ...filter, page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'antes' });
+  http.expectOne(stats).flush(counters);
+  http.expectOne(calendar).flush({});
+  await loaded;
+  const more = store.next();
+  page({ ...filter, cursor: 'antes' }).flush({ items: [second], hasMore: false });
+  await more;
+
+  const refresh = store.refresh();
+  expect(store.loading()).toBe(false);
+  expect(store.rows()).toEqual([first, second]);
+  const updated = { ...first, title: 'Vuelo de ida' };
+  page({ ...filter, page: '0' }).flush({ items: [updated], hasMore: true, nextCursor: 'nuevo' });
+  http.expectOne(stats).flush({ ...counters, total: 3 });
+  http.expectOne(calendar).flush({ [today]: 3 });
+  await nextTurn();
+  expect(store.rows()).toEqual([first, second]);
+  page({ ...filter, cursor: 'nuevo' }).flush({
+    items: [updated, second],
+    hasMore: true,
+    nextCursor: 'siguiente',
+  });
+  await refresh;
+  expect(store.rows()).toEqual([updated, second]);
+  expect(store.stats()?.total).toBe(3);
+  expect(store.calendar()).toEqual({ [today]: 3 });
+  const end = store.next();
+  page({ ...filter, cursor: 'siguiente' }).flush({ items: [], hasMore: false });
+  await end;
+});
+
+it('conserva el panel fuera del filtro y actualiza sus permisos y subtareas sin cambiar el foco', async () => {
+  const { store, http, load, page } = setup();
+  await load(first);
+  const selected = store.select(first.id);
+  const item = { id: 's', title: 'Pagar', done: false };
+  http.expectOne('/api/tasks/1/plan').flush({ plan, subtasks: [item] });
+  await selected;
+
+  const refresh = store.refresh();
+  expect(store.reading()).toBe(false);
+  expect(store.items()).toEqual([item]);
+  page({ q: first.title, page: '0' }).flush({ items: [], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await nextTurn();
+  expect(store.current()?.id).toBe(first.id);
+  const task = { ...first, editable: false, title: 'Tren' };
+  http.expectOne('/api/tasks/1/plan').flush({ task, plan, subtasks: [{ ...item, done: true }] });
+  await refresh;
+  expect(store.current()).toEqual(task);
+  expect(store.items()[0]?.done).toBe(true);
+
+  const revoked = store.refresh();
+  http.expectOne('/api/tasks/1/plan').flush({}, { status: 404, statusText: 'Not Found' });
+  page({ q: first.title, page: '0' }).flush({ items: [], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await revoked;
+  expect(store.current()).toBeUndefined();
+  expect(store.items()).toEqual([]);
+  expect(store.unavailable()?.id).toBe(first.id);
+});
+
+it('un fallo al revalidar mantiene las filas y una respuesta tardía no altera el filtro nuevo', async () => {
+  const { store, http, load, page } = setup();
+  await load(first);
+  const offline = store.refresh();
+  page({ q: first.title, page: '0' }).flush({}, { status: 503, statusText: 'Offline' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await offline;
+  expect(store.rows()).toEqual([first]);
+  expect(store.error()).toBe('');
+  const refresh = store.refresh();
+  const previous = page({ q: first.title, page: '0' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  const second = { ...first, id: '2', title: 'Hotel' };
+  await load(second);
+  previous.flush({}, { status: 403, statusText: 'Forbidden' });
+  await refresh;
+  expect(store.rows()).toEqual([second]);
+  expect(store.error()).toBe('');
+});
+
+it('no repone en la lista una tarea cuyo detalle acaba de denegar el acceso', async () => {
+  const { store, http, load, page } = setup();
+  await load(first);
+  const selection = store.select(first.id);
+  http.expectOne('/api/tasks/1/plan').flush({ task: first, plan, subtasks: [] });
+  await selection;
+  const refresh = store.refresh();
+  http.expectOne('/api/tasks/1/plan').flush({}, { status: 403, statusText: 'Forbidden' });
+  await nextTurn();
+  page({ q: first.title, page: '0' }).flush({ items: [first], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await refresh;
+  expect(store.options()).toEqual([]);
+  expect(store.selected()).toBeNull();
+});
+
+it('recupera por número una página visible si se rechaza su cursor al revalidar', async () => {
+  const { store, http, page } = setup();
+  const initial = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [first], hasMore: true });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await initial;
+  const more = store.next();
+  page({ page: '1' }).flush({ items: [{ ...first, id: '2' }], hasMore: false });
+  await more;
+  const refresh = store.refresh();
+  page({ page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'invalid' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await nextTurn();
+  page({ cursor: 'invalid' }).flush({}, { status: 400, statusText: 'Bad Request' });
+  await nextTurn();
+  page({ page: '1' }).flush({ items: [{ ...first, id: '3' }], hasMore: false });
+  await refresh;
+  expect(store.rows().map((task) => task.id)).toEqual(['1', '3']);
+});
+
 it('ignora una denegación de otra página y conserva el detalle del filtro nuevo', async () => {
   const { store, http, load } = setup(true);
   const old = store.load({ today, filter: { projectId: 'old' } });

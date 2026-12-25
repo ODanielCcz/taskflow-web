@@ -7,6 +7,8 @@ export class TaskCatalog {
   private readonly projectCatalog = inject(ProjectCatalog);
   private readonly labelCatalog = inject(LabelCatalog);
   readonly projects = this.projectCatalog.projects;
+  readonly projectsReady = this.projectCatalog.ready;
+  readonly loading = computed(() => this.projectCatalog.loading() || this.labelCatalog.loading());
   readonly labels = this.labelCatalog.labels;
   readonly labelsForFilter = this.labelCatalog.labelsForFilter;
   readonly catalogError = computed(
@@ -17,7 +19,10 @@ export class TaskCatalog {
     return this.projectCatalog.project(id);
   }
 
-  loadCatalog() {
-    return Promise.all([this.projectCatalog.loadProjects(), this.labelCatalog.loadLabels()]);
+  loadCatalog(keepPrevious = false) {
+    return Promise.all([
+      this.projectCatalog.loadProjects(keepPrevious),
+      this.labelCatalog.loadLabels(keepPrevious),
+    ]);
   }
 }

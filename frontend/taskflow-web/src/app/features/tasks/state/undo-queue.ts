@@ -3,6 +3,7 @@ import { Session } from '@core/session';
 interface Removal {
   id: string;
   title: string;
+  projectId?: string | null;
 }
 @Injectable({ providedIn: 'root' })
 export class UndoQueue {
@@ -23,7 +24,10 @@ export class UndoQueue {
   }
   add(task: Removal) {
     this.dismiss(task.id);
-    this.removals.update((list) => [...list, { id: task.id, title: task.title }]);
+    this.removals.update((list) => [
+      ...list,
+      { id: task.id, title: task.title, projectId: task.projectId },
+    ]);
     this.resume(task.id);
   }
   pause(id: string) {

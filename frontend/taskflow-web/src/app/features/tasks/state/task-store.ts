@@ -2,6 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { message, Ui } from '@core/ui';
 import { PermissionDenied } from '@core/permission-denied';
+import type { Project } from '@features/projects/domain/project';
 import { Draft, Item, Priority, Task } from '../domain/task';
 import { Listing, TaskConflict, TaskWriter, Subtasks } from '../application/tasks';
 import { ListChange, TaskList } from './task-list';
@@ -25,6 +26,7 @@ export class TaskStore {
   private readonly lastMove = signal<{
     id: string;
     title: string;
+    projectId?: string | null;
     version: number;
     previous: string | null;
     destination: string;
@@ -49,9 +51,11 @@ export class TaskStore {
   readonly options = computed(() => [
     ...new Map([...this.search.results(), ...this.rows()].map((t) => [t.id, t])).values(),
   ]);
-  readonly current = computed(
-    () => this.rows().find((t) => t.id === this.selected()) ?? this.selection.preview(),
-  );
+  readonly current = computed(() => {
+    const detail = this.selection.preview();
+    const row = this.rows().find((task) => task.id === this.selected());
+    return detail?.editable === false ? detail : (row ?? detail);
+  });
 
   dismissDateUndo() {
     this.lastMove.set(null);
@@ -70,29 +74,65 @@ export class TaskStore {
     this.applyListChange(await this.list.next());
   }
 
-  private applyListChange(change: ListChange) {
+  async refresh(editor?: Task) {
+    if (!this.active() || this.busy()) return;
+    this.search.refresh();
+    const previous = this.unavailable();
+    const selected = this.selected() ?? editor?.id;
+    const details = selected ? this.select(selected, this.current() ?? editor, true) : undefined;
+    const change = await this.list.load(undefined, true);
+    if (change === 'revoked') this.applyListChange(change, true);
+    // A denial from the detail request takes precedence over a slower list snapshot.
+    const denied = this.unavailable();
+    if (change === 'replaced' && denied && denied !== previous) this.list.remove(denied.id);
+    await details;
+  }
+
+  enforceAccess(projects: readonly Project[]) {
+    if (!this.active()) return;
+    const roles = new Map(projects.map((project) => [project.id, project.role]));
+    const canWrite = (id?: string | null) => !id || (roles.has(id) && roles.get(id) !== 'VIEWER');
+    const selected = this.current();
+    if (selected?.projectId && !roles.has(selected.projectId))
+      this.clearUnavailable(selected.id, true);
+    else if (selected && selected.editable !== false && !canWrite(selected.projectId))
+      this.selection.readOnly();
+    if (this.search.results().some((task) => task.projectId && !roles.has(task.projectId))) {
+      this.search.cancel();
+    }
+    this.list.enforceAccess(roles);
+    if (!canWrite(this.dateUndo()?.projectId)) this.dismissDateUndo();
+    for (const item of this.undo.pending()) {
+      if (!canWrite(item.projectId)) this.undo.dismiss(item.id);
+    }
+  }
+
+  private applyListChange(change: ListChange, background = false) {
     if (!this.active()) return;
     if (change === 'replaced') this.selection.reconcile(this.rows());
     if (change === 'revoked') {
-      this.clearUnavailable(this.selected());
+      this.clearUnavailable(this.selected(), background);
       this.dismissDateUndo();
     }
   }
 
-  async select(id: string | null, preview?: Task) {
+  async select(id: string | null, preview?: Task, background = false) {
     if (!this.active()) return;
     if (!id) return this.selection.clear();
     try {
-      await this.selection.open(id, preview);
+      await this.selection.open(id, preview, background);
     } catch (error) {
       if (!(error instanceof PermissionDenied)) throw error;
       if (!this.active() || this.selected() !== id) return;
-      this.ui.toast(error.message);
-      await this.forgetTask(id);
+      if (background) this.clearUnavailable(id, true);
+      else {
+        this.ui.toast(error.message);
+        await this.forgetTask(id);
+      }
     }
   }
 
-  private clearUnavailable(id?: string | null) {
+  private clearUnavailable(id?: string | null, background = false) {
     this.search.cancel();
     if (id) {
       this.unavailableTask.set({ id });
@@ -101,7 +141,7 @@ export class TaskStore {
       this.list.remove(id);
       if (this.selected() === id) this.selection.clear();
     }
-    this.changes.update((n) => n + 1);
+    if (!background) this.changes.update((n) => n + 1);
   }
 
   private async forgetTask(id?: string, revision = this.list.currentRevision) {
@@ -167,6 +207,7 @@ export class TaskStore {
         this.lastMove.set({
           id: task.id,
           title: task.title,
+          projectId: task.projectId,
           version: version + 1,
           previous: task.dueDate,
           destination,

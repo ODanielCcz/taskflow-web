@@ -72,3 +72,26 @@ it('conserva el historial al fallar la red y lo retira cuando se revoca el acces
   expect(activity.items()).toEqual([]);
   expect(activity.more()).toBe(false);
 });
+
+it('revalida el historial completo hasta la página abierta y conserva el filtro', async () => {
+  const { activity, http } = setup();
+  const page = (index: number) =>
+    http.expectOne((r) => r.params.get('taskId') === 'a' && r.params.get('page') === String(index));
+  const initial = activity.load({ taskId: 'a' });
+  page(0).flush({ items: [{ id: 3 }], hasMore: true });
+  await initial;
+  const more = activity.next();
+  page(1).flush({ items: [{ id: 2 }], hasMore: false });
+  await more;
+  const live = activity.refresh();
+  expect(activity.items().map((item) => item.id)).toEqual([3, 2]);
+  page(0).flush({ items: [{ id: 4 }], hasMore: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  page(1).flush({ items: [{ id: 4 }, { id: 3 }], hasMore: true });
+  await live;
+  expect(activity.items().map((item) => item.id)).toEqual([4, 3]);
+  const end = activity.next();
+  page(2).flush({ items: [{ id: 2 }], hasMore: false });
+  await end;
+  expect(activity.items().map((item) => item.id)).toEqual([4, 3, 2]);
+});

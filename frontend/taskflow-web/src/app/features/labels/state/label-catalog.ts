@@ -16,11 +16,11 @@ export class LabelCatalog {
     [...new Set(this.labels().map((label) => label.name))].sort((a, b) => a.localeCompare(b, 'es')),
   );
 
-  loadLabels() {
+  loadLabels(keepPrevious = false) {
     return this.labelList.load(async () => {
       const labels = await this.api.labels();
       const owner = this.profile()?.id;
       return labels.map((label) => ({ ...label, mine: label.ownerId === owner }));
-    });
+    }, keepPrevious);
   }
 }

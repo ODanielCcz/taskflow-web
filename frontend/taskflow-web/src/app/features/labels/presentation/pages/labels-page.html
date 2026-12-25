@@ -15,7 +15,7 @@
       <button type="button" class="btn btn-secondary self-start" (click)="catalog.loadLabels()">
         Reintentar
       </button>
-    } @else if (catalog.loading()) {
+    } @else if (catalog.loading() && !mine().length) {
       <app-loading-state kind="list" label="Cargando etiquetas…" />
     } @else if (mine().length) {
       <ul aria-label="Mis etiquetas">

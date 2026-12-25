@@ -12,6 +12,7 @@ export class TaskSearch {
   private readonly matches = signal<Task[]>([]);
   private timer?: ReturnType<typeof setTimeout>;
   private pending?: AbortController;
+  private query = '';
 
   readonly results = this.matches.asReadonly();
 
@@ -22,10 +23,16 @@ export class TaskSearch {
   lookup(value: string) {
     this.cancel();
     const text = value.trim().slice(0, 250);
+    this.query = text;
     if (text && this.active()) this.timer = setTimeout(() => this.search(text), 250);
   }
 
+  refresh() {
+    if (this.query) this.lookup(this.query);
+  }
+
   cancel() {
+    this.query = '';
     clearTimeout(this.timer);
     this.pending?.abort();
     this.pending = undefined;

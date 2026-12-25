@@ -125,9 +125,12 @@ export class Editor {
     afterNextRender(() => this.title().nativeElement.focus());
   }
 
+  projectId() {
+    return this.form().controls.projectId.value;
+  }
+
   protected projectOwner() {
-    const projectId = this.form().controls.projectId.value;
-    return this.projects().find((project) => project.id === projectId)?.ownerId;
+    return this.projects().find((project) => project.id === this.projectId())?.ownerId;
   }
 
   protected needsDate() {

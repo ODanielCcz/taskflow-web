@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, OnInit, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LucideRefreshCw } from '@lucide/angular';
+import { LiveUpdates } from '@core/live';
 import { LocalCalendar } from '@shared/local-calendar';
 import { LoadingState } from '@shared/ui/molecules/loading-state';
 import { Shell } from '@shared/ui/templates/shell';
@@ -57,6 +58,12 @@ export class ActivityPage implements OnInit {
   protected readonly calendar = inject(LocalCalendar);
   protected readonly history = inject(ActivityStore);
   protected readonly catalog = inject(ProjectCatalog);
+  protected readonly entries = computed(() => {
+    const items = this.history.items();
+    // A late history response must not restore a project removed from the latest catalog.
+    if (!this.catalog.hasSnapshot() && !this.history.error()) return items;
+    return items.filter((entry) => !entry.projectId || this.catalog.project(entry.projectId));
+  });
   protected readonly events = eventLabels;
   private readonly filter = computed(() => ({
     projectId: this.projectId(),
@@ -65,6 +72,13 @@ export class ActivityPage implements OnInit {
   private readonly router = inject(Router);
 
   constructor() {
+    inject(LiveUpdates).watch(
+      (event) => {
+        void this.history.refresh();
+        if (event !== 'tasks') void this.catalog.loadProjects(true);
+      },
+      () => this.history.loading() || this.catalog.loading(),
+    );
     effect(() => {
       const filter = this.filter();
       untracked(() => void this.history.load(filter));

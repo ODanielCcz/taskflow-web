@@ -27,21 +27,22 @@ export class SharingStore extends MutationState {
   readonly members = computed(() => this.team.data()?.members ?? []);
   readonly invited = computed(() => this.team.data()?.invited ?? []);
   readonly loading = this.team.loading;
+  readonly initialLoad = computed(() => this.loading() && !this.team.data());
   readonly error = this.team.error;
 
-  loadInbox() {
-    return this.invitations.load(() => this.api.invitations());
+  loadInbox(keepPrevious = false) {
+    return this.invitations.load(() => this.api.invitations(), keepPrevious);
   }
 
-  open(project: SharedProject) {
-    this.clearWriteError();
+  open(project: SharedProject, background = false) {
+    if (!background) this.clearWriteError();
     return this.team.load(async () => {
       const [members, invited] = await Promise.all([
         this.api.members(project.id),
         project.role === 'OWNER' ? this.api.invited(project.id) : [],
       ]);
       return { members, invited };
-    });
+    }, background);
   }
 
   respond(id: string, accept: boolean) {

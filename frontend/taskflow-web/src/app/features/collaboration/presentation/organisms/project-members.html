@@ -7,9 +7,10 @@
   @if (error()) {
     <p class="text-danger" role="alert">{{ error() }}</p>
     <button type="button" class="btn btn-secondary mt-3" (click)="retry.emit()">Reintentar</button>
-  } @else if (loading()) {
+  }
+  @if (loading()) {
     <app-loading-state kind="detail" label="Consultando miembros…" />
-  } @else {
+  } @else if (!error() || members().length) {
     <div class="stack">
       @if (owner && !project().archived) {
         <form class="stack" (submit)="$event.preventDefault(); submit(email.value, role.value)">

@@ -34,20 +34,26 @@ export class TaskSelection {
     this.subtasks.set([]);
   }
 
-  async open(id: string, preview?: Task) {
+  readOnly() {
+    this.suggestion.update((task) => (task ? { ...task, editable: false } : task));
+  }
+
+  async open(id: string, preview?: Task, background = false) {
     if (!this.active()) return;
     if (id !== this.id() || preview) this.suggestion.set(preview);
     const current = ++this.revision;
     this.id.set(id);
-    this.subtasks.set([]);
-    this.pending.set(true);
+    if (!background) this.subtasks.set([]);
+    this.pending.set(!background);
     try {
       const data = await this.api.details(id);
-      if (current === this.revision && this.active()) this.subtasks.set(data.subtasks);
+      if (current !== this.revision || !this.active()) return;
+      if (data.task?.id === id) this.suggestion.set(data.task);
+      this.subtasks.set(data.subtasks);
     } catch (error) {
       if (current !== this.revision || !this.active()) return;
       if (error instanceof PermissionDenied) throw error;
-      this.ui.toast(message(error));
+      if (!background) this.ui.toast(message(error));
     } finally {
       if (current === this.revision) this.pending.set(false);
     }

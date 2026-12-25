@@ -116,3 +116,23 @@ it('cancela las sugerencias pendientes al abrir la papelera y no consulta desde 
   await vi.advanceTimersByTimeAsync(400);
   http.verify();
 });
+
+it('revalida las sugerencias abiertas y no repite la búsqueda si ya se cerró la paleta', async () => {
+  const { store, http } = setup();
+  store.lookup('viaje');
+  await vi.advanceTimersByTimeAsync(250);
+  const url = '/api/tasks/page?page=0&size=30&q=viaje';
+  http.expectOne(url).flush({ items: [{ id: 'old' }] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.options().map((task) => task.id)).toEqual(['old']);
+  await store.refresh();
+  expect(store.options()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(250);
+  http.expectOne(url).flush({ items: [{ id: 'new' }] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.options().map((task) => task.id)).toEqual(['new']);
+  store.lookup('');
+  await store.refresh();
+  await vi.advanceTimersByTimeAsync(250);
+  http.verify();
+});

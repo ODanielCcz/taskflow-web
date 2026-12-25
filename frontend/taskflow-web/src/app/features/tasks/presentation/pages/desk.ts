@@ -11,11 +11,14 @@ import {
   untracked,
   signal,
   linkedSignal,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { Preferences } from '@core/preferences';
+import { Ui } from '@core/ui';
+import { LiveEvent, LiveUpdates } from '@core/live';
 import { ReminderInbox } from '@features/reminders/presentation/organisms/reminder-inbox';
 import { ReminderForm } from '@features/reminders/presentation/organisms/reminder-form';
 import { ReminderStore } from '@features/reminders/state/reminder-store';
@@ -43,6 +46,8 @@ import { canCreateIn } from '../../domain/assignment';
 import { Draft, Task } from '../../domain/task';
 import { sections, listingFor, newTaskDate } from './presentation';
 import { titles, View } from '@core/navigation';
+
+const readOnlyNotice = 'La tarea pasó a solo lectura. Se cerró el editor.';
 
 @Component({
   selector: 'app-desk',
@@ -76,6 +81,9 @@ export class Desk {
   readonly catalog = inject(TaskCatalog);
   readonly reminders = inject(ReminderStore);
   readonly preferences = inject(Preferences).value;
+  private readonly editor = viewChild(Editor);
+  private readonly ui = inject(Ui);
+  private readonly refreshing = signal<LiveEvent | null>(null);
   private readonly offline = inject(OfflineDrafts);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
@@ -121,9 +129,33 @@ export class Desk {
     }),
   );
   constructor() {
+    inject(LiveUpdates).watch(
+      (event) => void this.refresh(event),
+      () =>
+        !!this.refreshing() ||
+        this.store.busy() ||
+        this.store.loading() ||
+        this.store.appending() ||
+        this.store.reading() ||
+        this.catalog.loading() ||
+        this.reminders.busy() ||
+        this.reminders.loading(),
+    );
+    // Apply confirmed permissions even if task, label or reminder requests are still pending.
+    effect(() => this.checkAccess());
     effect(() => {
       const denied = this.store.unavailable();
-      if (denied && untracked(this.editing)?.original?.id === denied.id) this.editing.set(null);
+      if (denied && untracked(this.editing)?.original?.id === denied.id) {
+        this.endEditing('La tarea ya no está disponible. Se cerró el editor.');
+      }
+    });
+    effect(() => {
+      const task = this.store.current();
+      if (task?.editable !== false) return;
+      this.subtaskTitle.set('');
+      if (this.editing()?.original?.id === task.id) {
+        this.endEditing(readOnlyNotice);
+      }
     });
     effect(() => {
       this.store.changed();
@@ -149,6 +181,44 @@ export class Desk {
         untracked(() => void this.store.load(request));
       }
     });
+  }
+  private endEditing(reason: string) {
+    this.editing.set(null);
+    this.ui.toast(reason);
+  }
+  private checkAccess() {
+    const event = this.refreshing();
+    if ((event === 'access' || event === 'sync') && this.catalog.projectsReady()) {
+      this.store.enforceAccess(this.catalog.projects());
+    }
+  }
+  private async refresh(event: LiveEvent) {
+    const draft = this.editing();
+    this.refreshing.set(event);
+    try {
+      await Promise.all([
+        this.catalog.loadCatalog(true),
+        event !== 'projects' && this.store.refresh(draft?.original),
+        event !== 'projects' && this.reminders.refresh(),
+      ]);
+      this.checkAccess();
+      if (!draft || this.editing() !== draft || this.store.busy()) return;
+      const projectId = this.editor()?.projectId() ?? draft.projectId;
+      const project = this.catalog.project(projectId);
+      const lostProject =
+        projectId &&
+        this.catalog.projectsReady() &&
+        (draft.original ? !project || project.role === 'VIEWER' : !canCreateIn(project));
+      if (lostProject) {
+        this.endEditing(
+          draft.original?.projectId === projectId && project?.role === 'VIEWER'
+            ? readOnlyNotice
+            : 'Ya no puedes guardar tareas en este proyecto. Se cerró el editor.',
+        );
+      }
+    } finally {
+      this.refreshing.set(null);
+    }
   }
   counts = computed<Record<string, number | undefined>>(() => {
     const stats = this.store.stats();
