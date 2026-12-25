@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val unauthorized = CloseStatus(4401, "Authentication required")
 private val retry = CloseStatus(1013, "Reconnect")
+private val pulseInterval = Duration.ofSeconds(20)
 private const val PEER = "taskflow.live"
 
 class LiveSocket(
@@ -84,14 +85,16 @@ class LiveSocket(
 
     private fun send(session: WebSocketSession, peer: Peer, expires: Instant): CloseStatus {
         while (session.isOpen) {
-            val wait = Duration.between(clock.instant(), expires).toMillis().coerceAtMost(20_000)
-            if (wait <= 0) return unauthorized
-            val next = peer.pending.poll(wait, TimeUnit.MILLISECONDS)
+            val remaining = Duration.between(clock.instant(), expires)
+            if (remaining <= Duration.ZERO) return unauthorized
+            val waitNanos = minOf(remaining, pulseInterval).toNanos()
+            val next = peer.pending.poll(waitNanos, TimeUnit.NANOSECONDS)
             if (!clock.instant().isBefore(expires)) return unauthorized
             val message = when (next) {
                 LiveSignal.SESSIONS -> return unauthorized
                 LiveSignal.DISCONNECTED -> return retry
-                null -> "pulse"
+                // If expiry set the timeout, recheck the clock even when the wait ended just before it.
+                null -> if (remaining > pulseInterval) "pulse" else continue
                 else -> next.name.lowercase()
             }
             session.sendMessage(TextMessage(message))

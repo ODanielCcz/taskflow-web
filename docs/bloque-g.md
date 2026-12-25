@@ -33,9 +33,11 @@ El navegador abre `/api/live` con el mismo origen que la página. En HTTPS utili
 | `tasks` | Consulta las tareas, su detalle y los totales que se estén mostrando. |
 | `projects` | Revalida los catálogos y las invitaciones o el equipo abierto. |
 | `access` | Comprueba permisos, descarta los datos que dejaron de estar autorizados y cierra las ediciones que perdieron permiso. |
-| `pulse` | Mantiene el canal activo tras 20 segundos sin cambios. |
+| `pulse` | Mantiene el canal activo tras 20 segundos completos sin cambios, mientras la credencial siga vigente. |
 | Cierre `4401` | La credencial falta, caducó o se revocó. Se usa la renovación habitual de la sesión. |
 | Cierre `1013` | La API ha perdido el lector o alcanzó un límite. El navegador reintenta con esperas crecientes. |
+
+Si la credencial caduca antes del siguiente pulso o justo cuando le toca, el servidor cierra el canal con `4401` sin enviar un pulso adicional. La [prueba de expiración](../backend/taskflow-api/src/test/kotlin/com/danidev/taskflow/task/integration/LiveApiTest.kt) abre una conexión con una credencial de tres segundos y comprueba que, tras `ready`, recibe directamente el cierre.
 
 Cada conexión tiene un escritor y una cola limitada a 32 señales. Una cola llena fuerza una nueva sincronización. Por instancia se permiten 64 autenticaciones pendientes, 512 suscripciones y 16 por cuenta. Estos límites protegen los recursos y se deben validar con el tráfico previsto. Al cerrarse la última conexión se devuelve el lector al pool. Cada 15 segundos se comprueba la comunicación con PostgreSQL, incluso con el canal inactivo.
 
