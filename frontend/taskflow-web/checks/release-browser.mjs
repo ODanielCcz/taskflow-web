@@ -49,7 +49,7 @@ function observePage(page, baseURL, close) {
     await button('Guardar').click();
   }
 
-  async function check(version) {
+  async function visit() {
     if (!previous) {
       await createTask();
     } else {
@@ -61,6 +61,16 @@ function observePage(page, baseURL, close) {
       ]);
       assert.equal(refresh.status(), 200);
     }
+  }
+
+  async function check(version) {
+    const ready = page
+      .waitForEvent(
+        'websocket',
+        (socket) => socket.url() === baseURL.replace('https:', 'wss:') + '/api/live',
+      )
+      .then((socket) => socket.waitForEvent('framereceived', ({ payload }) => payload === 'ready'));
+    await Promise.all([ready, visit()]);
     await page.getByRole('heading', { name: 'Hoy' }).waitFor();
     await button(title).waitFor();
     const marker = page.locator('meta[name="taskflow-lab-version"][content="B"]');
@@ -73,7 +83,7 @@ function observePage(page, baseURL, close) {
     console.log(
       'Chromium · versión ' +
         version +
-        ' · tarea visible · ' +
+        ' · tarea visible · WSS autenticado · ' +
         (previous ? 'sesión renovada.' : 'registro e inicio de sesión.'),
     );
     previous = cookie.value;

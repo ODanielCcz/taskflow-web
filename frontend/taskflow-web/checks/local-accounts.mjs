@@ -60,7 +60,15 @@ export async function account(t, name) {
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.getByRole('button', { name: 'Menú de cuenta' }).waitFor();
   };
-  return { call, email, id, signIn };
+  const openLive = () => {
+    const origin = new URL(api).origin;
+    const socket = new WebSocket(origin.replace(/^http/, 'ws') + '/api/live', {
+      headers: { Origin: origin },
+    });
+    socket.addEventListener('open', () => socket.send(accessToken), { once: true });
+    return socket;
+  };
+  return { call, email, id, signIn, openLive };
 }
 export async function verify({ call, email }) {
   await call('users/me/verification', 202, 'POST');

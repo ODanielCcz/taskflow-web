@@ -294,6 +294,17 @@ async function exercise(temp) {
       ),
       't',
     );
+    // Verify the restored trigger without changing the version of a recovered task.
+    stage = 'comprobación del canal de cambios tras restaurar V18';
+    const received = api(`LISTEN taskflow_live;
+      BEGIN;
+      INSERT INTO tasks(id,owner_id,title,status,created_at)
+        SELECT gen_random_uuid(),id,'Prueba del canal','PENDING',now() FROM users;
+      DELETE FROM tasks WHERE title='Prueba del canal';
+      COMMIT;
+      SELECT 1;`);
+    assert.ok(received.includes('taskflow_live') && received.includes('tasks:'));
+    assert.equal(api(identity), original);
     assert.equal(worker(accepted), first);
     assert.equal(worker(receipts), '1');
     assert.equal(api(events), '2|1');

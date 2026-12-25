@@ -21,6 +21,7 @@
     "check:dev": "node --test infrastructure/dev/environment.test.mjs",
     "check": "npm run check:dev && npm run check:backend && npm run check:web",
     "test:e2e": "npm run build:backend && node infrastructure/dev/run.mjs test",
+    "test:live": "npm run build:api && node infrastructure/dev/live.mjs",
     "test:dashboard-load": "npm run build:api && node infrastructure/dev/dashboard-load.mjs",
     "test:delivery-load": "npm run build:backend && node infrastructure/dev/delivery-load.mjs",
     "test:release": "npm run build && node infrastructure/ops/lab/release.mjs",

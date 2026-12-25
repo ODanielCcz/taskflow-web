@@ -73,7 +73,7 @@ export async function upgradeV12({ stack, start, stop }) {
     TASKFLOW_RECEIPTS_ENABLED: 'false',
   });
   await stack.transfer();
-  assert.equal(stack.sql('SELECT count(*) FROM flyway_schema_history WHERE success;'), '17');
+  assert.equal(stack.sql('SELECT count(*) FROM flyway_schema_history WHERE success;'), '18');
   assert.equal(
     stack.notificationSql('SELECT count(*) FROM flyway_schema_history WHERE success;'),
     '4',

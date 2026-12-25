@@ -186,6 +186,8 @@ for (const [apiVersion, version] of [
   [16, 4],
   [17, 3],
   [17, 4],
+  [18, 3],
+  [18, 4],
 ]) {
   test(
     'copia y restaura V' + apiVersion + '/V' + version + ' sin publicar datos de las filas',
