@@ -1,0 +1,271 @@
+tareas,version,repeticion,serie,clientes,operacion,solicitudes,p50_ms,p95_ms,max_ms,solicitudes_por_segundo_serie
+100000,806ce34,1,Mixta,4,Primera página,32,31.59,45.75,49.5,109.9
+100000,806ce34,1,Mixta,4,Prioridad alta,32,26.49,43.85,44.27,109.9
+100000,806ce34,1,Mixta,4,Próximas tareas,32,27.51,44.33,44.35,109.9
+100000,806ce34,1,Mixta,4,Búsqueda frecuente,32,45.68,64.23,69.22,109.9
+100000,806ce34,1,Mixta,4,Búsqueda selectiva,32,37.06,54.61,76.37,109.9
+100000,806ce34,1,Mixta,4,Contadores,32,31.89,50.22,53.2,109.9
+100000,806ce34,1,Mixta,4,Calendario,32,28.92,50.52,51.47,109.9
+100000,806ce34,1,Mixta,4,Página profunda,32,45.81,64.55,64.76,109.9
+100000,806ce34,1,Mixta,12,Primera página,36,81.62,149.71,158.06,114.78
+100000,806ce34,1,Mixta,12,Prioridad alta,36,70.91,131.14,131.39,114.78
+100000,806ce34,1,Mixta,12,Próximas tareas,36,83.07,130.43,141.41,114.78
+100000,806ce34,1,Mixta,12,Búsqueda frecuente,36,116.86,184.25,202.34,114.78
+100000,806ce34,1,Mixta,12,Búsqueda selectiva,36,107.57,176.93,179.77,114.78
+100000,806ce34,1,Mixta,12,Contadores,36,82.91,121.48,135.83,114.78
+100000,806ce34,1,Mixta,12,Calendario,36,77.77,106.4,129.58,114.78
+100000,806ce34,1,Mixta,12,Página profunda,36,156.07,213.56,263.01,114.78
+100000,806ce34,1,Filtros,4,Una letra sin resultados,24,42.14,65.1,67.06,79.55
+100000,806ce34,1,Filtros,4,Conteo frecuente,24,58.27,74.74,77.1,79.55
+100000,806ce34,1,Filtros,4,Conteo selectivo,24,43.49,61.44,69.21,79.55
+100000,806ce34,1,Filtros,4,Listado anterior,24,40.68,68.64,102.82,79.55
+100000,806ce34,1,Aislada,4,Página por número,20,40.02,62.83,69.28,84.03
+100000,806ce34,1,Escritura,4,Crear tarea,40,6.99,12.4,13.96,
+100000,806ce34,2,Mixta,4,Primera página,32,30.3,62.64,78.67,103.58
+100000,806ce34,2,Mixta,4,Prioridad alta,32,23.65,45.16,47.43,103.58
+100000,806ce34,2,Mixta,4,Próximas tareas,32,29.49,79.11,80.95,103.58
+100000,806ce34,2,Mixta,4,Búsqueda frecuente,32,49.91,91.59,96.62,103.58
+100000,806ce34,2,Mixta,4,Búsqueda selectiva,32,45.26,61.25,72,103.58
+100000,806ce34,2,Mixta,4,Contadores,32,33.57,54.01,54.13,103.58
+100000,806ce34,2,Mixta,4,Calendario,32,26.4,49.5,52.24,103.58
+100000,806ce34,2,Mixta,4,Página profunda,32,44.29,87.59,96.42,103.58
+100000,806ce34,2,Mixta,12,Primera página,36,88.48,140.05,140.79,113.77
+100000,806ce34,2,Mixta,12,Prioridad alta,36,80.29,146.31,155.07,113.77
+100000,806ce34,2,Mixta,12,Próximas tareas,36,80.33,157.56,162.28,113.77
+100000,806ce34,2,Mixta,12,Búsqueda frecuente,36,134.4,195.06,201.05,113.77
+100000,806ce34,2,Mixta,12,Búsqueda selectiva,36,106.05,163.83,164.25,113.77
+100000,806ce34,2,Mixta,12,Contadores,36,97.48,146.65,203.55,113.77
+100000,806ce34,2,Mixta,12,Calendario,36,72.26,112.03,118.52,113.77
+100000,806ce34,2,Mixta,12,Página profunda,36,125.22,196,212.65,113.77
+100000,806ce34,2,Filtros,4,Una letra sin resultados,24,48.62,72.37,76.56,77.56
+100000,806ce34,2,Filtros,4,Conteo frecuente,24,50.45,97.59,99.97,77.56
+100000,806ce34,2,Filtros,4,Conteo selectivo,24,48.94,71.49,76.14,77.56
+100000,806ce34,2,Filtros,4,Listado anterior,24,36.81,65.69,72.76,77.56
+100000,806ce34,2,Aislada,4,Página por número,20,50.33,84.47,85.05,66.34
+100000,806ce34,2,Escritura,4,Crear tarea,40,11,17.44,22.58,
+100000,806ce34,3,Mixta,4,Primera página,32,31.01,56.44,85.72,101.04
+100000,806ce34,3,Mixta,4,Prioridad alta,32,26.31,42.13,47.21,101.04
+100000,806ce34,3,Mixta,4,Próximas tareas,32,27.56,48.17,50,101.04
+100000,806ce34,3,Mixta,4,Búsqueda frecuente,32,47.3,72.91,90.27,101.04
+100000,806ce34,3,Mixta,4,Búsqueda selectiva,32,44.09,70.26,70.58,101.04
+100000,806ce34,3,Mixta,4,Contadores,32,31.34,68.97,69.97,101.04
+100000,806ce34,3,Mixta,4,Calendario,32,29.53,80.32,100.51,101.04
+100000,806ce34,3,Mixta,4,Página profunda,32,47.77,117.72,119.8,101.04
+100000,806ce34,3,Mixta,12,Primera página,36,89.35,133.24,150.77,118.87
+100000,806ce34,3,Mixta,12,Prioridad alta,36,73.3,122.45,135.88,118.87
+100000,806ce34,3,Mixta,12,Próximas tareas,36,76.65,126.41,141.55,118.87
+100000,806ce34,3,Mixta,12,Búsqueda frecuente,36,129.69,203.16,215,118.87
+100000,806ce34,3,Mixta,12,Búsqueda selectiva,36,101.92,160.73,183.38,118.87
+100000,806ce34,3,Mixta,12,Contadores,36,92.76,157.03,188.48,118.87
+100000,806ce34,3,Mixta,12,Calendario,36,76.75,148.1,172.96,118.87
+100000,806ce34,3,Mixta,12,Página profunda,36,150.76,219,275.52,118.87
+100000,806ce34,3,Filtros,4,Una letra sin resultados,24,40,60.83,64.04,90.93
+100000,806ce34,3,Filtros,4,Conteo frecuente,24,49.85,73.88,75.91,90.93
+100000,806ce34,3,Filtros,4,Conteo selectivo,24,43.52,59.85,70,90.93
+100000,806ce34,3,Filtros,4,Listado anterior,24,31.21,47.86,74.22,90.93
+100000,806ce34,3,Aislada,4,Página por número,20,37.99,54.51,57.8,93.18
+100000,806ce34,3,Escritura,4,Crear tarea,40,9.25,16.57,19.23,
+100000,F,1,Mixta,4,Primera página,32,8.83,15.36,18.77,301.54
+100000,F,1,Mixta,4,Prioridad alta,32,8.83,26.7,50.73,301.54
+100000,F,1,Mixta,4,Próximas tareas,32,10.24,19.54,20.24,301.54
+100000,F,1,Mixta,4,Búsqueda frecuente,32,11.23,34.28,52.89,301.54
+100000,F,1,Mixta,4,Búsqueda selectiva,32,9.59,20.63,45.71,301.54
+100000,F,1,Mixta,4,Contadores,32,22.09,38.37,60.6,301.54
+100000,F,1,Mixta,4,Calendario,32,10.8,25.64,31.29,301.54
+100000,F,1,Mixta,4,Página profunda,32,9.09,13.85,18.35,301.54
+100000,F,1,Mixta,12,Primera página,36,14.72,32.97,35.79,574.33
+100000,F,1,Mixta,12,Prioridad alta,36,12.72,25.33,25.72,574.33
+100000,F,1,Mixta,12,Próximas tareas,36,14.01,34.62,45.53,574.33
+100000,F,1,Mixta,12,Búsqueda frecuente,36,15.22,27.13,34.37,574.33
+100000,F,1,Mixta,12,Búsqueda selectiva,36,17.44,33.2,41.8,574.33
+100000,F,1,Mixta,12,Contadores,36,38.07,61.3,61.82,574.33
+100000,F,1,Mixta,12,Calendario,36,17.23,37.64,42.36,574.33
+100000,F,1,Mixta,12,Página profunda,36,14.67,37.65,39.37,574.33
+100000,F,1,Filtros,4,Una letra sin resultados,24,28.28,62.68,67.33,155.55
+100000,F,1,Filtros,4,Conteo frecuente,24,35.61,77.76,85.28,155.55
+100000,F,1,Filtros,4,Conteo selectivo,24,10.04,19.66,23.44,155.55
+100000,F,1,Filtros,4,Listado anterior,24,10.23,31.32,31.91,155.55
+100000,F,1,Aislada,4,Página por número,20,26.37,44.63,59.45,122.07
+100000,F,1,Aislada,4,Página por cursor,20,6.1,10.19,10.23,531.19
+100000,F,1,Escritura,4,Crear tarea,40,9.11,15.43,15.67,
+100000,F,2,Mixta,4,Primera página,32,8.53,16.46,23.37,308.37
+100000,F,2,Mixta,4,Prioridad alta,32,10.12,17.79,19.83,308.37
+100000,F,2,Mixta,4,Próximas tareas,32,8.26,16.78,17.89,308.37
+100000,F,2,Mixta,4,Búsqueda frecuente,32,11.61,22.01,25.1,308.37
+100000,F,2,Mixta,4,Búsqueda selectiva,32,11.99,23.35,24.29,308.37
+100000,F,2,Mixta,4,Contadores,32,23.11,33.58,33.71,308.37
+100000,F,2,Mixta,4,Calendario,32,10.8,19.76,19.77,308.37
+100000,F,2,Mixta,4,Página profunda,32,11.13,16.38,17.62,308.37
+100000,F,2,Mixta,12,Primera página,36,16.41,32.94,34.09,528.23
+100000,F,2,Mixta,12,Prioridad alta,36,16.38,34.18,35.7,528.23
+100000,F,2,Mixta,12,Próximas tareas,36,16.19,40.95,44.35,528.23
+100000,F,2,Mixta,12,Búsqueda frecuente,36,19.64,33.37,34.37,528.23
+100000,F,2,Mixta,12,Búsqueda selectiva,36,16.66,40.05,45.94,528.23
+100000,F,2,Mixta,12,Contadores,36,38.99,64.92,68.01,528.23
+100000,F,2,Mixta,12,Calendario,36,17.82,38.06,38.6,528.23
+100000,F,2,Mixta,12,Página profunda,36,17.24,36.39,40.7,528.23
+100000,F,2,Filtros,4,Una letra sin resultados,24,21.92,40.78,42.24,186.23
+100000,F,2,Filtros,4,Conteo frecuente,24,36.75,54.25,80.44,186.23
+100000,F,2,Filtros,4,Conteo selectivo,24,5.89,21.81,38.25,186.23
+100000,F,2,Filtros,4,Listado anterior,24,7.09,14.71,15.47,186.23
+100000,F,2,Aislada,4,Página por número,20,28.96,37.13,37.3,123.19
+100000,F,2,Aislada,4,Página por cursor,20,5.07,6.41,6.82,742
+100000,F,2,Escritura,4,Crear tarea,40,8.24,15.31,16.19,
+100000,F,3,Mixta,4,Primera página,32,9.86,28.62,32.41,209.95
+100000,F,3,Mixta,4,Prioridad alta,32,11.06,17.2,34.9,209.95
+100000,F,3,Mixta,4,Próximas tareas,32,11.11,31.11,51.89,209.95
+100000,F,3,Mixta,4,Búsqueda frecuente,32,36.2,69.87,75.63,209.95
+100000,F,3,Mixta,4,Búsqueda selectiva,32,29.24,52.07,57.38,209.95
+100000,F,3,Mixta,4,Contadores,32,21.23,45.34,50.36,209.95
+100000,F,3,Mixta,4,Calendario,32,12.08,20.5,23.98,209.95
+100000,F,3,Mixta,4,Página profunda,32,10.17,30.5,43.85,209.95
+100000,F,3,Mixta,12,Primera página,36,24.86,53.89,54.02,273.76
+100000,F,3,Mixta,12,Prioridad alta,36,21.19,51.29,54.89,273.76
+100000,F,3,Mixta,12,Próximas tareas,36,30.74,53.08,53.16,273.76
+100000,F,3,Mixta,12,Búsqueda frecuente,36,45.3,151.82,161.83,273.76
+100000,F,3,Mixta,12,Búsqueda selectiva,36,67.56,107.65,131.75,273.76
+100000,F,3,Mixta,12,Contadores,36,51.48,92.07,109.83,273.76
+100000,F,3,Mixta,12,Calendario,36,30.24,59.34,77.66,273.76
+100000,F,3,Mixta,12,Página profunda,36,24.49,58.1,59.1,273.76
+100000,F,3,Filtros,4,Una letra sin resultados,24,33.79,57.67,80.81,138.79
+100000,F,3,Filtros,4,Conteo frecuente,24,46.03,74.95,118.94,138.79
+100000,F,3,Filtros,4,Conteo selectivo,24,13.16,23.25,31.53,138.79
+100000,F,3,Filtros,4,Listado anterior,24,9.7,23.05,25.27,138.79
+100000,F,3,Aislada,4,Página por número,20,26.84,50.51,58.87,115.58
+100000,F,3,Aislada,4,Página por cursor,20,7.28,10.63,10.65,485.51
+100000,F,3,Escritura,4,Crear tarea,40,8.25,13.58,18.22,
+1000000,806ce34,1,Mixta,4,Primera página,32,196.85,313.23,334.13,16.77
+1000000,806ce34,1,Mixta,4,Prioridad alta,32,145.3,228.92,230.12,16.77
+1000000,806ce34,1,Mixta,4,Próximas tareas,32,163.21,259.73,273.33,16.77
+1000000,806ce34,1,Mixta,4,Búsqueda frecuente,32,326.19,528.56,595.76,16.77
+1000000,806ce34,1,Mixta,4,Búsqueda selectiva,32,270.56,348.27,378.6,16.77
+1000000,806ce34,1,Mixta,4,Contadores,32,193.62,227.66,263.77,16.77
+1000000,806ce34,1,Mixta,4,Calendario,32,152.42,289.71,399.08,16.77
+1000000,806ce34,1,Mixta,4,Página profunda,32,350.06,479.99,634.2,16.77
+1000000,806ce34,1,Mixta,12,Primera página,36,542.59,1017.19,1255.44,17.38
+1000000,806ce34,1,Mixta,12,Prioridad alta,36,348.36,861.25,866.04,17.38
+1000000,806ce34,1,Mixta,12,Próximas tareas,36,456.01,817.94,823.95,17.38
+1000000,806ce34,1,Mixta,12,Búsqueda frecuente,36,854.44,1756.03,1788.67,17.38
+1000000,806ce34,1,Mixta,12,Búsqueda selectiva,36,665.31,1288.04,1699.27,17.38
+1000000,806ce34,1,Mixta,12,Contadores,36,515.03,1046.49,1159.26,17.38
+1000000,806ce34,1,Mixta,12,Calendario,36,416.86,735.01,789.31,17.38
+1000000,806ce34,1,Mixta,12,Página profunda,36,780.56,1428.52,1656.97,17.38
+1000000,806ce34,1,Filtros,4,Una letra sin resultados,24,254.67,375.67,389.01,13.73
+1000000,806ce34,1,Filtros,4,Conteo frecuente,24,326.42,497.2,510.77,13.73
+1000000,806ce34,1,Filtros,4,Conteo selectivo,24,297.27,433.08,456.6,13.73
+1000000,806ce34,1,Filtros,4,Listado anterior,24,200.5,299.07,304.21,13.73
+1000000,806ce34,1,Aislada,4,Página por número,20,303.3,401.91,472.16,12.38
+1000000,806ce34,1,Escritura,4,Crear tarea,40,8.62,13.19,14.82,
+1000000,806ce34,2,Mixta,4,Primera página,32,210.68,304.84,308.3,15.28
+1000000,806ce34,2,Mixta,4,Prioridad alta,32,155.32,251.47,284.89,15.28
+1000000,806ce34,2,Mixta,4,Próximas tareas,32,177.26,335.32,344,15.28
+1000000,806ce34,2,Mixta,4,Búsqueda frecuente,32,354.69,659.73,726.24,15.28
+1000000,806ce34,2,Mixta,4,Búsqueda selectiva,32,292.04,434.19,449.3,15.28
+1000000,806ce34,2,Mixta,4,Contadores,32,193.48,317.2,324.65,15.28
+1000000,806ce34,2,Mixta,4,Calendario,32,161.12,293.38,301.12,15.28
+1000000,806ce34,2,Mixta,4,Página profunda,32,401.68,606.66,616.13,15.28
+1000000,806ce34,2,Mixta,12,Primera página,36,518.28,1248.77,1329.91,14.97
+1000000,806ce34,2,Mixta,12,Prioridad alta,36,489.03,1154.48,1291.15,14.97
+1000000,806ce34,2,Mixta,12,Próximas tareas,36,482.76,935.13,991.62,14.97
+1000000,806ce34,2,Mixta,12,Búsqueda frecuente,36,979.86,2199.35,2417.4,14.97
+1000000,806ce34,2,Mixta,12,Búsqueda selectiva,36,772.95,1482.62,1513.63,14.97
+1000000,806ce34,2,Mixta,12,Contadores,36,598.6,1292.93,1421.79,14.97
+1000000,806ce34,2,Mixta,12,Calendario,36,505.15,1064.33,1235.63,14.97
+1000000,806ce34,2,Mixta,12,Página profunda,36,1015.25,2076.98,2337.82,14.97
+1000000,806ce34,2,Filtros,4,Una letra sin resultados,24,296.89,552.67,564.93,12.24
+1000000,806ce34,2,Filtros,4,Conteo frecuente,24,382.42,604.94,662.42,12.24
+1000000,806ce34,2,Filtros,4,Conteo selectivo,24,306.41,408.57,519.1,12.24
+1000000,806ce34,2,Filtros,4,Listado anterior,24,224.35,300.53,345.37,12.24
+1000000,806ce34,2,Aislada,4,Página por número,20,376.45,535.85,595.45,9.8
+1000000,806ce34,2,Escritura,4,Crear tarea,40,7.79,14.85,19.3,
+1000000,806ce34,3,Mixta,4,Primera página,32,181.31,270.75,316.11,17.19
+1000000,806ce34,3,Mixta,4,Prioridad alta,32,124.01,192.44,199.66,17.19
+1000000,806ce34,3,Mixta,4,Próximas tareas,32,149.7,246.44,261.67,17.19
+1000000,806ce34,3,Mixta,4,Búsqueda frecuente,32,361.74,544.43,727.07,17.19
+1000000,806ce34,3,Mixta,4,Búsqueda selectiva,32,274.23,392.28,468.45,17.19
+1000000,806ce34,3,Mixta,4,Contadores,32,191.13,304.02,372.91,17.19
+1000000,806ce34,3,Mixta,4,Calendario,32,129.65,249.99,368.85,17.19
+1000000,806ce34,3,Mixta,4,Página profunda,32,335.94,470.54,484.37,17.19
+1000000,806ce34,3,Mixta,12,Primera página,36,536.44,1196.57,1234.68,17.85
+1000000,806ce34,3,Mixta,12,Prioridad alta,36,330.4,739.1,747.44,17.85
+1000000,806ce34,3,Mixta,12,Próximas tareas,36,428.06,798.76,902.52,17.85
+1000000,806ce34,3,Mixta,12,Búsqueda frecuente,36,747.52,1873.59,1889.1,17.85
+1000000,806ce34,3,Mixta,12,Búsqueda selectiva,36,594.05,1379.9,1413.02,17.85
+1000000,806ce34,3,Mixta,12,Contadores,36,502.97,890.06,1054.53,17.85
+1000000,806ce34,3,Mixta,12,Calendario,36,462.07,660.6,842.48,17.85
+1000000,806ce34,3,Mixta,12,Página profunda,36,801.47,1668.3,1796.78,17.85
+1000000,806ce34,3,Filtros,4,Una letra sin resultados,24,282.86,378.71,508.2,13.57
+1000000,806ce34,3,Filtros,4,Conteo frecuente,24,358,524.23,551.82,13.57
+1000000,806ce34,3,Filtros,4,Conteo selectivo,24,246.35,450.8,523.49,13.57
+1000000,806ce34,3,Filtros,4,Listado anterior,24,193.67,296.81,333.27,13.57
+1000000,806ce34,3,Aislada,4,Página por número,20,294.06,370.14,407.49,12.86
+1000000,806ce34,3,Escritura,4,Crear tarea,40,6.68,10.99,14,
+1000000,F,1,Mixta,4,Primera página,32,12.16,31.94,49.71,112.46
+1000000,F,1,Mixta,4,Prioridad alta,32,11.75,32.23,103.89,112.46
+1000000,F,1,Mixta,4,Próximas tareas,32,10.73,31.48,53.64,112.46
+1000000,F,1,Mixta,4,Búsqueda frecuente,32,10.7,40.71,56.9,112.46
+1000000,F,1,Mixta,4,Búsqueda selectiva,32,38.15,90.66,92.86,112.46
+1000000,F,1,Mixta,4,Contadores,32,93.25,143.34,152.79,112.46
+1000000,F,1,Mixta,4,Calendario,32,48.5,78.83,80.02,112.46
+1000000,F,1,Mixta,4,Página profunda,32,14.69,80.06,84.01,112.46
+1000000,F,1,Mixta,12,Primera página,36,26.64,62.99,67.44,173.33
+1000000,F,1,Mixta,12,Prioridad alta,36,24.49,49.44,58.31,173.33
+1000000,F,1,Mixta,12,Próximas tareas,36,24.28,60.22,61.02,173.33
+1000000,F,1,Mixta,12,Búsqueda frecuente,36,27.06,57.33,76.68,173.33
+1000000,F,1,Mixta,12,Búsqueda selectiva,36,90.41,127.96,177.29,173.33
+1000000,F,1,Mixta,12,Contadores,36,206.62,353.71,364.28,173.33
+1000000,F,1,Mixta,12,Calendario,36,72.26,127.97,131.43,173.33
+1000000,F,1,Mixta,12,Página profunda,36,25.58,71.13,83.7,173.33
+1000000,F,1,Filtros,4,Una letra sin resultados,24,272.97,369.64,379.15,25.32
+1000000,F,1,Filtros,4,Conteo frecuente,24,245.3,699.38,703.2,25.32
+1000000,F,1,Filtros,4,Conteo selectivo,24,37.26,68.09,75.43,25.32
+1000000,F,1,Filtros,4,Listado anterior,24,9.92,21.3,22.26,25.32
+1000000,F,1,Aislada,4,Página por número,20,271.71,414.48,415.91,13.5
+1000000,F,1,Aislada,4,Página por cursor,20,5.53,10.2,10.61,602.55
+1000000,F,1,Escritura,4,Crear tarea,40,9.59,14.18,15.74,
+1000000,F,2,Mixta,4,Primera página,32,12.5,31.18,32.31,117.34
+1000000,F,2,Mixta,4,Prioridad alta,32,10.61,21.22,24.46,117.34
+1000000,F,2,Mixta,4,Próximas tareas,32,10.51,30.21,39.33,117.34
+1000000,F,2,Mixta,4,Búsqueda frecuente,32,14,23.3,27.49,117.34
+1000000,F,2,Mixta,4,Búsqueda selectiva,32,39.16,68.69,72.81,117.34
+1000000,F,2,Mixta,4,Contadores,32,93.11,145.02,149.71,117.34
+1000000,F,2,Mixta,4,Calendario,32,51.69,96.08,100.31,117.34
+1000000,F,2,Mixta,4,Página profunda,32,11.23,50.16,59.18,117.34
+1000000,F,2,Mixta,12,Primera página,36,31.76,78.87,94.59,153.99
+1000000,F,2,Mixta,12,Prioridad alta,36,27.77,114.72,118.04,153.99
+1000000,F,2,Mixta,12,Próximas tareas,36,26.92,67.28,73.54,153.99
+1000000,F,2,Mixta,12,Búsqueda frecuente,36,27.21,58.76,72.36,153.99
+1000000,F,2,Mixta,12,Búsqueda selectiva,36,104.91,179.06,209.62,153.99
+1000000,F,2,Mixta,12,Contadores,36,189.05,421.07,455.15,153.99
+1000000,F,2,Mixta,12,Calendario,36,84.59,190.44,201.34,153.99
+1000000,F,2,Mixta,12,Página profunda,36,34.88,68.77,75.97,153.99
+1000000,F,2,Filtros,4,Una letra sin resultados,24,279.97,382.15,426.9,27.93
+1000000,F,2,Filtros,4,Conteo frecuente,24,221.34,290.06,298.54,27.93
+1000000,F,2,Filtros,4,Conteo selectivo,24,27.93,65.24,65.79,27.93
+1000000,F,2,Filtros,4,Listado anterior,24,8.37,20.68,23.1,27.93
+1000000,F,2,Aislada,4,Página por número,20,266.44,394.8,397.24,13.6
+1000000,F,2,Aislada,4,Página por cursor,20,5.67,8.27,11.04,602.49
+1000000,F,2,Escritura,4,Crear tarea,40,6.85,14.4,21.58,
+1000000,F,3,Mixta,4,Primera página,32,10.56,35.59,50.8,124.92
+1000000,F,3,Mixta,4,Prioridad alta,32,13.59,37.72,42.72,124.92
+1000000,F,3,Mixta,4,Próximas tareas,32,11.65,27.6,61.67,124.92
+1000000,F,3,Mixta,4,Búsqueda frecuente,32,13,37.46,38.34,124.92
+1000000,F,3,Mixta,4,Búsqueda selectiva,32,16.55,36.16,41.18,124.92
+1000000,F,3,Mixta,4,Contadores,32,92.17,136.52,151,124.92
+1000000,F,3,Mixta,4,Calendario,32,56.05,81.34,85.59,124.92
+1000000,F,3,Mixta,4,Página profunda,32,12.96,30.6,37.19,124.92
+1000000,F,3,Mixta,12,Primera página,36,26.84,57.56,64.63,176.37
+1000000,F,3,Mixta,12,Prioridad alta,36,26.35,59.16,75.04,176.37
+1000000,F,3,Mixta,12,Próximas tareas,36,22.1,58.62,59.19,176.37
+1000000,F,3,Mixta,12,Búsqueda frecuente,36,29.36,60.9,70.86,176.37
+1000000,F,3,Mixta,12,Búsqueda selectiva,36,32.65,83.26,84.24,176.37
+1000000,F,3,Mixta,12,Contadores,36,187.06,450.84,458.38,176.37
+1000000,F,3,Mixta,12,Calendario,36,88.09,193.77,219.48,176.37
+1000000,F,3,Mixta,12,Página profunda,36,26.5,73.15,88.99,176.37
+1000000,F,3,Filtros,4,Una letra sin resultados,24,248.2,362.4,397.29,25.48
+1000000,F,3,Filtros,4,Conteo frecuente,24,276.28,404.35,614.91,25.48
+1000000,F,3,Filtros,4,Conteo selectivo,24,10.59,28.81,32.42,25.48
+1000000,F,3,Filtros,4,Listado anterior,24,8.35,32.72,46.22,25.48
+1000000,F,3,Aislada,4,Página por número,20,248.23,355.93,363.78,14.91
+1000000,F,3,Aislada,4,Página por cursor,20,6.28,9.61,11,477.35
+1000000,F,3,Escritura,4,Crear tarea,40,7.15,12.35,20.58,

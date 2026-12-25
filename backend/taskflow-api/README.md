@@ -26,6 +26,12 @@ Los módulos viven en `src/main/kotlin/com/danidev/taskflow`. El dominio expresa
 - El registro pasa de `UserController` a `UserService` y `JdbcUserRepository.insert`. La restricción de correo único de PostgreSQL resuelve los registros simultáneos.
 - Para cambiar el esquema agrega una migración en `src/main/resources/db/migration`. La [guía de persistencia](../../docs/architecture/modulos-7-8.md) explica la asignación de propietario en instalaciones antiguas.
 
+## Páginas del tablero
+
+`GET /api/tasks/page?size=30` devuelve `items`, `hasMore` y, si quedan tareas, `nextCursor`. Para continuar, conserva los filtros y el tamaño y envía `cursor` en lugar del número de página. Los clientes existentes pueden seguir usando `page`. La posición es opaca y queda ligada a la cuenta. Si se rechaza con HTTP 400, vuelve a consultar la primera página.
+
+`Dashboard` solicita una fila adicional a `DashboardReader` y delega la firma en `TaskCursors`. El adaptador `JdbcDashboard` comprueba permisos y orden en una sola sentencia con parámetros. El [bloque F](../../docs/bloque-f.md) explica la migración V17, la búsqueda literal y las mediciones por operación.
+
 ## Observabilidad
 
 [HttpTelemetryFilter](src/main/kotlin/com/danidev/taskflow/infrastructure/HttpTelemetryFilter.kt) inicia las operaciones HTTP antes de limitar intentos y comprobar credenciales. Las solicitudes públicas ignoran cualquier padre externo. Las dos rutas privadas solo admiten un `traceparent` tras validar la clave de servicio. La respuesta anuncia `X-Trace-Id` si la operación fue seleccionada para exportar.

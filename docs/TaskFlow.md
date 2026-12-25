@@ -1,6 +1,6 @@
 # TaskFlow · Del primer caso de uso al monorepo
 
-**Memoria del proyecto · Fase 5, bloque 5.1 · 25 de diciembre de 2026**
+**Memoria del proyecto · Bloque F · 25 de diciembre de 2026**
 
 TaskFlow nació como una aplicación pequeña para aprender arquitectura hexagonal. Hoy reúne en un monorepo el cliente Angular y dos aplicaciones Kotlin. Tareas publica eventos persistentes en RabbitMQ. Notificaciones gestiona el envío de recordatorios en otro proceso y consulta a la API para confirmar el permiso antes de cada intento. Cada servicio administra su propia base PostgreSQL.
 
@@ -18,7 +18,7 @@ Para trabajar con el código, empieza por [la guía de la raíz](../README.md), 
 8. [Pruebas y rendimiento](#8-pruebas-y-rendimiento)
 9. [Git, documentación y publicación](#9-git-documentación-y-publicación)
 10. [Bloque E](#10-bloque-e)
-11. [Próximas entregas](#11-próximas-entregas)
+11. [Bloque F y próximas entregas](#11-bloque-f-y-próximas-entregas)
 
 ## 1. Estado y decisiones
 
@@ -306,17 +306,18 @@ Los clientes JSON que omiten el encabezado web conservan el contrato de renovaci
 
 ### Del listado completo a consultas paginadas
 
-Antes, Angular reunía las páginas para filtrar en memoria. Ahora solicita 30 tareas por página y usa `hasMore` para mostrar el siguiente lote. Así, con 10,000 tareas, la pantalla inicial puede pedir 30 registros en lugar de descargar toda la colección. Los contadores y el calendario tienen solicitudes independientes.
+Angular pide 30 tareas por página. `hasMore` indica si hay otro lote y `nextCursor` permite continuar en la posición de la última tarea mostrada. La primera vista descarga hasta 30 filas, incluso si la cuenta tiene miles. Los contadores y el calendario tienen solicitudes independientes.
 
 | Consulta | Finalidad |
 |---|---|
 | `GET /api/tasks/page?page=0&size=30&priority=HIGH` | Primera página por prioridad |
+| `GET /api/tasks/page?cursor={nextCursor}&size=30&priority=HIGH` | Continuar con el valor recibido en la página anterior |
 | `GET /api/tasks/page?q=informe&size=30` | Buscar coincidencias |
 | `GET /api/tasks/page?trash=true` | Consultar la papelera |
 | `GET /api/tasks/counters?day=2026-12-18` | Totales por usuario, fecha y prioridad |
 | `GET /api/tasks/month?day=2026-12-18` | Cantidad de tareas por fecha del mes |
 
-El caso de uso Dashboard obtiene el usuario de CurrentUser. DashboardReader define las consultas y JdbcDashboard las ejecuta. El cliente espera 250 ms al escribir una búsqueda. Ctrl+K puede encontrar una tarea que todavía no está en la lista descargada.
+El caso de uso `Dashboard` obtiene la identidad de `CurrentUser`. `DashboardReader` define las consultas y `JdbcDashboard` las ejecuta. `TaskCursors` permite verificar que la posición corresponde a la cuenta y a los filtros actuales. La base de datos comprueba los permisos en cada lectura. El cliente espera 250 ms al escribir una búsqueda. Ctrl+K puede encontrar una tarea que todavía no está en la lista descargada.
 
 La caché de Angular mantiene hasta 48 entradas por perfil durante 15 segundos. Una respuesta que contenga tareas compartidas solo se utiliza para las peticiones simultáneas. El detalle y los listados de tareas personales sin proyecto pueden reutilizarse entre visitas. La API vuelve a comprobar la membresía con la identidad de cada petición.
 
@@ -625,7 +626,11 @@ Las nueve entregas de producto de la propuesta original están implementadas en 
 - Cada persona dispone de un aviso por tarea pendiente. La campana funciona dentro de TaskFlow. El correo requiere SMTP, verificación y activación. La entrega se intenta hasta tres veces en los primeros 15 minutos si hay rechazos temporales. Si se desconoce la respuesta del servidor se conserva el caso para revisión y se detienen los reintentos.
 - El trabajo sin red cubre la captura de títulos. Las consultas de tareas, los cambios de permisos y la edición requieren conexión. La cola se guarda en texto claro en el dispositivo. Cerrar la sesión o cambiar de cuenta descarta los borradores de la sesión anterior.
 
-## 11. Próximas entregas
+## 11. Bloque F y próximas entregas
+
+### Rendimiento del tablero
+
+El [bloque F](bloque-f.md) mide la consulta con 100.000 y 1.000.000 de tareas, cuentas distintas y proyectos compartidos. La API puede entregar un `nextCursor` junto a la página. Angular lo usa al pulsar **Mostrar más**. El servidor vuelve a comprobar los permisos en cada petición y conserva la consulta por número para clientes anteriores.
 
 ### Operación por bloques
 
@@ -633,7 +638,7 @@ Consulta [el estado de la fase 4](fase-4.md). El [bloque 4.2](fase-4-2.md) añad
 
 La [hoja de ruta](fase-2.md#hoja-de-ruta) recoge las cuatro fases iniciales y la [preparación del piloto privado](fase-5.md). La [recuperación de las dos bases](fase-4-4.md) y el [despliegue conjunto](fase-5-1.md) se ensayan por separado. Queda por validar el tráfico representativo y acordar tolerancias de recuperación y una política de retención.
 
-Otras verificaciones útiles son las búsquedas con mucha profundidad, las páginas compartidas con muchas cuentas y la instalación de la PWA en dispositivos físicos. Antes de poner el servicio en Internet hay que ensayar con copias representativas, medir desde una red externa, conectar las alertas con una guardia y validar la entrega con el proveedor SMTP elegido.
+El ensayo sintético del bloque F cubre páginas profundas y permisos compartidos. Queda medir otras distribuciones de datos y comprobar la instalación de la PWA en dispositivos físicos. Antes de poner el servicio en Internet hay que ensayar con copias representativas, medir desde una red externa, conectar las alertas con una guardia y validar la entrega con el proveedor SMTP elegido.
 
 ### Decisiones de producto pendientes
 

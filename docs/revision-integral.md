@@ -2,7 +2,7 @@
 
 23 de diciembre de 2026 · Backend `46b0cab` · Web `012acc9` · Cambios locales en ambos repositorios.
 
-Este informe describe el estado previo al bloque E y conserva sus métricas como referencia histórica. Para las migraciones V8 a V10, las funcionalidades añadidas y las pruebas actualizadas consulta [Bloque E](bloque-e.md). Para trabajar con ambas aplicaciones, usa [la guía del monorepo](../README.md). El código unificado incorpora los parches históricos.
+Este informe describe el estado previo al bloque E y conserva sus métricas como referencia histórica. Para las migraciones V8 a V10, las funcionalidades añadidas y las pruebas actualizadas consulta [Bloque E](bloque-e.md). Para trabajar con ambas aplicaciones, usa [la guía del monorepo](../README.md). El código unificado incorpora los parches históricos. El [bloque F](bloque-f.md) retoma la recomendación sobre paginación, búsqueda e índices con mediciones de hasta un millón de tareas.
 
 ## Conclusión
 

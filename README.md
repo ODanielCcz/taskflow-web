@@ -12,6 +12,8 @@ El [bloque 4.3](docs/fase-4-3.md) protege las llamadas a la API y las conexiones
 
 El [bloque 5.1](docs/fase-5-1.md) reúne Angular, la API y Notificaciones en una misma versión. El despliegue comprueba el sitio y la PWA antes de permitir el acceso. Si falla una comprobación, intenta recuperar la versión anterior cuando las dos bases siguen siendo compatibles.
 
+El [bloque F](docs/bloque-f.md) añade paginación por cursor y una prueba de carga con proyectos compartidos. Si actualizas una base con datos, [prepara V17](docs/bloque-f.md#actualizar-la-api) antes de arrancar la API.
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
