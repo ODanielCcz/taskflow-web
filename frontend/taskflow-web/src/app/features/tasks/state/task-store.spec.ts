@@ -49,13 +49,19 @@ function setup(authenticated = false) {
   });
   const store = TestBed.inject(TaskStore);
   const http = TestBed.inject(HttpTestingController);
+  function page(params: Record<string, string>) {
+    const call = http.expectOne((r) => r.url.startsWith('/api/tasks/page?'));
+    const url = new URL(call.request.urlWithParams, 'https://example.org');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ size: '30', ...params });
+    return call;
+  }
   async function load(task: Task) {
     const loaded = store.load({ today, filter: { q: task.title } });
     http.expectOne((r) => r.url.includes('/page?')).flush({ items: [task], hasMore: false });
     http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
     await loaded;
   }
-  return { http, store, load, session };
+  return { http, store, load, session, page };
 }
 
 afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -293,6 +299,94 @@ it('descarta el detalle y los avisos si se pierde el acceso durante una escritur
   expect(store.current()).toBeUndefined();
   expect(store.items()).toEqual([]);
   expect(store.dateUndo()).toBeNull();
+});
+
+it('avanza con el cursor literal, mantiene los filtros y actualiza las filas repetidas', async () => {
+  const { store, http, page } = setup(true);
+  const filter = { projectId: 'club', tag: 'viaje', q: 'A + B', priority: 'NORMAL', on: today };
+  const cursor = 'a+/b=%23&q=otra#ñ';
+  const start = store.load({ today, filter });
+  page({ ...filter, page: '0' }).flush({ items: [first], hasMore: true, nextCursor: cursor });
+  http.expectOne('/api/tasks/counters?day=' + today + '&projectId=club&tag=viaje').flush(counters);
+  await start;
+  const more = store.next();
+  await store.next();
+  const updated = { ...first, title: 'Vuelo directo' };
+  const second = { ...first, id: '2' };
+  page({ ...filter, cursor }).flush({ items: [updated, second], hasMore: true, nextCursor: '2' });
+  await more;
+  const end = store.next();
+  page({ ...filter, cursor: '2' }).flush({ items: [], hasMore: false, nextCursor: null });
+  await end;
+  expect(store.rows()).toEqual([updated, second]);
+  expect(store.more()).toBe(false);
+  await store.next();
+});
+
+it('descarta el cursor tardío de otro filtro y vuelve a la página inicial al recargar', async () => {
+  const { store, http, page } = setup();
+  const start = store.load({ today, filter: { q: 'tren' } });
+  page({ q: 'tren', page: '0' }).flush({ items: [], hasMore: true, nextCursor: 'anterior' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await start;
+  const pending = store.next();
+  const old = page({ q: 'tren', cursor: 'anterior' });
+  const changed = store.load({ today, filter: { q: 'vuelo' } });
+  page({ q: 'vuelo', page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'nuevo' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await changed;
+  old.flush({ items: [{ ...first, id: 'viejo' }], hasMore: true, nextCursor: 'tardío' });
+  await pending;
+  expect(store.rows()).toEqual([first]);
+  const more = store.next();
+  page({ q: 'vuelo', cursor: 'nuevo' }).flush({ items: [], hasMore: true, nextCursor: 'otro' });
+  await more;
+  const reload = store.load();
+  page({ q: 'vuelo', page: '0' }).flush({ items: [first], hasMore: true });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await reload;
+  const next = store.next();
+  page({ q: 'vuelo', page: '1' }).flush({ items: [], hasMore: false });
+  await next;
+});
+
+it('ignora la página en curso y deja de solicitar datos si cambia la sesión', async () => {
+  const { store, http, page, session } = setup(true);
+  const start = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'uno' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await start;
+  const pending = store.next();
+  const old = page({ cursor: 'uno' });
+  session.owner = 'second';
+  old.flush({ items: [{ ...first, id: '2' }], hasMore: true, nextCursor: 'dos' });
+  await pending;
+  expect(store.rows()).toEqual([first]);
+  await store.next();
+});
+
+it('reintenta el mismo cursor tras un fallo temporal y usa el número si la API lo rechaza', async () => {
+  const { store, http, page } = setup(true);
+  const start = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'uno' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await start;
+  const more = store.next();
+  const second = { ...first, id: '2' };
+  page({ cursor: 'uno' }).flush({ items: [second], hasMore: true, nextCursor: 'dos' });
+  await more;
+  const failed = store.next();
+  page({ cursor: 'dos' }).flush({}, { status: 503, statusText: 'Offline' });
+  await failed;
+  const retry = store.next();
+  page({ cursor: 'dos' }).flush({}, { status: 400, statusText: 'Bad Request' });
+  await retry;
+  expect(store.rows()).toEqual([first, second]);
+  expect(store.more()).toBe(true);
+  const fallback = store.next();
+  page({ page: '2' }).flush({ items: [{ ...first, id: '3' }], hasMore: false });
+  await fallback;
+  expect(store.rows().map((task) => task.id)).toEqual(['1', '2', '3']);
 });
 
 it('distingue un error temporal al paginar de la retirada de acceso al proyecto', async () => {

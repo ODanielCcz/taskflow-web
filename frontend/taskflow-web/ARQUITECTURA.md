@@ -64,6 +64,12 @@ Las carpetas se crean cuando hay responsabilidades que alojar. Una funcionalidad
 2. Al guardar una tarea, `Editor` entrega el borrador a `Desk`. `TaskStore` coordina el estado de guardado. Para un alta, `CreateTask` mantiene la clave mientras se reintenta el mismo borrador. Para una edición, `HttpTasks` envía la versión que se abrió. El servidor comprueba los permisos y la versión. Una respuesta de conflicto conserva la edición y retira el aviso de fecha que ya puede estar obsoleto.
 3. Si se retira el acceso al paginar, `TaskList` descarta los datos y `TaskStore` retira la selección y las sugerencias. Un error temporal al solicitar la página siguiente permite reintentar desde la misma página. Una respuesta tardía de otro filtro no altera la lista vigente.
 
+### «Mostrar más» en Tareas
+
+Cada carga de la lista empieza con `GET /api/tasks/page?page=0&size=30` y los filtros activos. Si `hasMore` es verdadero, «Mostrar más» envía `nextCursor` como parámetro `cursor` en lugar de `page`. `HttpTasks` codifica la cadena sin interpretarla y conserva el tamaño y los filtros. Si la API omite el cursor, la lista continúa por número de página.
+
+`TaskList` conserva la posición en memoria para la consulta y la sesión vigentes. Un fallo de red o del servidor permite reintentar con el mismo cursor. Si la API rechaza el cursor con HTTP 400, el siguiente intento usa el número de página correspondiente. Al llegar al final o recargar la lista se descarta la posición.
+
 ### Colaboración y catálogos
 
 `projects` incorpora los componentes y el estado de `collaboration`. Al aceptar una invitación o abandonar un equipo, `SharingStore` solicita actualizar los proyectos mediante el contrato `MembershipChanges`. La página vincula ese contrato a la instancia de `ProjectCatalog` con `useExisting`. Así se evita una dependencia circular.

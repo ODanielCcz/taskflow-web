@@ -21,6 +21,7 @@ export interface Listing {
 export interface TaskPage {
   items: Task[];
   hasMore: boolean;
+  nextCursor?: string | null;
 }
 export interface Stats {
   today: number;
@@ -37,13 +38,14 @@ export interface Details {
   subtasks: Item[];
 }
 export class TaskConflict extends Error {}
+export class TaskCursorRejected extends Error {}
 
 export abstract class TaskSuggestions {
   abstract search(text: string, signal: AbortSignal): Promise<Task[]>;
 }
 
 export abstract class TaskReader {
-  abstract page(filter: Search, page: number): Promise<TaskPage>;
+  abstract page(filter: Search, position: number | string): Promise<TaskPage>;
   abstract month(day: string, filter: Search): Promise<Record<string, number>>;
   abstract stats(today: string, scope: Search): Promise<Stats>;
 }

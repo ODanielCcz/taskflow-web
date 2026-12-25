@@ -1,8 +1,8 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { PermissionDenied } from '@core/permission-denied';
 import { message, Ui } from '@core/ui';
-import { Listing, Stats, TaskReader } from '../application/tasks';
+import { Listing, Stats, TaskCursorRejected, TaskPage, TaskReader } from '../application/tasks';
 import { Task } from '../domain/task';
 
 export type ListChange = 'replaced' | 'revoked' | undefined;
@@ -13,9 +13,8 @@ export class TaskList {
   private readonly active = injectSessionCheck();
   private readonly ui = inject(Ui);
   private listing?: Listing;
-  private index = 0;
   private revision = 0;
-  private readonly hasNext = signal(false);
+  private readonly nextPage = signal<{ index: number; cursor?: string | null } | null>(null);
   private readonly fetchingNext = signal(false);
   private readonly counts = signal<Record<string, number>>({});
   private readonly data = signal<Task[]>([]);
@@ -26,7 +25,7 @@ export class TaskList {
   readonly rows = this.data.asReadonly();
   readonly stats = this.counters.asReadonly();
   readonly calendar = this.counts.asReadonly();
-  readonly more = this.hasNext.asReadonly();
+  readonly more = computed(() => this.nextPage() !== null);
   readonly appending = this.fetchingNext.asReadonly();
   readonly loading = this.pending.asReadonly();
   readonly error = this.failure.asReadonly();
@@ -42,10 +41,14 @@ export class TaskList {
     return this.revision === revision && this.active();
   }
 
+  private advance(batch: TaskPage, index: number) {
+    this.nextPage.set(batch.hasMore ? { index: index + 1, cursor: batch.nextCursor } : null);
+  }
+
   private failed(error: unknown, appending = false): ListChange {
     if (error instanceof PermissionDenied) {
       this.data.set([]);
-      this.hasNext.set(false);
+      this.nextPage.set(null);
       this.counts.set({});
       this.counters.set(null);
       this.failure.set(error.message);
@@ -62,7 +65,7 @@ export class TaskList {
     const revision = ++this.revision;
     this.pending.set(true);
     this.fetchingNext.set(false);
-    this.hasNext.set(false);
+    this.nextPage.set(null);
     this.failure.set('');
     try {
       const [batch, stats, calendar] = await Promise.all([
@@ -72,8 +75,7 @@ export class TaskList {
       ]);
       if (!this.accepts(revision)) return;
       this.data.set(batch.items);
-      this.hasNext.set(batch.hasMore);
-      this.index = 0;
+      this.advance(batch, 0);
       this.counters.set(stats);
       this.counts.set(calendar);
       return 'replaced';
@@ -85,20 +87,25 @@ export class TaskList {
   }
 
   async next(): Promise<ListChange> {
-    if (!this.listing || !this.more() || this.appending() || this.loading() || !this.active())
-      return;
+    const next = this.nextPage();
+    if (!this.listing || !next || this.appending() || this.loading() || !this.active()) return;
     const revision = this.revision;
     this.fetchingNext.set(true);
     try {
-      const batch = await this.api.page(this.listing.filter, this.index + 1);
+      const batch = await this.api.page(this.listing.filter, next.cursor || next.index);
       if (!this.accepts(revision)) return;
       const merged = new Map([...this.rows(), ...batch.items].map((task) => [task.id, task]));
       this.data.set([...merged.values()]);
-      this.index++;
-      this.hasNext.set(batch.hasMore);
+      this.advance(batch, next.index);
       return undefined;
     } catch (error) {
-      return this.accepts(revision) ? this.failed(error, true) : undefined;
+      if (!this.accepts(revision)) return;
+      if (error instanceof TaskCursorRejected) {
+        this.nextPage.set({ index: next.index });
+        this.ui.toast('No se pudo continuar. Vuelve a pulsar «Mostrar más».');
+        return;
+      }
+      return this.failed(error, true);
     } finally {
       if (revision === this.revision) this.fetchingNext.set(false);
     }

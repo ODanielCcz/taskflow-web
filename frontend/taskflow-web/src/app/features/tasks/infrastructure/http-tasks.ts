@@ -13,6 +13,7 @@ import {
   Subtasks,
   TaskSuggestions,
   TaskConflict,
+  TaskCursorRejected,
 } from '../application/tasks';
 import { Draft, Item, Priority, Task } from '../domain/task';
 
@@ -60,8 +61,10 @@ export class HttpTasks implements TaskReader, TaskWriter, Subtasks, TaskSuggesti
     params.sort();
     return params;
   }
-  private pagePath(filter: Search, page: number) {
-    return '/page?page=' + page + '&size=30&' + this.params(filter);
+  private pagePath(filter: Search, position: number | string) {
+    const start =
+      typeof position === 'string' ? 'cursor=' + encodeURIComponent(position) : 'page=' + position;
+    return '/page?' + start + '&size=30&' + this.params(filter);
   }
 
   // Suggestions can be cancelled independently of cached list reads.
@@ -74,11 +77,19 @@ export class HttpTasks implements TaskReader, TaskWriter, Subtasks, TaskSuggesti
     return result?.items ?? [];
   }
 
-  page(filter: Search, page: number) {
+  page(filter: Search, position: number | string) {
     return this.read<TaskPage>(
-      this.pagePath(filter, page),
+      this.pagePath(filter, position),
       (batch) => !filter.projectId && batch.items.every((task) => !task.projectId),
-    );
+    ).catch((error: unknown) => {
+      if (
+        typeof position === 'string' &&
+        error instanceof HttpErrorResponse &&
+        error.status === 400
+      )
+        throw new TaskCursorRejected(undefined, { cause: error });
+      throw error;
+    });
   }
   month(day: string, { q, priority, projectId, unassigned, tag }: Search) {
     return this.read<Record<string, number>>(
