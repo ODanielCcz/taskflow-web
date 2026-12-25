@@ -17,6 +17,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { run as cli } from './backup.mjs';
+import { requireIdleBroker } from './backup/checks.mjs';
 
 const posix = { skip: process.platform === 'win32' };
 const fixedPair = '25537534-fb44-44a0-bd5b-69a1412865a3';
@@ -218,6 +219,23 @@ for (const version of [3, 4]) {
     },
   );
 }
+
+test('la copia exige cero conexiones, mensajes y consumidores en las dos colas', () => {
+  const { queues, connections, text } = lab('source');
+  const list = (...args) => JSON.parse(text(['exec', 'broker', 'rabbitmqctl', ...args]));
+  connections.push({ state: 'closing' });
+  assert.throws(() => requireIdleBroker(list), /conexiones AMQP/);
+  connections.pop();
+  queues[0].consumers = 1;
+  assert.throws(() => requireIdleBroker(list), /sin consumidores/);
+  queues[0].consumers = 0;
+  queues[1].messages = 1;
+  assert.throws(() => requireIdleBroker(list), /colas de cuórum/);
+  queues[1].messages = 0;
+  assert.doesNotThrow(() => requireIdleBroker(list));
+  delete queues[0].consumers;
+  assert.throws(() => requireIdleBroker(list), /colas de cuórum/);
+});
 
 test(
   'rechaza escritores, contenedores ambiguos, colas inseguras y parejas inconsistentes',

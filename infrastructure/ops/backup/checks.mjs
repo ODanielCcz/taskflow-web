@@ -125,6 +125,10 @@ function broker(io, id) {
     Array.isArray(vhosts) && vhosts.length === 1 && vhosts[0].name === '/',
     'Se requiere el broker dedicado de TaskFlow con el vhost predeterminado.',
   );
+  requireIdleBroker(list);
+}
+
+export function requireIdleBroker(list) {
   const clients = list('list_connections', 'state');
   check(Array.isArray(clients) && clients.length === 0, 'Cierra las conexiones AMQP.');
   const counters = ['messages', 'messages_ready', 'messages_unacknowledged', 'consumers'];

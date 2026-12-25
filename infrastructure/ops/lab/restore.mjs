@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { databaseCommands, transferNotifications } from '../../dev/transfer.mjs';
+import { BackupError, requireIdleBroker } from '../backup/checks.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const env = Object.fromEntries(
@@ -79,11 +80,18 @@ function prepare(folder, source) {
       TASKFLOW_REMINDERS_DELAY: "300"
       TASKFLOW_RECEIPTS_DELAY: "300"
       TASKFLOW_RECEIPTS_ENABLED: "${!source}"`;
+  // Keep the server probes out of the databases checked for other clients during the cut.
+  const database = (service, user) => `
+  ${service}:
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${user}", "-d", "postgres"]`;
   writeFileSync(
     join(folder, 'lab.yaml'),
     `services:
   mail:
     ports: !reset []
+${database('db', 'taskflow')}
+${database('notifications-db', 'notifications')}
 ${jvm('api')}
 ${jvm('notifications')}
 `,
@@ -225,6 +233,22 @@ const identity = `SELECT t.id,t.owner_id,t.title,r.id,e.event_id FROM tasks t
   JOIN task_reminders r ON r.task_id=t.id JOIN task_event_outbox e ON e.reminder_id=r.id
   ORDER BY t.title`;
 
+// Queue statistics can still show the last consumer after both JVMs have exited.
+// Only the disposable lab waits. The backup itself rechecks everything before writing.
+async function waitForQueues(compose) {
+  const rabbit = ['exec', '-T', 'broker', 'rabbitmqctl', '-q', '--timeout', '5'];
+  const list = (...args) => JSON.parse(compose(...rabbit, ...args, '--formatter=json'));
+  await until(() => {
+    try {
+      requireIdleBroker(list);
+      return true;
+    } catch (error) {
+      if (error instanceof BackupError) return false;
+      throw error;
+    }
+  });
+}
+
 async function exercise(temp) {
   let first, original;
   await project(temp, true, async ({ api, worker, backup, delivered, compose, start }) => {
@@ -239,17 +263,23 @@ async function exercise(temp) {
     assert.ok(first);
     delivered('Antes del corte');
 
-    stage = 'copia y verificación';
+    stage = 'cierre de los servicios y preparación del segundo aviso';
     compose('stop', '-t', '45', 'notifications', 'api');
     api(pending);
     assert.equal(api(events), '2|1');
     original = api(identity);
+    stage = 'espera de las colas vacías y sin consumidores en el origen';
+    await waitForQueues(compose);
+    stage = 'creación de la copia';
     backup('create');
+    stage = 'verificación de la copia';
     backup('verify');
     console.log('Copia verificada con un recibo y un evento pendientes.');
   });
 
-  await project(temp, false, async ({ api, worker, backup, delivered, start }) => {
+  await project(temp, false, async ({ api, worker, backup, delivered, compose, start }) => {
+    stage = 'espera de las dos colas disponibles y vacías en el destino';
+    await waitForQueues(compose);
     stage = 'restauración y rechazo de destino ocupado';
     backup('restore');
     backup('restore', /bases vacías/);
@@ -263,8 +293,10 @@ async function exercise(temp) {
     await until(
       () =>
         api("SELECT count(*) FROM task_reminders WHERE email_status='SENT'") === '2' &&
-        worker(receipts) === '0',
+        worker(receipts) === '0' &&
+        api(events) === '2|2',
     );
+    // Observe further dispatch cycles to detect accidental duplicates.
     await delay(1500);
     assert.equal(api(events), '2|2');
     assert.equal(worker('SELECT count(*) FROM notification_inbox'), '2');

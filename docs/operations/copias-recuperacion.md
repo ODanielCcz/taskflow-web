@@ -40,6 +40,8 @@ docker context show
 "${pila[@]}" exec -T broker rabbitmqctl -q list_queues -p / name type state messages messages_ready messages_unacknowledged consumers
 ```
 
+Tras detener las aplicaciones, RabbitMQ puede seguir mostrando el último consumidor durante varios segundos. Repite la consulta de `list_queues` y comprueba con `rabbitmqctl -q list_connections state` dentro del broker que ya no haya conexiones. Si persiste algún cliente o hay mensajes, investiga la causa antes de copiar.
+
 Si llega un evento entre las comprobaciones, recupera el funcionamiento de los dos servicios bajo mantenimiento, espera que se procese y vuelve a comprobar. Para mensajes retenidos o en la cola de errores sigue la [recuperación de RabbitMQ](../architecture/eventos-rabbitmq.md#interrupciones-y-recuperación). **No purgues las colas**. Si persiste un `SENDING`, sigue la [conciliación SMTP](notificaciones-smtp.md#investigación-de-incidencias) y deja que el trabajador resuelva la reserva. Un envío sin confirmación puede quedar en `UNKNOWN`. Evita forzar un reintento.
 
 ## Crear y verificar
@@ -96,7 +98,8 @@ Desde la raíz, ejecuta `npm run test:restore` en Linux o WSL con almacenamiento
 El [ensayo](../../infrastructure/ops/lab/restore.mjs) crea dos proyectos aleatorios consecutivos con certificados, credenciales, redes y volúmenes temporales. Ningún servicio publica puertos en el host. Ambas JVM ejecutan Flyway, RabbitMQ carga sus definiciones y el correo permanece en Mailpit.
 
 1. En el origen, un mensaje llega a Mailpit con la confirmación de la API todavía pendiente. Se comprueba que la herramienta rechace una copia con los escritores activos. Después se detienen las JVM y se programa un segundo aviso de prueba directamente en la base para dejar su evento sin publicar.
-2. Se crea y verifica la copia. Tras retirar el origen, se restauran las dos bases en el destino vacío. Un segundo intento sobre el destino ocupado debe fallar. El ensayo coteja las identidades de tareas, eventos y entregas y la hora de aceptación del primer correo.
-3. Al iniciar el destino, la API debe registrar dos recibos y el nuevo buzón debe contener solo el segundo aviso. Si la prueba falla, el proceso intenta retirar los recursos que creó. Ante una interrupción forzada, comprueba el nombre del proyecto temporal antes de cualquier limpieza.
+2. El laboratorio espera a que RabbitMQ muestre cero conexiones y las dos colas de cuórum en ejecución, vacías y sin consumidores. Repite la consulta con un límite de un minuto, tanto en origen como en destino. El comprobador de PostgreSQL usa la base de mantenimiento `postgres` para no interferir con las bases de la aplicación. La herramienta de copia vuelve a validar todas las condiciones y rechaza la operación ante actividad nueva.
+3. Se crea y verifica la copia. Tras retirar el origen, se restauran las dos bases en el destino vacío. Un segundo intento sobre el destino ocupado debe fallar. El ensayo coteja las identidades de tareas, eventos y entregas y la hora de aceptación del primer correo.
+4. Al iniciar el destino, la API debe registrar los dos recibos y marcar los dos eventos como publicados. El buzón nuevo debe contener solo el segundo aviso. Si la prueba falla, el proceso intenta retirar los recursos que creó. Ante una interrupción forzada, comprueba el nombre del proyecto temporal antes de cualquier limpieza.
 
 La prueba utiliza datos sintéticos. Programa también ensayos con copias protegidas y representativas del tamaño y la configuración que necesites recuperar.
