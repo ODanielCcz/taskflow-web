@@ -7,7 +7,7 @@ import com.danidev.taskflow.task.domain.validateTaskTitle
 import java.util.UUID
 
 data class Subtask(val id: UUID, val title: String, val done: Boolean)
-data class Details(val plan: Plan, val subtasks: List<Subtask>)
+data class Details(val plan: Plan, val subtasks: List<Subtask>, val task: TaskSummary)
 
 class Planning(private val actor: CurrentUser, private val repository: PlanningRepository) {
     fun details(id: UUID) = repository.details(actor.id(), id)

@@ -2,17 +2,14 @@ package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
 import com.danidev.taskflow.task.application.Counters
 import com.danidev.taskflow.task.application.Stats
-import com.danidev.taskflow.task.application.TaskSummary
 import com.danidev.taskflow.task.application.port.output.DashboardReader
 import com.danidev.taskflow.task.application.port.output.TaskRow
 import com.danidev.taskflow.task.application.query.Filter
 import com.danidev.taskflow.task.application.query.PagePosition
 import com.danidev.taskflow.task.application.query.TaskPageQuery
 import com.danidev.taskflow.task.domain.Priority
-import com.danidev.taskflow.task.domain.TaskStatus
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Component
-import java.sql.ResultSet
 import java.time.LocalDate
 import java.util.UUID
 
@@ -23,24 +20,6 @@ class JdbcDashboard(private val db: NamedParameterJdbcTemplate) : DashboardReade
         return db.query(sql.page(limit, position), sql.params) { row, _ ->
             TaskRow(row.summary(), row.getTimestamp("created_at").toInstant())
         }
-    }
-
-    private fun ResultSet.summary(): TaskSummary {
-        val plan = readPlan()
-        return TaskSummary(
-            id = getObject("id", UUID::class.java),
-            title = getString("title"),
-            description = getString("description"),
-            status = TaskStatus.valueOf(getString("status")),
-            priority = plan.priority,
-            category = plan.category,
-            dueDate = plan.dueDate,
-            tags = plan.tags,
-            projectId = plan.projectId,
-            recurrence = plan.recurrence,
-            version = getLong("version"),
-            editable = getBoolean("editable"),
-        )
     }
 
     override fun month(owner: UUID, start: LocalDate, filter: Filter): Map<String, Long> {

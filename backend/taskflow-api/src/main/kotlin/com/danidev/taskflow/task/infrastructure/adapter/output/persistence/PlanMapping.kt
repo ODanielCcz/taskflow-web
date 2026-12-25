@@ -1,5 +1,7 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.task.application.TaskSummary
+import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.Priority
 import com.danidev.taskflow.task.domain.Recurrence
@@ -23,4 +25,21 @@ private fun ResultSet.readTags(): Set<String> {
     } finally {
         tags.free()
     }
+}
+
+internal fun ResultSet.summary(plan: Plan = readPlan()): TaskSummary {
+    return TaskSummary(
+        id = getObject("id", UUID::class.java),
+        title = getString("title"),
+        description = getString("description"),
+        status = TaskStatus.valueOf(getString("status")),
+        priority = plan.priority,
+        category = plan.category,
+        dueDate = plan.dueDate,
+        tags = plan.tags,
+        projectId = plan.projectId,
+        recurrence = plan.recurrence,
+        version = getLong("version"),
+        editable = getBoolean("editable"),
+    )
 }

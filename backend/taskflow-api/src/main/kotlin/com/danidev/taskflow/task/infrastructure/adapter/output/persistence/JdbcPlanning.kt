@@ -19,17 +19,21 @@ class JdbcPlanning(private val db: JdbcTemplate) : PlanningRepository {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     override fun details(owner: UUID, id: UUID): Details {
-        val plan = db.query(
-            """SELECT priority, due_date, category, tags, project_id, recurrence FROM tasks
-               WHERE id=? AND $VISIBLE AND deleted_at IS NULL""",
-            { row, _ -> row.readPlan() }, id, owner, owner,
+        val (plan, task) = db.query(
+            """SELECT id, title, description, status, version, priority, due_date, category,
+                      tags, project_id, recurrence,
+                      (owner_id=? OR EXISTS (
+                          SELECT FROM project_members m WHERE m.project_id=t.project_id AND m.user_id=? AND m.role='EDITOR'
+                      )) AS editable
+               FROM tasks t WHERE id=? AND $VISIBLE AND deleted_at IS NULL""",
+            { row, _ -> row.readPlan().let { it to row.summary(it) } }, owner, owner, id, owner, owner,
         ).singleOrNull() ?: throw TaskNotFoundException(id)
         val items = db.query(
             "SELECT id, title, done FROM subtasks WHERE task_id=? ORDER BY title, id",
             { row, _ -> Subtask(row.getObject("id", UUID::class.java), row.getString("title"), row.getBoolean("done")) },
             id,
         )
-        return Details(plan, items)
+        return Details(plan, items, task)
     }
 
     override fun add(owner: UUID, id: UUID, title: String): UUID {

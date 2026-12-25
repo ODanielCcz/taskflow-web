@@ -39,6 +39,8 @@ class SecurityConfiguration {
                 }
             }
             .authorizeHttpRequests {
+                // Only upgrade the transport. LiveSocket authenticates the first frame before subscribing.
+                it.requestMatchers(HttpMethod.GET, "/api/live").permitAll()
 
                 it.requestMatchers(
                     HttpMethod.POST,
