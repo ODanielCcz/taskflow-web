@@ -1,7 +1,20 @@
 # Manual release workflow only. Mount the gate independently of each immutable version.
 services:
+  # Production only uses the verified images. There are no build contexts in the archive.
+  api:
+    build: !reset null
+  notifications:
+    build: !reset null
+  web:
+    build: !reset null
+    image: ${TASKFLOW_WEB_IMAGE:?missing web image}
   proxy:
     volumes:
+      - type: bind
+        source: ./infrastructure/ops/release/web-probe.conf
+        target: /etc/nginx/conf.d/web-probe.conf
+        read_only: true
+        bind: { create_host_path: false }
       - type: bind
         source: ./infrastructure/ops/release/maintenance.conf
         target: /etc/nginx/taskflow/maintenance.conf

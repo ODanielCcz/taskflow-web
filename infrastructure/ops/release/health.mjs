@@ -1,5 +1,6 @@
 import { get } from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
+import { verifyWeb } from './web-health.mjs';
 
 export function healthHost(url) {
   const health = typeof url === 'string' && URL.parse(url);
@@ -22,9 +23,21 @@ export function healthHost(url) {
   return health.hostname;
 }
 
+// Only historical records omit web. A present but empty reference must never downgrade a release.
+export function releaseApplications(images) {
+  const names = Object.hasOwn(images ?? {}, 'web')
+    ? ['api', 'notifications', 'web']
+    : ['api', 'notifications'];
+  if (
+    !names.every((name) => typeof images?.[name] === 'string' && /^[^-\s]\S*$/.test(images[name]))
+  )
+    throw new Error('Revisa las referencias de las imágenes del despliegue.');
+  return names;
+}
+
 function healthyContainer(compose, docker, service, reference) {
   // Match the local image ID, not a registry manifest digest or a mutable tag.
-  const id = compose('ps', '--status', 'running', '--quiet', service).trim();
+  const id = compose('ps', '--all', '--quiet', service).trim();
   if (!/^[a-f0-9]{12,64}$/.test(id)) return false;
   const expected = docker('image', 'inspect', '--format', '{{.Id}}', reference).trim();
   if (!/^sha256:[a-f0-9]{64}$/.test(expected)) return false;
@@ -104,6 +117,7 @@ export async function verifyRelease({
   timeoutMs = 5000,
 }) {
   healthHost(url);
+  const applications = releaseApplications(images);
   if (ca !== undefined && (!(typeof ca === 'string' || Buffer.isBuffer(ca)) || !ca.length))
     throw new Error('Indica una CA válida para la comprobación HTTPS.');
   if (
@@ -115,10 +129,7 @@ export async function verifyRelease({
     retryMs > 30000 ||
     !Number.isInteger(timeoutMs) ||
     timeoutMs < 1 ||
-    timeoutMs > 30000 ||
-    ![images?.api, images?.notifications].every(
-      (ref) => typeof ref === 'string' && /^[^-\s]\S*$/.test(ref),
-    )
+    timeoutMs > 30000
   ) {
     throw new Error(
       'Revisa las referencias de imagen y los límites de comprobación del despliegue.',
@@ -129,7 +140,7 @@ export async function verifyRelease({
   for (let attempt = 1; attempt <= attempts; attempt++) {
     let stage;
     try {
-      for (const service of ['api', 'notifications']) {
+      for (const service of applications) {
         stage = 'contenedor e imagen de ' + service;
         if (!healthyContainer(compose, docker, service, images[service])) throw new Error();
       }
@@ -142,6 +153,10 @@ export async function verifyRelease({
       }
       stage = 'salud pública por HTTPS';
       if ((await check(url)) !== true) throw new Error();
+      if (applications.includes('web')) {
+        stage = 'la web y sus archivos PWA';
+        verifyWeb(compose, timeoutMs);
+      }
       return;
     } catch {
       // Never propagate raw CLI diagnostics, HTTP response bodies or URLs.

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Publicar las dos imágenes y desplegar en producción
+        description: Publicar las tres imágenes y desplegar en producción
         type: boolean
         default: false
       recovery:
@@ -31,17 +31,20 @@ jobs:
     uses: ./.github/workflows/web.yml
 
   verify:
+    needs: web
     if: github.event_name != 'workflow_dispatch' || inputs.recovery == 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Validar aislamiento, imágenes de observabilidad, alertas y paneles
@@ -51,40 +54,63 @@ jobs:
         run: bash gradlew check jacocoTestReport bootJar --no-daemon
       - name: Conservar informes de cada servicio
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reports
           path: backend/taskflow-*/build/reports
-      - name: Construir ambas imágenes
+      - name: Construir las imágenes de la API y Notificaciones
         run: |
           docker build -t taskflow:local ./backend/taskflow-api
           docker build -t taskflow-notifications:local ./backend/taskflow-notifications
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-web
+          path: ${{ runner.temp }}
+      - name: Cargar la imagen web comprobada en Nginx
+        run: |
+          set -euo pipefail
+          docker image load --input "$RUNNER_TEMP/web.tar"
+          docker image inspect --format '{{.Id}}' taskflow-web:local | cmp - "$RUNNER_TEMP/web.id"
       - name: Generar certificados y claves de prueba
         shell: pwsh
         run: |
           ./infrastructure/ops/New-LocalStack.ps1
           ./infrastructure/ops/New-LocalMail.ps1
-      - name: Probar HTTPS, cuentas y una entrega con trazas y registros de ambas JVM
+      - name: Probar Angular, PWA, cuentas y entrega por HTTPS con trazas de ambas JVM
         id: stack
         env:
           COMPOSE_PROJECT_NAME: taskflow-ci
         run: |
-          stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file .local/stack.env --env-file .local/smtp.env -f compose.stack.yaml -f compose.smtp.yaml --profile local)
-          "${stack[@]}" up -d --wait --wait-timeout 120 db notifications-db
+          set -euo pipefail
+          stack=(docker compose -p "$COMPOSE_PROJECT_NAME" --env-file .local/stack.env --env-file .local/smtp.env -f compose.stack.yaml -f compose.web.yaml -f compose.smtp.yaml --profile local)
+          docker image inspect --format '{{.Id}}' taskflow:local taskflow-notifications:local taskflow-web:local > image-ids.txt
+          "${stack[@]}" pull --policy missing --ignore-buildable
+          "${stack[@]}" up -d --no-build --pull never --wait --wait-timeout 120 db notifications-db
           node infrastructure/dev/transfer.mjs --stack .local/stack.env
-          "${stack[@]}" up -d --no-build --wait --wait-timeout 300
+          "${stack[@]}" up -d --no-build --pull never --wait --wait-timeout 300
+          for service in api notifications web; do
+            docker container inspect --format '{{.Image}}' "$("${stack[@]}" ps --quiet "$service")"
+          done | cmp - image-ids.txt
+          url=https://localhost:8443
+          request=(curl --noproxy '*' --cacert .local/tls/cert.pem -fsS --max-time 5)
+          "${request[@]}" --retry 10 --retry-delay 1 --retry-all-errors "$url/login" -o "$RUNNER_TEMP/login.html"
+          grep -q '<app-root' "$RUNNER_TEMP/login.html"
+          for file in public/sw.js public/offline.js public/offline.html src/pwa/drafts.js public/manifest.webmanifest public/icons/taskflow.svg public/icons/taskflow-{192,512}.png; do
+            asset=${file#public/}
+            "${request[@]}" "$url/${asset#src/pwa/}" | cmp - "frontend/taskflow-web/$file"
+          done
           pwsh -NoProfile -File infrastructure/ops/Test-LocalStack.ps1 -CheckTrace -CheckSlo
       - name: Retirar solo el entorno temporal de CI
         if: always() && steps.stack.outcome != 'skipped'
-        run: docker compose -p taskflow-ci --env-file .local/stack.env -f compose.stack.yaml --profile local down --volumes
+        run: docker compose -p taskflow-ci --env-file .local/stack.env --env-file .local/smtp.env -f compose.stack.yaml -f compose.web.yaml -f compose.smtp.yaml --profile local down --volumes
       - name: Medir el dashboard con los dos servicios y datos temporales
         shell: pwsh
         run: ./infrastructure/ops/Test-Load.ps1
       - name: Ensayar el cambio y el retorno antes de publicar las imágenes
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: node infrastructure/ops/lab/release.mjs
+        run: node infrastructure/ops/lab/release.mjs --verified-images
       - name: Conservar los dos JAR verificados
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: taskflow-jars
           path: |
@@ -93,12 +119,17 @@ jobs:
           if-no-files-found: error
       - name: Guardar las mismas imágenes que pasaron la prueba HTTPS
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: docker image save -o images.tar taskflow:local taskflow-notifications:local
-      - uses: actions/upload-artifact@v4
+        run: |
+          set -euo pipefail
+          docker image inspect --format '{{.Id}}' taskflow:local taskflow-notifications:local taskflow-web:local | cmp - image-ids.txt
+          docker image save -o images.tar taskflow:local taskflow-notifications:local taskflow-web:local
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         with:
           name: verified-images
-          path: images.tar
+          path: |
+            images.tar
+            image-ids.txt
           retention-days: 1
           if-no-files-found: error
 
@@ -107,17 +138,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/taskflow-web/package-lock.json
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: taskflow-jars
           path: backend
@@ -145,18 +178,21 @@ jobs:
     outputs:
       image: ${{ steps.push.outputs.image }}
       notifications_image: ${{ steps.push.outputs.notifications_image }}
+      web_image: ${{ steps.push.outputs.web_image }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verified-images
-      - name: Publicar ambas imágenes verificadas y recoger sus digest
+      - name: Publicar las tres imágenes verificadas y recoger sus digest
         id: push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           docker image load --input images.tar
+          docker image inspect --format '{{.Id}}' taskflow:local taskflow-notifications:local taskflow-web:local | cmp - image-ids.txt
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
           trap 'docker logout ghcr.io' EXIT
           publish_image() {
             local source="$1" repository="$2" output="$3" ref
@@ -170,8 +206,10 @@ jobs:
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           publish_image taskflow:local "$repo" image
           publish_image taskflow-notifications:local "$repo-notifications" notifications_image
+          publish_image taskflow-web:local "$repo-web" web_image
 
   deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: publish
     environment: production
     concurrency: taskflow-production
@@ -181,14 +219,15 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Desplegar la pareja de imágenes por digest
+      - name: Desplegar las tres imágenes por digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TASKFLOW_IMAGE: ${{ needs.publish.outputs.image }}
           TASKFLOW_NOTIFICATIONS_IMAGE: ${{ needs.publish.outputs.notifications_image }}
+          TASKFLOW_WEB_IMAGE: ${{ needs.publish.outputs.web_image }}
         run: |
           set -euo pipefail
           export DOCKER_CONFIG="$(mktemp -d)"
@@ -206,10 +245,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Recuperar la pareja guardada en el servidor
+      - name: Recuperar la versión guardada en el servidor
         env:
           OPERATION: ${{ inputs.recovery }}
         run: bash infrastructure/ops/deploy.sh "$OPERATION"

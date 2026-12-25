@@ -1,0 +1,4 @@
+*
+!nginx.conf
+!dist/taskflow-web/browser/**
+dist/taskflow-web/browser/**/*.map

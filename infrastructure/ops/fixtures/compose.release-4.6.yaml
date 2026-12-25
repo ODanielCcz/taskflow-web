@@ -1,0 +1,14 @@
+# Manual release workflow only. Mount the gate independently of each immutable version.
+services:
+  proxy:
+    volumes:
+      - type: bind
+        source: ./infrastructure/ops/release/maintenance.conf
+        target: /etc/nginx/taskflow/maintenance.conf
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${TASKFLOW_TRAFFIC_DIR:?missing release gate}
+        target: /run/taskflow-traffic
+        read_only: true
+        bind: { create_host_path: false }

@@ -16,17 +16,21 @@ import {
 } from '../release/docker.mjs';
 import { releaseStore } from '../release/store.mjs';
 import { changeRelease, ReleaseError } from '../release/strategy.mjs';
+import { imageSet, verifiedImages } from './release-images.mjs';
+import { angularAssets, checkClosed, checkWeb, loopback, startSession } from './release-probe.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const project = 'taskflow-release-' + randomUUID();
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/^(COMPOSE_|TASKFLOW_|SPRING_|SMTP_|GRAFANA_|TLS_DIR$|MAIL_PORT$|HTTPS_BIND$)/i.test(key),
+      !/^(COMPOSE_|TASKFLOW_|SPRING_|SMTP_|GRAFANA_|TLS_DIR$|MAIL_PORT$|HTTPS_BIND$|BUILDX_BUILDER$|BUILDKIT_HOST$)/i.test(
+        key,
+      ),
   ),
 );
 const docker = (...args) => command('docker', args, { cwd: root, env, timeout: 360_000 });
-const tags = [];
+const applications = ['api', 'notifications', 'web'];
 let stage = 'aislamiento del motor';
 let teardown;
 let cancelled = false;
@@ -39,7 +43,7 @@ function isolated() {
   assert.equal(process.platform, 'linux');
   const host =
     env.DOCKER_HOST || docker('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}');
-  assert.ok(host.startsWith('unix://'));
+  assert.match(host, /^unix:\/\/\/[^\s?#]+$/);
   delete env.DOCKER_CONTEXT;
   env.DOCKER_HOST = host;
   const label = 'label=com.docker.compose.project=' + project;
@@ -51,34 +55,10 @@ function isolated() {
   assert.equal(docker('image', 'ls', '-q', project), '');
 }
 
-// Two distinct local image IDs per service, built with the same verified JAR.
-function build() {
-  const pairs = [{}, {}];
-  for (const service of ['api', 'notifications']) {
-    const context = join(root, 'backend', 'taskflow-' + service);
-    const a = project + ':' + service + '-a';
-    const b = project + ':' + service + '-b';
-    docker('build', '--pull=false', '--network', 'none', '-q', '-t', a, context);
-    tags.push(a);
-    command('docker', ['build', '--pull=false', '--network', 'none', '-q', '-t', b, '-'], {
-      cwd: root,
-      env,
-      timeout: 180_000,
-      input: 'FROM ' + a + '\nLABEL taskflow.lab="B"\n',
-    });
-    tags.unshift(b);
-    const id = (ref) => docker('image', 'inspect', '--format', '{{.Id}}', ref);
-    assert.notEqual(id(a), id(b));
-    pairs[0][service] = a;
-    pairs[1][service] = b;
-  }
-  return pairs;
-}
-
 function prepare(temp) {
   const local = join(temp, '.local');
   cpSync(join(root, 'infrastructure/ops'), join(temp, 'infrastructure/ops'), { recursive: true });
-  for (const file of ['compose.stack.yaml', 'compose.release.yaml'])
+  for (const file of ['compose.stack.yaml', 'compose.web.yaml', 'compose.release.yaml'])
     cpSync(join(root, file), join(temp, file));
   for (const script of ['New-LocalStack', 'New-LocalMail']) {
     command('pwsh', ['-NoProfile', '-File', 'infrastructure/ops/' + script + '.ps1'], {
@@ -113,13 +93,13 @@ function prepare(temp) {
   return local;
 }
 
-async function exercise(temp) {
+async function exercise(temp, builds) {
   stage = 'preparación de la pila';
   const local = prepare(temp);
-  stage = 'construcción de las dos parejas';
-  const pairs = build();
+  stage = 'preparación de las tres imágenes de cada versión';
+  const versions = builds.build();
   const store = releaseStore(temp, project, (_, images) =>
-    pairs.some((p) => p.api === images.api && p.notifications === images.notifications),
+    Object.values(versions).some((v) => applications.every((name) => v[name] === images[name])),
   );
   store.read();
   const ports = await testSettings();
@@ -130,38 +110,22 @@ async function exercise(temp) {
   const ca = readFileSync(cert);
   const traffic = join(local, 'traffic');
   const gate = trafficGate(traffic);
-  const status = (path, extra = []) =>
-    command(
-      'curl',
-      [
-        '--noproxy',
-        '*',
-        '-sS',
-        '--max-time',
-        '6',
-        '--cacert',
-        cert,
-        '-o',
-        '/dev/null',
-        '-w',
-        '%{http_code}',
-        ...extra,
-        'https://' + bind + path,
-      ],
-      { cwd: temp, env },
-    );
-  let refused = 0;
+  const request = loopback(ports.TASKFLOW_WEB_PORT, ca);
+  const refused = new Set();
+  const pages = new Map();
+  let session;
   const commit = (label) => label.repeat(40);
   const make = (images, label) =>
     store.stage(temp, { images, commit: commit(label), hostname: host });
-  const a = make(pairs[0], 'a');
-  const b = make(pairs[1], 'b');
+  const a = make(versions.a, 'a');
+  const b = make(versions.b, 'b');
+  const badWeb = make(versions.broken, 'd');
   const path = join(temp, 'infrastructure/ops/nginx.conf');
   const nginx = readFileSync(path, 'utf8');
   const broken = nginx.replace('proxy_pass https://$backend/readyz;', 'return 503;');
   assert.notEqual(broken, nginx);
   writeFileSync(path, broken);
-  const bad = make(pairs[1], 'c');
+  const bad = make(versions.b, 'c');
   const log = (message) => {
     stage = message;
     console.log(message);
@@ -182,6 +146,8 @@ async function exercise(temp) {
       join(local, 'smtp.env'),
       '-f',
       join(cwd, 'compose.stack.yaml'),
+      '-f',
+      join(cwd, 'compose.web.yaml'),
       '-f',
       join(cwd, 'compose.release.yaml'),
       '-f',
@@ -209,13 +175,19 @@ async function exercise(temp) {
     }
     for (const service of ['api', 'notifications']) {
       assert.equal(config.services[service].environment.SMTP_HOST, 'mail');
+      assert.equal(config.services[service].environment.SMTP_TLS, 'true');
+      assert.equal(config.services[service].environment.SMTP_AUTH, 'true');
+    }
+    for (const service of applications) {
       assert.equal(config.services[service].image, images[service]);
+      assert.ok(!config.services[service].build && !config.services[service].ports?.length);
     }
     const initialize = first;
     if (first) {
       teardown = () => compose('down', '--volumes', '--timeout', '30');
-      compose('pull', '--policy', 'missing', '--ignore-buildable');
-      compose('up', '-d', '--no-build', '--wait', 'mail');
+      const support = Object.keys(config.services).filter((name) => !applications.includes(name));
+      compose('pull', '--policy', 'missing', ...support);
+      compose('up', '-d', '--no-build', '--pull', 'never', '--wait', 'mail');
       first = false;
     }
     const db = databaseCommands(args, settings);
@@ -239,7 +211,7 @@ async function exercise(temp) {
     return {
       ...stack,
       report: (error) => {
-        const at = error.stack?.match(/(?:release\/|lab\/)[a-z]+\.mjs:\d+/)?.[0];
+        const at = error.stack?.match(/(?:release\/|lab\/)[a-z-]+\.mjs:\d+/)?.[0];
         console.error(
           'Control rechazado durante «' +
             stage +
@@ -249,18 +221,56 @@ async function exercise(temp) {
       },
       prepare: () => stack.prepare(false),
       verify: async () => {
+        let failure;
         try {
           await stack.verify();
-        } finally {
-          // Probe a normal POST while health is being decided. Never use a real credential.
-          assert.equal(
-            status('/api/auth/login', ['-H', 'Content-Type: application/json', '--data', '{}']),
-            '503',
+        } catch (error) {
+          if (![bad.id, badWeb.id].includes(record.id)) throw error;
+          failure = error;
+        }
+        // Even a passing release must still be in maintenance until the strategy commits it.
+        const privateGet = (path, ...parts) =>
+          compose(
+            'exec',
+            '-T',
+            'proxy',
+            'curl',
+            '-q',
+            '--noproxy',
+            '*',
+            '--silent',
+            '--max-time',
+            '5',
+            '--max-filesize',
+            '2097152',
+            ...parts,
+            'http://127.0.0.1:8081' + path,
           );
-          if (record.id === bad.id) {
-            assert.equal(status('/actuator/health'), '503');
-            refused++;
-          }
+        const page = privateGet('/login', '--fail');
+        const assets = angularAssets(page, record.id === a.id ? 'A' : 'B');
+        await checkClosed(request, assets);
+        if (record.id === bad.id) {
+          assert.match(failure?.message ?? '', /salud pública/);
+          assert.equal((await request('/actuator/health')).status, 503);
+        } else if (record.id === badWeb.id) {
+          assert.match(failure?.message ?? '', /web y sus archivos/);
+          const health = await request('/actuator/health');
+          assert.equal(health.status, 200);
+          assert.equal(JSON.parse(health.body).status, 'UP');
+          assert.equal(assets.main, pages.get(a.id).main);
+          // Confirm the precise web fault independently of the release verifier.
+          const result = privateGet(
+            assets.main,
+            '--output',
+            '/dev/null',
+            '--write-out',
+            '%{http_code}',
+          );
+          assert.equal(result, '404');
+        }
+        if (failure) {
+          refused.add(record.id);
+          throw failure;
         }
       },
       stop: () => {
@@ -273,16 +283,28 @@ async function exercise(temp) {
   const change = async (action, candidate) => {
     if (cancelled) throw new Error();
     since = null;
+    builds.check();
+    const before = store.read();
     const isolate = () => {
       since = performance.now();
       isolateProject(docker, project, gate.close);
     };
     const call = changeRelease({ action, store, open, candidate, isolate });
-    if (candidate === bad) await assert.rejects(call, /anterior verificada/);
-    else await call;
+    if (candidate === bad || candidate === badWeb) {
+      await assert.rejects(call, /anterior verificada/);
+      assert.ok(refused.has(candidate.id));
+      assert.deepEqual(store.read(), before);
+    } else await call;
     const { current, pending } = store.read();
     assert.equal(pending, null);
-    assert.equal(status('/api/users/me'), '401');
+    stage = 'comprobación de los recursos web y de la sesión tras la apertura del tráfico';
+    assert.equal((await request('/api/users/me')).status, 401);
+    const web = await checkWeb(request, current.id === a.id ? 'A' : 'B');
+    if (pages.has(current.id)) assert.deepEqual(web, pages.get(current.id));
+    else pages.set(current.id, web);
+    if (session) await session.renew();
+    else session = await startSession(request);
+    builds.check();
     assert.ok(since !== null);
     console.log(
       'Activa ' +
@@ -305,12 +327,16 @@ async function exercise(temp) {
   );
   log('Candidata con HTTP 503. Se espera un fallo de despliegue y la recuperación de A.');
   assert.equal((await change('deploy', bad)).id, a.id);
-  assert.equal(refused, 1);
   console.log(
     'La candidata devolvió 503 en salud y en el acceso de usuarios. A volvió a exigir sesión.',
   );
+  log('Candidata sin el JavaScript principal. La API debe estar sana y el acceso cerrado.');
+  assert.equal((await change('deploy', badWeb)).id, a.id);
+  assert.equal(refused.size, 2);
+  log('La comprobación web detectó el recurso ausente y se recuperaron las tres imágenes de A.');
   log('Actualización a B.');
   assert.equal((await change('deploy', b)).id, b.id);
+  assert.notEqual(pages.get(a.id).fingerprint, pages.get(b.id).fingerprint);
   log('Reversión manual a A.');
   const restored = await change('rollback');
   assert.deepEqual(restored, initial);
@@ -323,6 +349,7 @@ async function exercise(temp) {
   await interrupted.verify();
   assert.deepEqual(await change('recover'), initial);
   assert.equal(sql("SELECT id FROM users WHERE email='release@example.test'"), marker);
+  await session.remove();
   log('Prueba funcional después de la reversión.');
   command(
     'pwsh',
@@ -341,29 +368,42 @@ async function exercise(temp) {
     ],
     { cwd: temp, env, timeout: 240_000 },
   );
-  console.log('Datos conservados, imágenes restauradas y entrega autenticada verificada.');
+  builds.check();
+  console.log('Sesión conservada, tres imágenes restauradas y entrega autenticada verificada.');
 }
 
 try {
+  const verified = verifiedImages(process.argv.slice(2));
   isolated();
   process.umask(0o077);
   const temp = mkdtempSync(join(tmpdir(), 'taskflow-release-'));
+  const builds = imageSet({
+    root,
+    project,
+    verified,
+    docker: (args, input) => command('docker', args, { cwd: root, env, timeout: 360_000, input }),
+  });
   try {
-    await exercise(temp);
+    await exercise(temp, builds);
   } finally {
     try {
       teardown?.();
-      for (const tag of tags) docker('image', 'rm', tag);
     } catch {
       console.error('Revisa los recursos temporales de ' + project + '.');
+      process.exitCode = 1;
+    }
+    try {
+      builds.cleanup();
+    } catch {
+      console.error('Revisa las imágenes temporales de ' + project + '.');
       process.exitCode = 1;
     }
     rmSync(temp, { recursive: true, force: true });
   }
 } catch (error) {
   if (error instanceof ReleaseError) console.error(error.message);
-  if (error.code === 'ERR_ASSERTION')
-    console.error(error.stack?.match(/lab\/release\.mjs:\d+/)?.[0]);
+  const location = error.stack?.match(/lab\/release(?:-[a-z]+)?\.mjs:\d+/)?.[0];
+  if (location) console.error(location);
   console.error('Falló el ensayo de despliegue durante la etapa «' + stage + '».');
   process.exitCode = 1;
 }

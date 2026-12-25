@@ -14,7 +14,7 @@ import {
 import { changeRelease, ReleaseError } from './release/strategy.mjs';
 import { trafficGate } from './release/traffic.mjs';
 import { healthHost } from './release/health.mjs';
-import { releaseStore } from './release/store.mjs';
+import { configurationFingerprint, releaseStore } from './release/store.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const settings = '/etc/taskflow/production.env';
@@ -61,6 +61,7 @@ export function production(record, directory, source, first, { base, settings, i
   if (!info.isFile() || info.mode & 0o077)
     throw new ReleaseError('Protege production.env con permisos 0600.');
   const { images, hostname } = record;
+  const legacy = record.format === undefined;
   const env = environment(source, images, security);
   env.TASKFLOW_TRAFFIC_DIR = join(base, '.local/traffic');
   const gate = trafficGate(env.TASKFLOW_TRAFFIC_DIR);
@@ -71,6 +72,7 @@ export function production(record, directory, source, first, { base, settings, i
     settings,
     '-f',
     join(directory, 'compose.stack.yaml'),
+    ...(legacy ? [] : ['-f', join(directory, 'compose.web.yaml')]),
     '-f',
     join(directory, 'compose.release.yaml'),
   ];
@@ -88,12 +90,16 @@ export function production(record, directory, source, first, { base, settings, i
   const config = docker('compose', ...args, 'config', '--format', 'json');
   const { services, name } = JSON.parse(config);
   const url = source.TASKFLOW_HEALTH_URL;
-  const host = validateProduction(services, {
-    ...env,
-    GITHUB_REPOSITORY: source.GITHUB_REPOSITORY,
-    TASKFLOW_HEALTH_URL: url,
-  });
-  if (name !== project || services.mail || services.web || host !== hostname) {
+  const host = validateProduction(
+    services,
+    {
+      ...env,
+      GITHUB_REPOSITORY: source.GITHUB_REPOSITORY,
+      TASKFLOW_HEALTH_URL: url,
+    },
+    { legacy, directory },
+  );
+  if (name !== project || services.mail || host !== hostname) {
     throw new ReleaseError(
       'Comprueba el proyecto, el dominio y los perfiles de la instalación de producción.',
     );
@@ -109,6 +115,9 @@ export function production(record, directory, source, first, { base, settings, i
   const checkInputs = () => {
     checkSettings();
     checkTls();
+    // Compose reads the archive again on every invocation, including after a long pull.
+    if (configurationFingerprint(directory) !== record.config)
+      throw new ReleaseError('Ha cambiado la configuración archivada durante la operación.');
   };
   checkInputs();
   node('ops/internal-tls.mjs', ['--check', internal]);
@@ -163,6 +172,7 @@ export async function release(action, source) {
           images: {
             api: source.TASKFLOW_IMAGE,
             notifications: source.TASKFLOW_NOTIFICATIONS_IMAGE,
+            web: source.TASKFLOW_WEB_IMAGE,
           },
           commit: source.GITHUB_SHA,
           hostname: healthHost(source.TASKFLOW_HEALTH_URL),

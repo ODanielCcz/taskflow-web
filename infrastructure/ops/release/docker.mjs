@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { verifyRelease } from './health.mjs';
+import { releaseApplications, verifyRelease } from './health.mjs';
 import { readSchema, initializeDatabases } from './schema.mjs';
 import { ReleaseError } from './strategy.mjs';
 
@@ -36,6 +36,7 @@ export function environment(env, images, security) {
     COMPOSE_PARALLEL_LIMIT: '1',
     TASKFLOW_IMAGE: images.api,
     TASKFLOW_NOTIFICATIONS_IMAGE: images.notifications,
+    ...(Object.hasOwn(images, 'web') ? { TASKFLOW_WEB_IMAGE: images.web } : {}),
     TASKFLOW_SECURITY_DIR: security,
   };
 }
@@ -82,7 +83,8 @@ export function isolateProject(docker, project, closeGate) {
   } catch {
     failed = true;
   }
-  for (const name of ['proxy', 'notifications', 'api']) {
+  // A pending trial may have introduced the web service over a pre-web release.
+  for (const name of ['proxy', 'notifications', 'api', 'web']) {
     try {
       const active = ids(name);
       if (active.some((id) => !/^[0-9a-f]{64}$/.test(id))) throw new Error();
@@ -93,7 +95,7 @@ export function isolateProject(docker, project, closeGate) {
     }
   }
   if (failed)
-    throw new ReleaseError('No se ha confirmado el cierre del acceso y de las dos aplicaciones.');
+    throw new ReleaseError('No se ha confirmado el cierre del acceso y de las aplicaciones.');
 }
 
 // The database socket is trusted by the container. Use the service DNS name instead
@@ -147,6 +149,9 @@ export function composeRelease({
   checkAccess,
   progress = () => {},
 }) {
+  const applications = releaseApplications(images);
+  const web = applications.includes('web');
+  const stopping = ['proxy', 'notifications', 'api', ...(web ? ['web'] : [])];
   const compose = (...parts) => docker('compose', ...args, ...parts);
   const query = (service, sql) => {
     const name = service === 'db' ? 'taskflow' : 'notifications';
@@ -181,6 +186,7 @@ export function composeRelease({
     );
 
   function prepare(pull) {
+    if (pull && !web) throw new ReleaseError('Falta la imagen web de la nueva versión.');
     if (!transfer) checkAccess(compose);
     progress(
       pull
@@ -188,12 +194,11 @@ export function composeRelease({
         : 'Comprobando las imágenes locales de recuperación.',
     );
     if (pull) {
-      compose('pull', 'api', 'notifications');
+      compose('pull', ...applications);
       compose('pull', '--policy', 'missing', ...support);
     }
     const refs = new Set([
-      images.api,
-      images.notifications,
+      ...applications.map((name) => images[name]),
       ...compose('config', '--images').split(/\r?\n/).filter(Boolean),
     ]);
     for (const reference of refs) {
@@ -202,22 +207,22 @@ export function composeRelease({
     }
   }
   function stop() {
-    progress('Cerrando el acceso y deteniendo los dos servicios.');
+    progress('Cerrando el acceso y deteniendo las aplicaciones.');
     let failed = false;
     try {
       gate.close();
     } catch {
       failed = true;
     }
-    for (const service of ['proxy', 'notifications', 'api']) {
+    for (const service of stopping) {
       try {
         compose('stop', '-t', '60', service);
       } catch {
         failed = true;
       }
     }
-    if (failed || compose('ps', '--status', 'running', '-q', 'proxy', 'notifications', 'api')) {
-      throw new ReleaseError('No se pudo confirmar la parada de los escritores y del proxy.');
+    if (failed || compose('ps', '--status', 'running', '-q', ...stopping)) {
+      throw new ReleaseError('No se pudo confirmar la parada de las aplicaciones y del proxy.');
     }
   }
   async function start() {
@@ -229,9 +234,10 @@ export function composeRelease({
     progress('Iniciando RabbitMQ y la observabilidad.');
     up(['broker']);
     for (const group of telemetry) up(group, ['--force-recreate']);
-    progress('Iniciando la API y Notificaciones.');
-    up(['api']);
-    up(['notifications']);
+    progress(
+      web ? 'Iniciando la API, Notificaciones y la web.' : 'Iniciando la API y Notificaciones.',
+    );
+    for (const service of applications) up([service]);
   }
   const verify = () =>
     verifyRelease({
@@ -241,7 +247,7 @@ export function composeRelease({
       url,
       ...verification,
       publish: () => {
-        progress('Imágenes y consumidor comprobados. Verificando el acceso por HTTPS.');
+        progress('Imágenes y consumidor comprobados. Verificando el proxy en mantenimiento.');
         gate.close();
         up(['proxy']);
       },

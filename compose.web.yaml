@@ -3,6 +3,13 @@ services:
     build: ./frontend/taskflow-web
     image: ${TASKFLOW_WEB_IMAGE:-taskflow-web:local}
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/login"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_interval: 1s
+      start_period: 10s
     networks: [edge]
     read_only: true
     tmpfs: [/var/cache/nginx, /var/run]
@@ -10,4 +17,8 @@ services:
   proxy:
     depends_on: [api, web]
     volumes:
-      - ./infrastructure/ops/web.conf:/etc/nginx/taskflow/web.conf:ro
+      - type: bind
+        source: ./infrastructure/ops/web.conf
+        target: /etc/nginx/taskflow/web.conf
+        read_only: true
+        bind: { create_host_path: false }

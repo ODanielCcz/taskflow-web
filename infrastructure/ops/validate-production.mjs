@@ -1,32 +1,96 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { healthHost } from './release/health.mjs';
 import { validateSmtpConfig } from './smtp-check.mjs';
 
-export function validImages(repo, images) {
+export function validImages(repo, images, { legacy = false } = {}) {
   if (typeof repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return false;
+  const packages = { api: '', notifications: '-notifications' };
+  if (!legacy) packages.web = '-web';
+  if (!images || Object.keys(images).length !== Object.keys(packages).length) return false;
   const repository = 'ghcr.io/' + repo.toLowerCase();
-  return [
-    ['api', repository],
-    ['notifications', repository + '-notifications'],
-  ].every(([key, name]) => {
-    const ref = images?.[key];
+  return Object.entries(packages).every(([service, suffix]) => {
+    const ref = images[service];
+    const prefix = repository + suffix + '@';
     return (
+      Object.hasOwn(images, service) &&
       typeof ref === 'string' &&
-      ref.startsWith(name + '@') &&
-      /^sha256:[0-9a-f]{64}$/.test(ref.slice(name.length + 1))
+      ref.startsWith(prefix) &&
+      /^sha256:[0-9a-f]{64}$/.test(ref.slice(prefix.length))
     );
   });
 }
 
-export function validateProduction({ api, notifications, grafana }, env) {
+function validateProxy(proxy, traffic, directory, legacy) {
+  const ops = join(directory, 'infrastructure/ops');
+  const required = [
+    ['/etc/nginx/conf.d/default.conf', join(ops, 'nginx.conf')],
+    ['/etc/nginx/taskflow/maintenance.conf', join(ops, 'release/maintenance.conf')],
+    ['/run/taskflow-traffic', traffic],
+  ];
+  if (!legacy) {
+    required.push(
+      ['/etc/nginx/taskflow/web.conf', join(ops, 'web.conf')],
+      ['/etc/nginx/conf.d/web-probe.conf', join(ops, 'release/web-probe.conf')],
+    );
+  }
+  const mounted = required.every(([target, source]) => {
+    const volumes = proxy?.volumes?.filter((v) => v.target === target) ?? [];
+    if (!source || volumes.length !== 1) return false;
+    const [volume] = volumes;
+    return volume.type === 'bind' && volume.read_only && volume.source === source;
+  });
   if (
-    !validImages(env.GITHUB_REPOSITORY, { api: api.image, notifications: notifications.image }) ||
+    !mounted ||
+    !proxy?.ports?.length ||
+    proxy.ports.some(({ target }) => Number(target) !== 443)
+  ) {
+    throw new Error(
+      'Revisa el mantenimiento, los puertos y los montajes de solo lectura del proxy.',
+    );
+  }
+}
+
+function validateWeb(web, proxy) {
+  if (
+    !web.read_only ||
+    web.build ||
+    web.privileged ||
+    web.network_mode ||
+    web.ports?.length ||
+    web.volumes?.length ||
+    web.secrets?.length ||
+    Object.keys(web.environment ?? {}).length ||
+    Object.keys(web.networks ?? {}).join() !== 'edge' ||
+    !web.healthcheck?.test?.length ||
+    web.healthcheck.disable ||
+    !proxy?.depends_on?.web
+  ) {
+    throw new Error('Revisa el aislamiento y la comprobación de salud de Angular.');
+  }
+}
+
+// Only a previously archived 4.6 release may use the two-image layout.
+export function validateProduction(
+  { api, notifications, grafana, web, proxy },
+  env,
+  { legacy = false, directory = process.cwd() } = {},
+) {
+  const images = { api: api.image, notifications: notifications.image };
+  if (!legacy) images.web = web?.image;
+  if (
+    !validImages(env.GITHUB_REPOSITORY, images, { legacy }) ||
     api.image !== env.TASKFLOW_IMAGE ||
-    notifications.image !== env.TASKFLOW_NOTIFICATIONS_IMAGE
+    notifications.image !== env.TASKFLOW_NOTIFICATIONS_IMAGE ||
+    (legacy
+      ? web !== undefined || env.TASKFLOW_WEB_IMAGE !== undefined
+      : web?.image !== env.TASKFLOW_WEB_IMAGE)
   ) {
     throw new Error('La referencia debe incluir el paquete esperado y su digest SHA-256.');
   }
+  validateProxy(proxy, env.TASKFLOW_TRAFFIC_DIR, directory, legacy);
+  if (!legacy) validateWeb(web, proxy);
   for (const service of [api, notifications]) {
     const { TASKFLOW_OTLP_ENDPOINT: endpoint, TASKFLOW_TRACE_SAMPLE_RATE: rate } =
       service.environment;

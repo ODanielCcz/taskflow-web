@@ -36,6 +36,8 @@ const settings = {
   SMTP_USER: 'smtp-user',
   SMTP_PASSWORD: secret(),
   TASKFLOW_LAB_SMTP_PASSWORD: secret(),
+  TASKFLOW_TRAFFIC_DIR: join(temp, 'traffic'),
+  TASKFLOW_WEB_IMAGE: 'ghcr.io/grupo/taskflow-web@sha256:' + 'c'.repeat(64),
 };
 
 function config(files, extra = []) {
@@ -347,9 +349,11 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
 
 test('producción rechaza referencias mutables, imágenes de otros paquetes y secretos compartidos', async () => {
   const { validateProduction } = await import('./validate-production.mjs');
-  const services = config(['stack']);
+  const services = config(['stack', 'web', 'release']);
   const env = {
     GITHUB_REPOSITORY: 'Grupo/TaskFlow',
+    TASKFLOW_WEB_IMAGE: settings.TASKFLOW_WEB_IMAGE,
+    TASKFLOW_TRAFFIC_DIR: settings.TASKFLOW_TRAFFIC_DIR,
     TASKFLOW_HEALTH_URL: 'https://tasks.example.org/actuator/health',
     TASKFLOW_IMAGE: 'ghcr.io/grupo/taskflow@sha256:' + 'a'.repeat(64),
     TASKFLOW_NOTIFICATIONS_IMAGE: 'ghcr.io/grupo/taskflow-notifications@sha256:' + 'b'.repeat(64),
@@ -357,6 +361,70 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   services.api.image = env.TASKFLOW_IMAGE;
   services.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
   assert.equal(validateProduction(services, env), 'tasks.example.org');
+  for (const ref of [
+    undefined,
+    env.TASKFLOW_IMAGE,
+    'ghcr.io/grupo/taskflow-web:main',
+    env.TASKFLOW_WEB_IMAGE.replace('grupo', 'ajeno'),
+  ]) {
+    const altered = structuredClone(services);
+    altered.web.image = ref;
+    assert.throws(() => validateProduction(altered, { ...env, TASKFLOW_WEB_IMAGE: ref }));
+  }
+  assert.throws(() =>
+    validateProduction(services, {
+      ...env,
+      TASKFLOW_WEB_IMAGE: 'ghcr.io/grupo/taskflow-web@sha256:' + 'd'.repeat(64),
+    }),
+  );
+  const backendOnly = config(['stack']);
+  backendOnly.api.image = env.TASKFLOW_IMAGE;
+  backendOnly.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
+  const { TASKFLOW_WEB_IMAGE, ...legacy } = env;
+  assert.throws(() => validateProduction(backendOnly, legacy));
+  assert.throws(() => validateProduction(backendOnly, legacy, { legacy: true }), /mantenimiento/);
+  const gate = ['/etc/nginx/taskflow/maintenance.conf', '/run/taskflow-traffic'];
+  backendOnly.proxy.volumes.push(...services.proxy.volumes.filter((v) => gate.includes(v.target)));
+  assert.equal(validateProduction(backendOnly, legacy, { legacy: true }), 'tasks.example.org');
+  for (const target of [
+    ...gate,
+    '/etc/nginx/conf.d/default.conf',
+    '/etc/nginx/taskflow/web.conf',
+    '/etc/nginx/conf.d/web-probe.conf',
+  ]) {
+    const changed = structuredClone(services);
+    changed.proxy.volumes = changed.proxy.volumes.filter((v) => v.target !== target);
+    assert.throws(() => validateProduction(changed, env), /mantenimiento/);
+    for (const patch of [
+      { source: join(temp, 'elsewhere') },
+      { read_only: false },
+      { type: 'volume' },
+    ]) {
+      const changed = structuredClone(services);
+      Object.assign(
+        changed.proxy.volumes.find((v) => v.target === target),
+        patch,
+      );
+      assert.throws(() => validateProduction(changed, env), /mantenimiento/);
+    }
+  }
+  assert.throws(
+    () => validateProduction(services, { ...env, TASKFLOW_TRAFFIC_DIR: undefined }),
+    /mantenimiento/,
+  );
+  assert.throws(() => validateProduction(services, env, { legacy: true }));
+  for (const option of [
+    { ports: [{ target: 8080 }] },
+    { environment: { SMTP_PASSWORD: 'secret' } },
+    { networks: { edge: {}, services: {} } },
+    { build: { context: '.' } },
+    { volumes: [{ target: '/run/secrets' }] },
+    { read_only: false },
+  ]) {
+    const altered = structuredClone(services);
+    Object.assign(altered.web, option);
+    assert.throws(() => validateProduction(altered, env));
+  }
   assert.equal(
     validateProduction(services, {
       ...env,

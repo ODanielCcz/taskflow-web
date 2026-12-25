@@ -53,7 +53,7 @@ async function close(stack) {
   }
 }
 
-// The caller holds the host lock. Only a complete verified pair may replace the committed one.
+// The caller holds the host lock. Only a fully verified release may replace the committed one.
 export async function changeRelease({ action, store, open, candidate, isolate }) {
   const state = store.read();
   const { current, previous, pending } = state;

@@ -32,7 +32,7 @@ function check(ok) {
     );
 }
 
-function fingerprint(folder) {
+export function configurationFingerprint(folder) {
   const hash = createHash('sha256');
   function add(path) {
     const name = join(folder, path);
@@ -71,10 +71,13 @@ function stageFiles(root, folder, host) {
     }
   }
   copy('compose.stack.yaml');
+  copy('compose.web.yaml');
   copy('compose.release.yaml');
   const ops = 'infrastructure/ops/';
   for (const file of [
     'nginx.conf',
+    'web.conf',
+    'release/web-probe.conf',
     'release/maintenance.conf',
     'prometheus.yml',
     'broker/99-taskflow.conf',
@@ -96,8 +99,9 @@ export function releaseStore(base, repository, accepts = validImages) {
   mkdirSync(history, { recursive: true, mode: 0o700 });
   check(lstatSync(history).isDirectory());
 
-  function inputs({ images, commit, hostname }) {
-    check(shape(images, ['api', 'notifications']) && accepts(repository, images));
+  function inputs({ images, commit, hostname }, legacy = false) {
+    const names = legacy ? ['api', 'notifications'] : ['api', 'notifications', 'web'];
+    check(shape(images, names) && accepts(repository, images, { legacy }));
     check(typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit));
     check(
       typeof hostname === 'string' &&
@@ -106,9 +110,15 @@ export function releaseStore(base, repository, accepts = validImages) {
   }
   function record(item, confirmed) {
     const fields = ['id', 'commit', 'hostname', 'images', 'config'];
+    // Unversioned records from 4.6 are recoverable, never produced by stage().
+    const legacy = item?.format === undefined;
+    if (!legacy) {
+      check(item.format === 2);
+      fields.push('format');
+    }
     if (confirmed) fields.push('schema');
     check(shape(item, fields));
-    inputs(item);
+    inputs(item, legacy);
     check(
       typeof item.id === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(item.id),
     );
@@ -165,12 +175,14 @@ export function releaseStore(base, repository, accepts = validImages) {
     const folder = join(history, id);
     mkdirSync(folder, { mode: 0o700 });
     stageFiles(root, folder, hostname);
-    return { id, commit, hostname, images, config: fingerprint(folder) };
+    return { format: 2, id, commit, hostname, images, config: configurationFingerprint(folder) };
   }
   function directory(item) {
     record(item, Object.hasOwn(item, 'schema'));
     const folder = join(history, item.id);
-    check(fingerprint(folder) === item.config);
+    check(configurationFingerprint(folder) === item.config);
+    const web = lstatSync(join(folder, 'compose.web.yaml'), { throwIfNoEntry: false });
+    check(item.format === 2 ? web?.isFile() : !web);
     return folder;
   }
   return { read, save, stage, directory };

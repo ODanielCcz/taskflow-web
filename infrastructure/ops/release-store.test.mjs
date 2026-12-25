@@ -25,6 +25,7 @@ const candidate = {
   images: {
     api: 'ghcr.io/grupo/equipo@sha256:' + 'a'.repeat(64),
     notifications: 'ghcr.io/grupo/equipo-notifications@sha256:' + 'b'.repeat(64),
+    web: 'ghcr.io/grupo/equipo-web@sha256:' + 'c'.repeat(64),
   },
 };
 const schema = { pairId: randomUUID(), api: '1'.repeat(64), notifications: '2'.repeat(64) };
@@ -45,9 +46,18 @@ test('la configuración archivada incluye solo los montajes de operación y el n
     '.local',
     'compose.release.yaml',
     'compose.stack.yaml',
+    'compose.web.yaml',
     'infrastructure',
   ]);
   assert.deepEqual(readdirSync(join(archive, '.local')), ['blackbox.yaml']);
+  for (const file of ['web.conf', 'release/web-probe.conf']) {
+    assert.equal(
+      readFileSync(join(archive, 'infrastructure/ops', file), 'utf8'),
+      readFileSync(join(root, 'infrastructure/ops', file), 'utf8'),
+    );
+  }
+  assert.equal(staged.format, 2);
+  assert.ok(!existsSync(join(archive, 'frontend')));
   assert.ok(!existsSync(join(archive, 'infrastructure/ops/deploy.sh')));
   assert.ok(!existsSync(join(archive, 'infrastructure/ops/broker/definitions.mjs')));
   const probe = readFileSync(join(archive, '.local/blackbox.yaml'), 'utf8');
@@ -76,6 +86,10 @@ test('rechaza estado dañado, rutas ajenas, imágenes mutables y propiedades ext
   store.save({ ...state, current });
   for (const patch of [
     { id: '../../bad' },
+    { format: 3 },
+    { images: { api: current.images.api, notifications: current.images.notifications } },
+    { images: { ...current.images, web: current.images.api } },
+    { images: { ...current.images, web: 'ghcr.io/grupo/equipo-web:main' } },
     { commit: 'bad' },
     { schema: null },
     { config: 'bad' },
@@ -112,3 +126,36 @@ test(
     assert.throws(() => store.directory(staged));
   },
 );
+
+test('un registro de 4.6 sigue siendo legible pero no se puede publicar una pareja nueva', (t) => {
+  const { store, file } = setup(t);
+  const { api, notifications } = candidate.images;
+  const pair = { api, notifications };
+  const state = store.read();
+  assert.throws(() => store.stage(root, { ...candidate, images: pair }));
+  const { format, ...record } = store.stage(root, candidate);
+  const old = { ...record, images: pair, schema };
+  writeFileSync(file, JSON.stringify({ ...state, current: old }));
+  assert.deepEqual(store.read().current, old);
+  // Removing the web field and format must not turn a three-image archive into 4.6.
+  assert.throws(() => store.directory(old));
+  assert.throws(() => store.save({ ...state, current: { ...old, images: candidate.images } }));
+  assert.throws(() => store.save({ ...state, current: { ...old, format } }));
+  assert.throws(() =>
+    store.save({ ...state, current: { ...old, images: { ...pair, api: 'v1' } } }),
+  );
+});
+
+test('una edición de la ruta privada o del proxy web impide usar la versión archivada', (t) => {
+  const { store } = setup(t);
+  for (const file of [
+    'compose.web.yaml',
+    'infrastructure/ops/web.conf',
+    'infrastructure/ops/release/web-probe.conf',
+  ]) {
+    const item = store.stage(root, candidate);
+    const path = join(store.directory(item), file);
+    writeFileSync(path, 'cambio ajeno');
+    assert.throws(() => store.directory(item));
+  }
+});
