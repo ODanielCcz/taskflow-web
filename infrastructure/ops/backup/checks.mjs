@@ -44,7 +44,7 @@ const tables = {
 };
 
 export function validCounts(name, counts, version) {
-  const versions = name === 'taskflow' ? [16] : [3, 4];
+  const versions = name === 'taskflow' ? [16, 17] : [3, 4];
   return (
     versions.includes(version) &&
     counts &&

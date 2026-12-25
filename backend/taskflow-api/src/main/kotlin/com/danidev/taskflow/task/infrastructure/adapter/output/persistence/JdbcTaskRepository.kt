@@ -7,11 +7,13 @@ import java.security.MessageDigest
 import tools.jackson.databind.json.JsonMapper
 import com.danidev.taskflow.task.application.port.output.Completion
 import com.danidev.taskflow.task.application.port.output.TaskRepository
+import com.danidev.taskflow.task.application.query.Filter
 import com.danidev.taskflow.task.domain.Task
 import com.danidev.taskflow.task.domain.TaskStatus
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -20,13 +22,14 @@ import java.util.UUID
 
 @Repository
 class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
+    private val lists = NamedParameterJdbcTemplate(db)
+
     private companion object {
         val json = JsonMapper()
         const val ACTIVE = """
             SELECT id, owner_id, title, description, status, priority, due_date, category, tags, created_at,
                    project_id, recurrence, recurrence_anchor, version
             FROM tasks WHERE $VISIBLE AND deleted_at IS NULL"""
-        const val ORDER = " ORDER BY created_at DESC, id"
         val mapper = RowMapper<Task> { row, _ ->
             Task.restore(
                 id = row.getObject("id", UUID::class.java),
@@ -46,13 +49,8 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         db.query("$ACTIVE AND id=?", mapper, ownerId, ownerId, id).singleOrNull()
 
     override fun search(ownerId: UUID, status: TaskStatus?, page: Int, size: Int): List<Task> {
-        val offset = page.toLong() * size
-        val pageSql = "$ORDER LIMIT ? OFFSET ?"
-        return if (status == null) {
-            db.query(ACTIVE + pageSql, mapper, ownerId, ownerId, size, offset)
-        } else {
-            db.query("$ACTIVE AND status=?$pageSql", mapper, ownerId, ownerId, status.name, size, offset)
-        }
+        val sql = DashboardSql(ownerId, Filter(status = status, page = page, size = size), trash = false)
+        return lists.query(sql.page(size), sql.params, mapper)
     }
 
     @Transactional

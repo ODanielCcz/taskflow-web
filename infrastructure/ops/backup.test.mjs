@@ -65,7 +65,7 @@ function state(name, version) {
 
 // In-memory boundary for Docker. The CLI still streams real files, checks permissions,
 // computes both digests and decides which operations are safe.
-function lab(project, { empty = false, version = 4 } = {}) {
+function lab(project, { empty = false, version = 4, apiVersion = 17 } = {}) {
   const site = {
     project,
     commands: [],
@@ -83,7 +83,7 @@ function lab(project, { empty = false, version = 4 } = {}) {
     idle: true,
     data: empty
       ? {}
-      : { taskflow: state('taskflow', 16), notifications: state('notifications', version) },
+      : { taskflow: state('taskflow', apiVersion), notifications: state('notifications', version) },
   };
   const ids = { db: 'a'.repeat(64), 'notifications-db': 'b'.repeat(64), broker: 'c'.repeat(64) };
   const locked = new Set();
@@ -181,12 +181,17 @@ test('exige proyecto explícito, nombres válidos y ruta, sin adivinar un destin
     await assert.rejects(cli(args, {}), /Uso/);
 });
 
-for (const version of [3, 4]) {
+for (const [apiVersion, version] of [
+  [16, 3],
+  [16, 4],
+  [17, 3],
+  [17, 4],
+]) {
   test(
-    'copia y restaura V16/V' + version + ' sin publicar datos de las filas',
+    'copia y restaura V' + apiVersion + '/V' + version + ' sin publicar datos de las filas',
     posix,
     async (t) => {
-      const f = await fixture(t, { version });
+      const f = await fixture(t, { version, apiVersion });
       if (version === 3) {
         f.source.data.taskflow.fingerprint = 'a'.repeat(64);
         f.source.data.notifications.fingerprint = 'a'.repeat(64);
@@ -207,6 +212,7 @@ for (const version of [3, 4]) {
       assert.doesNotMatch(raw, /private-record/);
       const manifest = JSON.parse(raw);
       assert.equal(manifest.pairId, fixedPair);
+      assert.equal(manifest.databases.taskflow.version, apiVersion);
       assert.equal(manifest.databases.notifications.version, version);
       assert.equal(
         manifest.databases.notifications.counts['public.notification_receipt_outbox'],

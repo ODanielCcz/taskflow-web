@@ -284,6 +284,16 @@ async function exercise(temp) {
     backup('restore');
     backup('restore', /bases vacías/);
     assert.equal(api(identity), original);
+    assert.equal(
+      api("SELECT title FROM tasks WHERE search_document LIKE '%corte%'"),
+      'Antes del corte',
+    );
+    assert.equal(
+      api(
+        "SELECT indisvalid FROM pg_index WHERE indexrelid='public.tasks_search_document'::regclass",
+      ),
+      't',
+    );
     assert.equal(worker(accepted), first);
     assert.equal(worker(receipts), '1');
     assert.equal(api(events), '2|1');

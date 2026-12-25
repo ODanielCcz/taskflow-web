@@ -10,4 +10,5 @@ class TaskChangedException : TaskApplicationException(
 class TaskAccessDenied : TaskApplicationException("Tu acceso al proyecto no permite esta operación.")
 class ProjectClosed : TaskApplicationException("Restaura el proyecto antes de asignarle tareas.")
 class RequestKeyConflict : TaskApplicationException("Esta clave ya se usó para crear otra tarea.")
+class InvalidTaskCursor : TaskApplicationException("La posición de la lista ya no es válida. Vuelve a cargar las tareas.")
 class InvalidTaskFilter : TaskApplicationException("Revisa el texto y las fechas de búsqueda.")

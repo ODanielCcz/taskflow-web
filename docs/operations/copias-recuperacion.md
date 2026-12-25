@@ -11,7 +11,7 @@ Usa [backup.mjs](../../infrastructure/ops/backup.mjs) para guardar una pareja de
 | RabbitMQ | Las [definiciones de la pila](seguridad-rabbitmq.md) recrean las dos colas de cuórum vacías y sus enlaces. La copia exige que al tomarla ya estén vacías, incluida la cola de errores. |
 | Entorno | Conserva aparte las referencias de las imágenes compatibles, la configuración de Compose, los certificados y los secretos en su almacén protegido. Prepara de nuevo los roles de PostgreSQL y las cuentas del broker al crear el proyecto. |
 
-Quedan fuera los volúmenes de RabbitMQ, la telemetría, el buzón y los registros del proveedor SMTP. La herramienta admite V16 de la API con V3 o V4 de Notificaciones. También en una instalación nueva exige una fila `ready` en cada `taskflow_transfer.pair`, con el mismo UUID y la misma huella de traslado o ambas huellas nulas. Conserva una versión compatible del programa junto con la documentación del formato.
+Quedan fuera los volúmenes de RabbitMQ, la telemetría, el buzón y los registros del proveedor SMTP. La herramienta admite V16 y V17 de la API con V3 o V4 de Notificaciones. Para restaurar V17, instala en el servidor PostgreSQL los archivos de la extensión `pg_trgm` antes de importar la copia. La imagen `postgres:17-bookworm` ya los incluye. También en una instalación nueva exige una fila `ready` en cada `taskflow_transfer.pair`, con el mismo UUID y la misma huella de traslado o ambas huellas nulas. Conserva una versión compatible del programa junto con la documentación del formato.
 
 Los [resultados del ensayo](../fase-4-4.md#verificación-y-ensayo) incluyen una comparación de todas las filas y una entrega después de la restauración.
 

@@ -7,9 +7,8 @@ import com.danidev.taskflow.task.application.exception.TaskNotFoundException
 import org.springframework.jdbc.core.JdbcTemplate
 import java.util.UUID
 
-// Both predicates bind the authenticated UUID twice. Apply them before LIMIT or aggregation.
+// Bind the authenticated UUID twice. Page reads use the same two paths in DashboardSql.
 internal const val VISIBLE = "(owner_id=? OR project_id IN (SELECT project_id FROM project_members WHERE user_id=?))"
-internal const val EDITABLE = "(owner_id=? OR project_id IN (SELECT project_id FROM project_members WHERE user_id=? AND role='EDITOR'))"
 
 internal fun JdbcTemplate.recordActor(actor: UUID) {
     query(

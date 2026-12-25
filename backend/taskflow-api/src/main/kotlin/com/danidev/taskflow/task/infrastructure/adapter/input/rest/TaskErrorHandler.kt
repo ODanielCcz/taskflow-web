@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.infrastructure.adapter.input.rest
 
+import com.danidev.taskflow.task.application.exception.InvalidTaskCursor
 import com.danidev.taskflow.task.application.exception.InvalidTaskFilter
 import com.danidev.taskflow.task.application.exception.TaskAccessDenied
 import com.danidev.taskflow.task.application.exception.ProjectClosed
@@ -34,7 +35,7 @@ class TaskErrorHandler {
     fun conflict(e: RuntimeException): ProblemDetail =
         ProblemDetail.forStatusAndDetail(CONFLICT, e.message.orEmpty())
 
-    @ExceptionHandler(TaskDomainException::class, InvalidTaskFilter::class, InvalidPageException::class)
+    @ExceptionHandler(TaskDomainException::class, InvalidTaskFilter::class, InvalidTaskCursor::class, InvalidPageException::class)
     fun invalid(e: RuntimeException): ProblemDetail =
         ProblemDetail.forStatusAndDetail(BAD_REQUEST, e.message.orEmpty())
 

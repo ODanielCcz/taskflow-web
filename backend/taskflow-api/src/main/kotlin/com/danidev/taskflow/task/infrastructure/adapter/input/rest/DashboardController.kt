@@ -21,7 +21,8 @@ class DashboardController(private val dashboard: Dashboard) {
     fun page(
         @ParameterObject @ModelAttribute filter: Filter,
         @RequestParam(defaultValue = "false") trash: Boolean,
-    ) = dashboard.page(filter, trash)
+        @RequestParam(required = false) cursor: String?,
+    ) = dashboard.page(filter, trash, cursor)
 
     @GetMapping("/stats")
     fun stats(@ParameterObject @ModelAttribute filter: Filter) = dashboard.stats(filter)
