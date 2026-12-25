@@ -44,6 +44,7 @@ export class DeskFocus {
         if (typeof id === 'function') {
           const next = id();
           if (next) this.row(next)?.focus();
+          if (document.activeElement === document.body) focusContent();
         } else this.restore(id, target);
       },
       { injector: this.injector },

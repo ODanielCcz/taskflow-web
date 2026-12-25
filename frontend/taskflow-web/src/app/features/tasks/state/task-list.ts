@@ -16,6 +16,7 @@ export class TaskList {
   private listing?: Listing;
   private revision = 0;
   private lastPage = 0;
+  private refreshing?: Promise<ListChange>;
   private readonly nextPage = signal<{ index: number; cursor?: string | null } | null>(null);
   private readonly fetchingNext = signal(false);
   private readonly counts = signal<Record<string, number>>({});
@@ -68,12 +69,25 @@ export class TaskList {
     this.listing = listing;
     const revision = ++this.revision;
     this.pending.set(!background);
-    this.fetchingNext.set(background && this.more());
+    this.fetchingNext.set(false);
     if (!background) {
       this.lastPage = 0;
       this.nextPage.set(null);
       this.failure.set('');
     }
+    const snapshot = this.read(listing, revision, background);
+    this.refreshing = background ? snapshot : undefined;
+    try {
+      return await snapshot;
+    } finally {
+      if (revision === this.revision) {
+        this.pending.set(false);
+        this.refreshing = undefined;
+      }
+    }
+  }
+
+  private async read(listing: Listing, revision: number, background: boolean): Promise<ListChange> {
     try {
       const [first, stats, calendar] = await Promise.all([
         listing.summaryOnly ? { items: [], hasMore: false } : this.api.page(listing.filter, 0),
@@ -105,20 +119,22 @@ export class TaskList {
     } catch (error) {
       if (!this.accepts(revision) || (background && !(error instanceof PermissionDenied))) return;
       return this.failed(error);
-    } finally {
-      if (revision === this.revision) {
-        this.pending.set(false);
-        this.fetchingNext.set(false);
-      }
     }
   }
 
   async next(): Promise<ListChange> {
-    const next = this.nextPage();
+    let next = this.nextPage();
     if (!this.listing || !next || this.appending() || this.loading() || !this.active()) return;
     const revision = this.revision;
     this.fetchingNext.set(true);
     try {
+      // Preserve the activation while a live update replaces the visible pages and their cursor.
+      if (this.refreshing) {
+        await this.refreshing;
+        const current = this.nextPage();
+        if (!this.accepts(revision) || !current) return;
+        next = current;
+      }
       const batch = await this.api.page(this.listing.filter, next.cursor || next.index);
       if (!this.accepts(revision)) return;
       const merged = new Map([...this.rows(), ...batch.items].map((task) => [task.id, task]));

@@ -229,6 +229,74 @@ test('al continuar una lista el foco alcanza la primera tarea nueva sin perder l
   await expect(panel).toBeVisible();
 });
 
+async function continueDuringRefresh(page: Page, result: 'more' | 'last' | 'empty') {
+  await mockWorkspace(page, []);
+  await page.routeWebSocket('**/api/live', (ws) => ws.onMessage(() => ws.send('ready')));
+  const item = { id: '1', title: 'Preparar', status: 'PENDING', priority: 'NORMAL', tags: [] };
+  const cursors: string[] = [];
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  let reads = 0;
+  await page.route('**/api/tasks/page?*', async (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    if (cursor) {
+      cursors.push(cursor);
+      const next = { ...item, id: '2', title: 'Presentar' };
+      return route.fulfill({ json: { items: [next], hasMore: false } });
+    }
+    // The live channel requests a fresh snapshot when it first connects.
+    const initial = ++reads === 1;
+    if (!initial) await waiting;
+    return route.fulfill({
+      json: {
+        items: initial || result !== 'empty' ? [item] : [],
+        hasMore: initial || result === 'more',
+        nextCursor: initial ? 'antes' : 'nuevo',
+      },
+    });
+  });
+  await loginDemo(page);
+  try {
+    await expect.poll(() => reads).toBe(2);
+    const more = button(page, 'Mostrar más');
+    await expect(more).toBeEnabled();
+    await more.press('Enter');
+    await expect(button(page, 'Cargando…')).toBeFocused();
+    expect(cursors).toEqual([]);
+  } finally {
+    resume();
+  }
+  return cursors;
+}
+
+test('Mostrar más conserva la pulsación de teclado mientras llega una lista actualizada', async ({
+  page,
+}) => {
+  const cursors = await continueDuringRefresh(page, 'more');
+  await expect(button(page, 'Presentar')).toBeFocused();
+  expect(cursors).toEqual(['nuevo']);
+});
+
+test('si otra sesión agota la lista durante la espera, el foco vuelve a la última tarea', async ({
+  page,
+}) => {
+  const cursors = await continueDuringRefresh(page, 'last');
+  await expect(button(page, 'Preparar')).toBeFocused();
+  await expect(button(page, 'Mostrar más')).toHaveCount(0);
+  expect(cursors).toEqual([]);
+});
+
+test('si otra sesión vacía la lista durante la espera, el foco vuelve al encabezado', async ({
+  page,
+}) => {
+  const cursors = await continueDuringRefresh(page, 'empty');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(button(page, 'Preparar')).toHaveCount(0);
+  expect(cursors).toEqual([]);
+});
+
 test('crear, corregir y reintentar desde una ventana baja conserva el foco', async ({ page }) => {
   // Viewport at 200% browser zoom on a 1280 × 720 display.
   await page.setViewportSize({ width: 640, height: 360 });

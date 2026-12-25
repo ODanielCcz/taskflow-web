@@ -425,6 +425,62 @@ it('distingue un error temporal al paginar de la retirada de acceso al proyecto'
   expect(store.error()).toBeTruthy();
 });
 
+it('conserva una sola petición de mostrar más durante la renovación y usa el cursor nuevo', async () => {
+  const { store, page, http } = setup();
+  const stats = '/api/tasks/counters?day=' + today;
+  const loaded = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'antes' });
+  http.expectOne(stats).flush(counters);
+  await loaded;
+
+  const refresh = store.refresh();
+  const current = page({ page: '0' });
+  const currentStats = http.expectOne(stats);
+  expect(store.appending()).toBe(false);
+  const more = store.next();
+  const repeated = store.next();
+  expect(store.appending()).toBe(true);
+  http.expectNone((r) => r.url.includes('/page?'));
+  const updated = { ...first, title: 'Vuelo de ida' };
+  current.flush({ items: [updated], hasMore: true, nextCursor: 'nuevo' });
+  currentStats.flush(counters);
+  await refresh;
+  expect(store.appending()).toBe(true);
+  const second = { ...first, id: '2' };
+  page({ cursor: 'nuevo' }).flush({ items: [second], hasMore: false });
+  await Promise.all([more, repeated]);
+  expect(store.rows()).toEqual([updated, second]);
+  expect(store.appending()).toBe(false);
+  expect(store.more()).toBe(false);
+});
+
+it('cancela la continuación en espera si se cambia de filtro', async () => {
+  const { store, page, http } = setup();
+  const stats = '/api/tasks/counters?day=' + today;
+  const loaded = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [first], hasMore: true, nextCursor: 'antes' });
+  http.expectOne(stats).flush(counters);
+  await loaded;
+  const refresh = store.refresh();
+  const stale = page({ page: '0' });
+  const staleStats = http.expectOne(stats);
+  const more = store.next();
+  expect(store.appending()).toBe(true);
+
+  const filtered = store.load({ today, filter: { q: 'tren' } });
+  const train = { ...first, id: '3', title: 'Tren' };
+  page({ q: 'tren', page: '0' }).flush({ items: [train], hasMore: true, nextCursor: 'tren' });
+  http.expectOne(stats).flush(counters);
+  await filtered;
+  expect(store.appending()).toBe(false);
+
+  stale.flush({ items: [first], hasMore: true, nextCursor: 'obsoleto' });
+  staleStats.flush(counters);
+  await Promise.all([refresh, more]);
+  expect(store.rows()).toEqual([train]);
+  expect(store.more()).toBe(true);
+});
+
 it('renueva todas las páginas visibles con los cursores nuevos sin vaciar la lista', async () => {
   const { store, page, http } = setup();
   const second = { ...first, id: '2' };

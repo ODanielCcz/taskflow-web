@@ -332,11 +332,15 @@ export class Desk {
     void this.store.load(this.request());
   }
   protected nextPage() {
+    if (this.store.appending()) return;
     const request = this.request();
     const start = this.rows().length;
-    void this.focus.after(this.store.next(), () =>
-      this.request() === request ? this.rows()[start]?.id : undefined,
-    );
+    void this.focus.after(this.store.next(), () => {
+      if (this.request() !== request) return;
+      const rows = this.rows();
+      if (rows[start]) return rows[start].id;
+      return this.store.more() ? undefined : rows.at(-1)?.id;
+    });
   }
   private focusPanel() {
     const panel = this.panel()?.nativeElement;
