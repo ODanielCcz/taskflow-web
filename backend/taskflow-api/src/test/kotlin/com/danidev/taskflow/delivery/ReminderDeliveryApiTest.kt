@@ -1,6 +1,7 @@
 package com.danidev.taskflow.delivery
 
 import com.danidev.taskflow.auth.application.port.output.TokenGenerator
+import com.danidev.taskflow.testing.ReminderContract
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -109,6 +110,21 @@ class ReminderDeliveryApiTest {
     private fun status() = db.queryForObject(
         "SELECT email_status FROM task_reminders WHERE id=?", String::class.java, reminder,
     )
+
+    @Test
+    fun `provider honors the worker v1 examples without leaking data after consent changes`() {
+        val contract = ReminderContract(reminder, task, delivery, due)
+        fun checkResponse(expected: String) {
+            val response = request("POST", contract.authorize, contract.request)
+            assertEquals(200, response.statusCode())
+            assertEquals(json.readTree(expected), json.readTree(response.body()))
+        }
+        checkResponse(contract.ready(email))
+        db.update("UPDATE user_preferences SET email_notifications=false WHERE user_id=?", owner)
+        checkResponse(contract.defer)
+        assertEquals(204, request("PUT", contract.receipt, contract.sent).statusCode())
+        checkResponse(contract.stop)
+    }
 
     @Test
     fun `the internal routes require exactly one service key even for an authenticated owner`() {

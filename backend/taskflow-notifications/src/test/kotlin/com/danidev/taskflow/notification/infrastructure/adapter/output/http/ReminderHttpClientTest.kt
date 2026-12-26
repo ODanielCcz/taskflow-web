@@ -3,6 +3,7 @@ package com.danidev.taskflow.notification.infrastructure.adapter.output.http
 import com.danidev.taskflow.notification.application.ReceiptOutcome
 import com.danidev.taskflow.notification.application.port.output.*
 import com.danidev.taskflow.notification.domain.Reservation
+import com.danidev.taskflow.testing.ReminderContract
 import com.danidev.taskflow.testing.TraceRecorder
 import com.danidev.taskflow.transport.tls.InternalTls
 import com.sun.net.httpserver.Headers
@@ -51,6 +52,27 @@ class ReminderHttpClientTest {
     fun close() {
         client.close()
         server.stop(0)
+    }
+
+    @Test
+    fun `worker uses the v1 provider contract for consent changes and receipts`() {
+        val contract = ReminderContract(item.id, item.taskId, item.deliveryId, item.dueAt)
+        reply = contract.ready("ana@example.org")
+        val ready = client.authorize(item) as Authorization.Ready
+        assertEquals("Riego", ready.title)
+        assertEquals("ana@example.org", ready.address)
+        val json = JsonMapper()
+        val first = calls.remove()
+        assertEquals(contract.authorize, first.url)
+        assertEquals(json.readTree(contract.request), json.readTree(first.body))
+        reply = contract.defer
+        assertEquals(Authorization.Defer, client.authorize(item))
+        reply = contract.stop
+        assertEquals(Authorization.Stop, client.authorize(item))
+        status = 204
+        assertEquals(ReceiptOutcome.ACCEPTED, client.send(receipt))
+        assertEquals(contract.receipt, calls.last().url)
+        assertEquals(json.readTree(contract.sent), json.readTree(calls.last().body))
     }
 
     @Test
