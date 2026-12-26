@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { normalize } from 'node:path';
 import { test } from 'node:test';
 import { imageSet, rehearsalOptions } from './lab/release-images.mjs';
 import { checkClosed, checkWeb, startSession } from './lab/release-probe.mjs';
@@ -88,9 +89,9 @@ test('sin bandera compila los tres artefactos locales y retira solo sus propias 
     '/source/backend/taskflow-api',
     '/source/backend/taskflow-notifications',
     '/source/frontend/taskflow-web',
-  ]);
+  ].map(normalize));
   assert.ok(
-    calls.some(({ args }) => args.includes('/source/frontend/taskflow-web/Dockerfile.release')),
+    calls.some(({ args }) => args.includes(normalize('/source/frontend/taskflow-web/Dockerfile.release'))),
   );
   set.cleanup();
   assert.equal(images.size, 0);

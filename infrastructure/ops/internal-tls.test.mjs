@@ -58,10 +58,13 @@ test('el material interno limita las claves por servicio y detecta errores antes
   generate(input);
   assert.ok(privatePart.equals(readFileSync(source('api-key'))));
   installSecurity(input, output, pair);
+  // Compare the installed bytes before and after rejection. PEM sources may end in CRLF.
+  const installed = readFileSync(join(output, 'api-key.pem'));
+  assert.ok(installed.toString().trim() === privatePart.toString().trim());
   // A second valid certificate must never be mistaken for the correct service or key.
   copyFileSync(source('broker-key'), source('api-key'));
   assert.throws(() => installSecurity(input, output, pair), /api/);
-  assert.ok(privatePart.equals(readFileSync(join(output, 'api-key.pem'))));
+  assert.ok(installed.equals(readFileSync(join(output, 'api-key.pem'))));
   copyFileSync(source('broker'), source('api'));
   assert.throws(() => installSecurity(input, output, pair), /api/);
   writeFileSync(source('api-key'), privatePart);
