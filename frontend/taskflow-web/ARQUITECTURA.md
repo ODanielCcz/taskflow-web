@@ -14,6 +14,27 @@ TaskFlow se despliega como una aplicación Angular. Cada funcionalidad reúne su
 
 El adaptador `HttpTasks` implementa cuatro contratos. `useExisting` comparte su instancia en la página. Las sugerencias llevan una señal de cancelación propia para que cancelar la paleta no interrumpa una consulta de lista con el mismo texto. La vista lee las señales públicas y llama a métodos para solicitar cambios. `asReadonly()` oculta `set` y `update`. Los objetos contenidos en una señal se siguen tratando como inmutables por convención.
 
+### Qué se vuelve a consultar
+
+[overviewFor](src/app/features/tasks/application/tasks.ts) define los parámetros de los contadores y del calendario. [TaskList](src/app/features/tasks/state/task-list.ts) distingue un cambio de filtro, una recarga y una sincronización en segundo plano. Solo al filtrar puede conservar los totales que ya están en pantalla y cuyo ámbito coincide. El límite de 15 segundos se cuenta desde la lectura original. Filtrar repetidamente no lo amplía. Cada página tiene sus propios proveedores.
+
+| Acción en calendario | Página | Mes | Contadores |
+| --- | --- | --- | --- |
+| Elegir otro día del mismo mes | Sí | Se conserva | Se conservan |
+| Cambiar el texto, la prioridad o el mes | Sí | Sí | Se conservan |
+| Cambiar etiqueta, proyecto o día local | Sí | Sí | Sí |
+| Recargar o sincronizar tareas | Sí | Sí | Sí |
+
+La tabla describe el caso de una vista vigente. La [caché](src/app/core/query-cache.ts) también puede compartir solicitudes simultáneas. Tras una escritura, un aviso o un cambio de sesión, la siguiente lectura debe respetar la identidad y los permisos actuales. Los controles de [reconciliación](src/app/features/tasks/domain/assignment.ts) impiden que una página atrasada sustituya un detalle más reciente o reabra la edición que se acaba de retirar.
+
+### Componentes y catálogos
+
+[ChoiceField](src/app/shared/ui/molecules/choice-field.ts) combina la etiqueta y el selector. Recibe opciones por valor, conserva la selección al actualizarse el catálogo y permite indicar que ya no está disponible. Cada funcionalidad decide las opciones. El componente compartido desconoce los roles, los proyectos y el transporte HTTP.
+
+[LabelIndex](src/app/features/labels/domain/label.ts) separa las etiquetas por propietario y nombre. [LabelCatalog](src/app/features/labels/state/label-catalog.ts) lo calcula una vez por cambio del catálogo. Lista, tablero, detalle y editor consumen el mismo índice. El campo de etiquetas monta hasta 20 sugerencias y busca dentro de todo el catálogo del propietario correspondiente. El tablero reutiliza el índice de proyectos de la vista.
+
+Consulta las [mediciones y pruebas de regresión](../../docs/architecture/revision-integral.md).
+
 ## Foco y accesibilidad
 
 La ruta proporciona el título de la pestaña. Al activar una página, `App` espera a que Angular la pinte. Si al salir de la página anterior el foco se perdió, `focusContent` lo lleva al primer `h1` del contenido principal. Un cambio de filtro en la misma página conserva el campo activo.

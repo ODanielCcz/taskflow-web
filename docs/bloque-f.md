@@ -2,7 +2,7 @@
 
 **Con un millón de tareas y doce clientes, el p95 de la página profunda pasó de 1.668,3 a 71,1 ms.** En la misma mezcla de lecturas, el servidor local pasó de 17,4 a 173,3 solicitudes por segundo. Al preparar la base desde cero, escribir e indexar el millón de filas tomó más tiempo. Consulta [la comparación](#resultados) y [las series individuales](mediciones-bloque-f.csv).
 
-Desde el [bloque G](bloque-g.md), el ensayo `--upgrade` comprueba también V18 y muestra su duración por separado. Los resultados de esta página corresponden al bloque F con V17.
+El ensayo `--upgrade` comprueba también V18 del [bloque G](bloque-g.md) y V19 de la [revisión integral](architecture/revision-integral.md). Muestra la duración de cada migración por separado. Los resultados de esta página corresponden al bloque F con V17.
 
 ## Qué queremos comprobar
 

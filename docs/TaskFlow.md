@@ -123,6 +123,7 @@ En cada proyecto los scripts de base de datos residen en `src/main/resources/db/
 | V16 | Contexto de la petición guardado junto al evento de salida de Tareas |
 | V17 | Texto de búsqueda calculado, extensión `pg_trgm` e índices del tablero |
 | V18 | Avisos de cambios por destinatario al confirmar las transacciones de la API |
+| V19 | Índice parcial de las tareas activas con proyecto y etiquetas para las consultas compartidas |
 
 La base de Notificaciones tiene su propio historial Flyway. V1 crea la entrada, las entregas y la salida de recibos. V2 importa el estado de V12 si existe una copia verificada. V3 conserva el contexto de la entrega para el trabajador y los recibos. V4 registra la hora de aceptación SMTP y la última decisión de aplazamiento. Consulta [el procedimiento de actualización](fase-3.md#actualizar-desde-v12).
 
@@ -308,7 +309,7 @@ Los clientes JSON que omiten el encabezado web conservan el contrato de renovaci
 
 ### Del listado completo a consultas paginadas
 
-Angular pide 30 tareas por página. `hasMore` indica si hay otro lote y `nextCursor` permite continuar en la posición de la última tarea mostrada. La primera vista descarga hasta 30 filas, incluso si la cuenta tiene miles. Los contadores y el calendario tienen solicitudes independientes.
+Angular pide 30 tareas por página. `hasMore` indica si hay otro lote y `nextCursor` permite continuar en la posición de la última tarea mostrada. La primera vista descarga hasta 30 filas, incluso si la cuenta tiene miles. Los contadores y el calendario tienen solicitudes independientes. Mientras la vista siga abierta, los cambios de filtro aprovechan los totales visibles durante un máximo de 15 segundos desde la consulta original. Cambiar de día dentro del mismo mes requiere solo la página. Cambiar de prioridad recalcula el calendario, y cambiar de proyecto o etiqueta renueva también los contadores. Una sincronización de tareas o de permisos vuelve a pedir los datos.
 
 | Consulta | Finalidad |
 |---|---|
@@ -321,7 +322,7 @@ Angular pide 30 tareas por página. `hasMore` indica si hay otro lote y `nextCur
 
 El caso de uso `Dashboard` obtiene la identidad de `CurrentUser`. `DashboardReader` define las consultas y `JdbcDashboard` las ejecuta. `TaskCursors` permite verificar que la posición corresponde a la cuenta y a los filtros actuales. La base de datos comprueba los permisos en cada lectura. El cliente espera 250 ms al escribir una búsqueda. Ctrl+K puede encontrar una tarea que todavía no está en la lista descargada.
 
-La caché de Angular mantiene hasta 48 entradas por perfil durante 15 segundos. Una respuesta que contenga tareas compartidas solo se utiliza para las peticiones simultáneas. El detalle y los listados de tareas personales sin proyecto pueden reutilizarse entre visitas. La API vuelve a comprobar la membresía con la identidad de cada petición.
+La caché de Angular mantiene hasta 48 entradas por perfil durante 15 segundos. Una respuesta que contenga tareas compartidas solo se utiliza para las peticiones simultáneas. El detalle y los listados de tareas personales sin proyecto pueden reutilizarse entre visitas. La API vuelve a comprobar la membresía con la identidad de cada petición. El [historial](architecture/revision-integral.md) continúa con el identificador de texto `nextBeforeId` de la última respuesta como parámetro `beforeId`. Si una API anterior omite ese valor, la aplicación continúa por número de página.
 
 ## 6. Bloque D
 

@@ -2,6 +2,12 @@
 
 Este procedimiento sirve para una instalación de Docker Compose en **un solo servidor**. El proyecto se llama `taskflow-stack`. Cada cambio interrumpe temporalmente el acceso. Reserva una ventana de mantenimiento. Cada versión incluye el cliente Angular, la API y Notificaciones. Los tres componentes se despliegan y revierten juntos. El servicio depende de ese servidor mientras dure el cambio.
 
+## Antes de actualizar a V19
+
+Prepara una copia verificada de las dos bases y detén las escrituras antes de arrancar la API. [V19](../../backend/taskflow-api/src/main/resources/db/migration/V19__shared_tag_lookup.sql) crea un índice parcial con el `CREATE INDEX` transaccional de Flyway. Mientras se construye, [PostgreSQL bloquea escrituras en la tabla](https://www.postgresql.org/docs/17/sql-createindex.html). El tiempo depende del volumen de `tasks`, del almacenamiento y de otras transacciones. Ensaya primero con una copia representativa.
+
+Confirma que Flyway registró V19 correctamente y que `public.tasks_project_with_tags` figura como válido en `pg_index`. Prueba una cuenta con un proyecto compartido y otra sin acceso. Si el esquema cambió, sigue el procedimiento de recuperación de esta guía. El despliegue comprueba el historial de migraciones incluso cuando la única diferencia es un índice.
+
 ## Elegir una operación
 
 Usa **Actions → TaskFlow → Run workflow** en la rama predeterminada. Los tres caminos comparten el entorno protegido `production`, el grupo de concurrencia `taskflow-production` y un bloqueo `flock` del servidor. Configura la aprobación del entorno y restringe el runner a flujos de confianza de este repositorio.

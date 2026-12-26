@@ -20,6 +20,8 @@ El [bloque H](docs/bloque-h.md) mejora el uso con teclado, lector de pantalla y 
 
 El [bloque I](docs/bloque-i.md) centraliza permisos en Kotlin. Angular usa las capacidades de cada respuesta para mostrar acciones y reaccionar a cambios de acceso. Consulta la [decisión de arquitectura](docs/decisions/001-capacidades-y-adaptadores.md) y los [diagramas](docs/architecture/capacidades-y-dashboard.md).
 
+La [revisión integral](docs/architecture/revision-integral.md) cubre Angular, los dos servicios y la operación. Incluye las mediciones de consultas, los casos de pérdida de acceso y las pruebas de recuperación. Antes de actualizar una instalación con datos, [prepara la migración V19](docs/operations/despliegue-reversion.md#antes-de-actualizar-a-v19).
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
@@ -72,6 +74,7 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run start:web` | Inicia solo Angular y su proxy local. |
 | `npm run build` | Genera ambos JAR y la aplicación Angular de producción. |
 | `npm run build:api` o `npm run build:notifications` | Empaqueta un servicio. |
+| `npm run check` | Ejecuta las cuatro verificaciones siguientes. Necesita Docker, PowerShell 7.2 o superior y las dependencias del cliente instaladas. |
 | `npm run check:dev` | Comprueba puertos, claves y aislamiento de las configuraciones. |
 | `npm run check:backend` | Ejecuta JUnit, ArchUnit, Testcontainers, Detekt, ktlint y JaCoCo y empaqueta los dos JAR. Admite las variantes `check:api` y `check:notifications`. |
 | `npm run check:web` | Comprueba lint, tipos, dependencias, pruebas unitarias, compilación, carga por ruta y PWA. |
@@ -81,10 +84,10 @@ Ejecuta `npm run setup` al obtener el código o cambiar el archivo de bloqueo de
 | `npm run test:restore` | Prueba la copia y la restauración en dos proyectos temporales de Docker en Linux o WSL. |
 | `npm run test:e2e` | Ejecuta recorridos de navegador, colaboración entre cuentas, reconexión y correo en un entorno temporal. |
 | `npm run test:live` | Mide la entrega de cambios, interrumpe el lector compartido y comprueba la recuperación con tres cuentas. |
-| `npm run test:dashboard-load -- 1000000 --upgrade` | Carga un millón de tareas en V16, comprueba la actualización a V18 y mide el tablero. |
+| `npm run test:dashboard-load -- 1000000 --upgrade` | Carga un millón de tareas en V16, comprueba la actualización a V19 y mide el tablero. |
 | `npm run test:recovery` | Ensaya el traslado de V12, reinicios, fallos de RabbitMQ, API y SMTP, cambios de permiso y eventos repetidos. |
 | `npm run test:delivery-load -- 5000` | Mide 200 avisos con dos instancias de Notificaciones. Usa `30000` para el intervalo predeterminado. |
-| `npm test` | Verifica el entorno de desarrollo, ambos servicios y Angular. Ejecuta la integración y el ensayo de recuperación. Las pruebas de operación y carga se ejecutan aparte. |
+| `npm test` | Ejecuta `npm run check`, la integración en navegador y el ensayo de recuperación. Los ensayos de carga, despliegue y restauración completa se ejecutan aparte. |
 
 La integración crea un proyecto de Compose con credenciales y puertos locales temporales. Al terminar retira sus contenedores y volúmenes. Tu entorno de desarrollo puede permanecer encendido.
 
