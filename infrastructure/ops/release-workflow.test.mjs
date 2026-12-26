@@ -74,6 +74,9 @@ test('la imagen Angular se construye una vez desde la compilación probada y pas
     'taskflow-web:local',
     "docker container inspect --format '{{.Image}}' web",
     '/hoy',
+    'Content-Security-Policy:',
+    "script-src 'self';",
+    'Cache-Control: no-cache',
     'sw.js',
     'manifest.webmanifest',
     'cmp',
@@ -125,6 +128,9 @@ test('la prueba conjunta comprueba las tres identidades, Angular y la PWA por HT
     "docker container inspect --format '{{.Image}}'",
     'cmp',
     '/login',
+    'X-Frame-Options: DENY',
+    'Referrer-Policy: no-referrer',
+    'X-Content-Type-Options: nosniff',
     'sw.js',
     'manifest.webmanifest',
     'cmp',
@@ -165,10 +171,15 @@ test('el ensayo y la publicación conservan los IDs probados y los tres digest d
     'images.tar',
     'image-ids.txt',
   );
-  for (const token of ['lab/release.mjs', 'docker image save', 'name: verified-images']) {
+  for (const token of ['docker image save', 'name: verified-images']) {
     assert.equal(condition(step(verify, token)), publishWhen);
   }
   const rehearsal = step(verify, 'lab/release.mjs');
+  assert.equal(
+    condition(rehearsal),
+    branch +
+      " && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none'))",
+  );
   ordered(rehearsal, 'npm run setup', 'lab/release.mjs --verified-images --browser');
   assert.doesNotMatch(rehearsal, /docker build|npm run build/);
   const save = step(verify, 'docker image save');
@@ -237,8 +248,18 @@ test('solo el despliegue manual en la rama principal puede publicar y la recuper
 
 test('la integración exige la comprobación de Windows sin dar acceso a publicación', () => {
   const windows = job('windows');
-  ordered(windows, 'windows-latest', 'environment.test.mjs', 'internal-tls.test.mjs', 'release-lab.test.mjs',
-    'stack-tools.test.mjs', 'gradlew.bat ktlint', 'ArchitectureTest', 'TaskPermissionsTest', 'checks/layers.test.mjs');
+  ordered(
+    windows,
+    'windows-latest',
+    'environment.test.mjs',
+    'internal-tls.test.mjs',
+    'release-lab.test.mjs',
+    'stack-tools.test.mjs',
+    'gradlew.bat ktlint',
+    'ArchitectureTest',
+    'TaskPermissionsTest',
+    'checks/layers.test.mjs',
+  );
   assert.doesNotMatch(windows, /packages: write|secrets\.|docker (?:push|login)/);
   assert.match(job('integration'), /needs: \[web, verify, windows\]/);
 });

@@ -143,7 +143,11 @@ jobs:
           done | cmp - image-ids.txt
           url=https://localhost:8443
           request=(curl --noproxy '*' --cacert .local/tls/cert.pem -fsS --max-time 5)
-          "${request[@]}" --retry 10 --retry-delay 1 --retry-all-errors "$url/login" -o "$RUNNER_TEMP/login.html"
+          "${request[@]}" --retry 10 --retry-delay 1 --retry-all-errors "$url/login" -o "$RUNNER_TEMP/login.html" -D "$RUNNER_TEMP/login.headers"
+          grep -Fiq 'X-Frame-Options: DENY' "$RUNNER_TEMP/login.headers"
+          grep -Fiq 'Referrer-Policy: no-referrer' "$RUNNER_TEMP/login.headers"
+          grep -Fiq 'X-Content-Type-Options: nosniff' "$RUNNER_TEMP/login.headers"
+          grep -Fi 'Content-Security-Policy:' "$RUNNER_TEMP/login.headers" | grep -Fq "script-src 'self';"
           grep -q '<app-root' "$RUNNER_TEMP/login.html"
           for file in public/sw.js public/offline.js public/offline.html src/pwa/drafts.js public/manifest.webmanifest public/icons/taskflow.svg public/icons/taskflow-{192,512}.png; do
             asset=${file#public/}
@@ -156,8 +160,8 @@ jobs:
       - name: Medir el dashboard con los dos servicios y datos temporales
         shell: pwsh
         run: ./infrastructure/ops/Test-Load.ps1
-      - name: Comprobar en el navegador la actualización y la reversión antes de publicar
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      - name: Ensayar en el navegador la actualización y la reversión en un entorno temporal
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.recovery == 'none'))
         run: |
           set -euo pipefail
           npm run setup
