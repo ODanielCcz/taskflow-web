@@ -18,6 +18,8 @@ El [bloque G](docs/bloque-g.md) actualiza tareas, proyectos, permisos e historia
 
 El [bloque H](docs/bloque-h.md) mejora el uso con teclado, lector de pantalla y tacto. Para probarlo, pulsa **Tab** hasta **Saltar al contenido**, abre la paleta con **Ctrl + K** y elige **Calendario**. Las flechas recorren las fechas. **Enter** elige un día.
 
+El [bloque I](docs/bloque-i.md) centraliza permisos en Kotlin. Angular usa las capacidades de cada respuesta para mostrar acciones y reaccionar a cambios de acceso. Consulta la [decisión de arquitectura](docs/decisions/001-capacidades-y-adaptadores.md) y los [diagramas](docs/architecture/capacidades-y-dashboard.md).
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.
