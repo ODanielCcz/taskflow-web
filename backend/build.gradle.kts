@@ -57,7 +57,11 @@ subprojects {
         ktlintCli("com.pinterest.ktlint:ktlint-cli:1.7.1:all") { isTransitive = false }
     }
 
-    tasks.withType<Test> { useJUnitPlatform() }
+    tasks.withType<Test> {
+        useJUnitPlatform()
+        // Keep the test JWT fixture independent of credentials inherited from the developer shell.
+        setEnvironment(environment.filterKeys { !it.equals("TASKFLOW_JWT_SECRET", ignoreCase = true) })
+    }
     extensions.configure<JacocoPluginExtension> { toolVersion = "0.8.13" }
     tasks.named<JacocoReport>("jacocoTestReport") {
         dependsOn("test")
@@ -86,7 +90,8 @@ subprojects {
     tasks.register<JavaExec>("ktlint") {
         classpath = ktlintCli
         mainClass.set("com.pinterest.ktlint.Main")
-        args("src/**/*.kt", "../transport/kotlin/**/*.kt", "../test-support/kotlin/**/*.kt")
+        workingDir(rootProject.projectDir)
+        args("${project.name}/src/**/*.kt", "transport/kotlin/**/*.kt", "test-support/kotlin/**/*.kt")
     }
     tasks.named("check") {
         dependsOn("jacocoTestCoverageVerification", "detekt", "ktlint")
