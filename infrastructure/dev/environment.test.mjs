@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import {
+  javaExecutable,
   apiEnvironment,
   notificationsEnvironment,
   developmentSettings,
@@ -256,4 +259,13 @@ test('la configuración OTLP no bloquea el frontend ni el apagado de Docker', ()
     assert.equal(settings.TASKFLOW_WEB_PORT, '4200');
     assert.ok(!settings.TASKFLOW_TRACE_SAMPLE_RATE);
   }
+});
+
+test('Windows resuelve la JVM real del JDK activo para detener el proceso correcto', () => {
+  const executable = javaExecutable();
+  if (process.platform !== 'win32') return assert.equal(executable, 'java');
+  assert.ok(isAbsolute(executable));
+  assert.ok(existsSync(executable));
+  assert.match(executable, /[\\/]bin[\\/]java\.exe$/i);
+  assert.doesNotMatch(executable, /[\\/]javapath[\\/]/i);
 });

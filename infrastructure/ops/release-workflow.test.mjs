@@ -234,3 +234,11 @@ test('solo el despliegue manual en la rama principal puede publicar y la recuper
     /needs:|secrets\.|docker (?:login|push|pull|build)|packages:|verified-images/,
   );
 });
+
+test('la integración exige la comprobación de Windows sin dar acceso a publicación', () => {
+  const windows = job('windows');
+  ordered(windows, 'windows-latest', 'environment.test.mjs', 'internal-tls.test.mjs', 'release-lab.test.mjs',
+    'gradlew.bat ktlint', 'ArchitectureTest', 'TaskPermissionsTest', 'checks/layers.test.mjs');
+  assert.doesNotMatch(windows, /packages: write|secrets\.|docker (?:push|login)/);
+  assert.match(job('integration'), /needs: \[web, verify, windows\]/);
+});
