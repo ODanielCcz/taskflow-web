@@ -5,6 +5,7 @@ import { extname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
+import { observePolicy } from './policy.mjs';
 
 const expect = playwrightExpect.configure({ timeout: 15000 });
 
@@ -21,7 +22,7 @@ const mime = {
 
 // Un servidor HTTP real permite que el service worker controle la navegación.
 // Las respuestas de la API se simulan exclusivamente en este servidor de prueba.
-function serve(state) {
+function serve(state, policy) {
   return createServer(async (request, response) => {
     const path = new URL(request.url, 'http://127.0.0.1').pathname;
     response.setHeader('Cache-Control', 'no-store');
@@ -61,6 +62,7 @@ function serve(state) {
     }
     const file = resolve(root, extname(path) ? '.' + path : 'index.html');
     if (!file.startsWith(root)) return response.writeHead(404).end();
+    response.setHeader('Content-Security-Policy', policy);
     try {
       response.setHeader('Content-Type', mime[extname(file)] ?? 'application/octet-stream');
       response.end(await readFile(file));
@@ -70,10 +72,34 @@ function serve(state) {
   });
 }
 
-test('instalación, recarga sin red, reintento idempotente y cambio de cuenta', async (t) => {
-  await readFile(root + 'index.html');
+async function browserPolicy() {
+  const nginx = await readFile(new URL('../nginx.conf', import.meta.url), 'utf8');
+  const policy = nginx.match(/add_header\s+Content-Security-Policy\s+"([^"]+)"\s+always;/i)?.[1];
+  assert.ok(policy, 'El sitio necesita una política CSP para los documentos de producción');
+  return policy;
+}
+
+test('el HTML compilado funciona con scripts externos del propio origen', async () => {
+  for (const name of ['index.html', 'offline.html']) {
+    const html = await readFile(root + name, 'utf8');
+    assert.equal(/<script\b(?![^>]*\bsrc=)|\son\w+\s*=/i.test(html), false, name);
+  }
+  const directives = (await browserPolicy()).split(';').map((rule) => rule.trim());
+  for (const rule of [
+    "default-src 'none'",
+    "script-src 'self'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "worker-src 'self'",
+  ]) {
+    assert.ok(directives.includes(rule), rule);
+  }
+});
+
+async function openBrowser(t) {
   const state = { user: 'Ana', posts: [], unavailable: false };
-  const server = serve(state);
+  const server = serve(state, await browserPolicy());
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => {
     server.closeAllConnections();
@@ -91,6 +117,46 @@ test('instalación, recarga sin red, reintento idempotente y cambio de cuenta', 
   page.setDefaultTimeout(45000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await observePolicy(page, (directive) => errors.push(directive));
+  return { context, page, state, errors };
+}
+
+test('una actualización renueva los documentos sin conexión y conserva el borrador local', async (t) => {
+  const { page, errors } = await openBrowser(t);
+  // Set up the former public cache before allowing the new service worker to activate.
+  await page.route('**/previous', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Anterior</title>' }),
+  );
+  await page.goto('/previous');
+  const previous = 'taskflow-offline-v3';
+  const draftId = await page.evaluate(async (version) => {
+    const old = await caches.open(version);
+    await old.put('/offline.html', new Response('Anterior'));
+    const drafts = await import('/drafts.js');
+    localStorage.setItem(drafts.sessionKey, 'original');
+    drafts.bindDrafts('original', 'Ana');
+    const id = drafts.enqueue('original', 'Revisar calendario');
+    await navigator.serviceWorker.register('/sw.js');
+    return id;
+  }, previous);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const result = await page.evaluate(async () => {
+    const drafts = await import('/drafts.js');
+    const offline = await caches.match('/offline.html');
+    return {
+      names: await caches.keys(),
+      policy: offline?.headers.get('Content-Security-Policy'),
+      pending: drafts.listDrafts('original'),
+    };
+  });
+  assert.ok(!result.names.includes(previous));
+  assert.equal(result.policy, await browserPolicy());
+  assert.deepEqual(result.pending, [{ id: draftId, title: 'Revisar calendario' }]);
+  assert.deepEqual(errors, []);
+});
+
+test('instalación, recarga sin red, reintento idempotente y cambio de cuenta', async (t) => {
+  const { context, page, state, errors } = await openBrowser(t);
   const capture = async (title) => {
     await page.getByLabel('Nuevo borrador').fill(title);
     await page.getByRole('button', { name: 'Guardar sin conexión' }).click();

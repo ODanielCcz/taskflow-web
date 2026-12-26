@@ -1,6 +1,7 @@
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID, X509Certificate } from 'node:crypto';
+import { observePolicy } from './policy.mjs';
 
 // Use one browser context across the six changes. Trust only the disposable proxy's
 // public key in addition to the platform trust store. No external URL or user profile.
@@ -17,14 +18,16 @@ export async function observeRelease(port, certificate) {
   try {
     const page = await browser.newPage({ baseURL, locale: 'es-MX' });
     page.setDefaultTimeout(15_000);
-    return observePage(page, baseURL, () => browser.close());
+    const policyErrors = [];
+    await observePolicy(page, (directive) => policyErrors.push(directive));
+    return observePage(page, baseURL, () => browser.close(), policyErrors);
   } catch (error) {
     await browser.close();
     throw error;
   }
 }
 
-function observePage(page, baseURL, close) {
+function observePage(page, baseURL, close, policyErrors) {
   const credentials = { email: 'qa-' + randomUUID() + '@example.org', password: randomUUID() };
   const title = 'Prueba de versión ' + randomUUID().slice(0, 8);
   const button = (name) => page.getByRole('button', { name, exact: true });
@@ -80,6 +83,7 @@ function observePage(page, baseURL, close) {
     assert.ok(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Strict');
     assert.ok(cookie.value && cookie.value !== previous);
     assert.equal(pageErrors, 0);
+    assert.deepEqual(policyErrors, []);
     console.log(
       'Chromium · versión ' +
         version +

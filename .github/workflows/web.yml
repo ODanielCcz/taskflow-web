@@ -30,7 +30,9 @@ jobs:
           docker container inspect --format '{{.Image}}' web > "$RUNNER_TEMP/web.id"
           url=http://127.0.0.1:8088
           browser=dist/taskflow-web/browser
-          curl --noproxy '*' -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 "$url/hoy" -o "$RUNNER_TEMP/hoy.html"
+          curl --noproxy '*' -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 "$url/hoy" -o "$RUNNER_TEMP/hoy.html" -D "$RUNNER_TEMP/hoy.headers"
+          grep -Fi 'Content-Security-Policy:' "$RUNNER_TEMP/hoy.headers" | grep -Fq "script-src 'self';"
+          grep -Fiq 'Cache-Control: no-cache' "$RUNNER_TEMP/hoy.headers"
           grep -q '<app-root' "$RUNNER_TEMP/hoy.html"
           cd "$browser"
           cmp "$RUNNER_TEMP/hoy.html" index.html
