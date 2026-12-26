@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   apiEnvironment,
+  javaExecutable,
   notificationsEnvironment,
   services,
   systemEnvironment,
@@ -99,10 +100,10 @@ async function run() {
     // Chromium creates multiple accounts from one loopback address in under a minute.
     ...(test && { TASKFLOW_AUTH_LIMIT: '120' }),
   };
-  const java = launch(api, 'java', ['-jar', 'build/libs/taskflow.jar'], javaEnv);
+  const java = launch(api, javaExecutable(), ['-jar', 'build/libs/taskflow.jar'], javaEnv);
   const worker = launch(
     notifications,
-    'java',
+    javaExecutable(),
     ['-jar', 'build/libs/taskflow-notifications.jar'],
     notificationsEnvironment(config, apiPort, notificationsPort, { isolated: test }),
   );

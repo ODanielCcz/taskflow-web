@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   apiEnvironment,
+  javaExecutable,
   notificationsEnvironment,
   services,
   testSettings,
@@ -66,7 +67,7 @@ export async function isolatedLab(exercise, { beforeMigration = false } = {}) {
         ? apiEnvironment(config, stack.apiPort, { isolated: true })
         : notificationsEnvironment(config, stack.apiPort, port, { isolated: true });
       const java = spawn(
-        'java',
+        javaExecutable(),
         ['-jar', api ? 'build/libs/taskflow.jar' : 'build/libs/taskflow-notifications.jar'],
         {
           cwd: new URL(

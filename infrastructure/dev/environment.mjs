@@ -1,8 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { databaseCommands, transferNotifications } from './transfer.mjs';
 
@@ -126,6 +127,20 @@ export async function testSettings() {
   } finally {
     await Promise.all(sockets.map((socket) => new Promise((resolve) => socket.close(resolve))));
   }
+}
+
+// Oracle javapath on Windows can launch a second JVM that survives child.kill().
+// Resolve the runtime selected by PATH and manage the actual server process.
+export function javaExecutable() {
+  if (process.platform !== 'win32') return 'java';
+  const probe = spawnSync('java', ['-XshowSettings:properties', '-version'], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  const home = probe.stderr?.match(/^\s*java\.home = (.+)$/m)?.[1].trim();
+  if (probe.status !== 0 || !home || !existsSync(join(home, 'bin', 'java.exe')))
+    throw new Error('No se encontró el ejecutable del JDK activo en Windows.');
+  return join(home, 'bin', 'java.exe');
 }
 
 export function systemEnvironment() {
