@@ -10,10 +10,10 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { DatePicker } from '@shared/ui/molecules/date-picker';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { ProjectSelect } from '../molecules/project-select';
-import { TagField } from '../molecules/tag-field';
+import { TagField, tagNames } from '../molecules/tag-field';
 import { Draft, Priority, Recurrence, Task } from '../../domain/task';
 import { levels, priorities } from '../priorities';
 
@@ -114,7 +114,7 @@ export class Editor {
   protected readonly levels = levels;
   readonly task = input<Task>();
   readonly projects = input<readonly Project[]>([]);
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   readonly initialProjectId = input('');
   readonly initialTag = input('');
   readonly date = input('');
@@ -174,10 +174,7 @@ export class Editor {
       recurrence: data.recurrence || null,
       dueDate: data.dueDate || null,
       category: data.category.trim() || null,
-      tags: data.tags
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean),
+      tags: tagNames(data.tags),
     });
   }
 }

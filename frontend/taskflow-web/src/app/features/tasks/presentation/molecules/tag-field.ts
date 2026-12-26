@@ -1,7 +1,16 @@
 import { Component, computed, input, model } from '@angular/core';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 
 let fieldId = 0;
+const maxSuggestions = 20;
+
+export function tagNames(value: string) {
+  return value
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
 @Component({
   selector: 'app-tag-field',
   template: `
@@ -23,9 +32,9 @@ let fieldId = 0;
         <option [value]="option"></option>
       }
     </datalist>
-    @if (catalog().length) {
+    @if (badges().length) {
       <div role="group" aria-label="Etiquetas disponibles" class="flex flex-wrap gap-1 mt-2">
-        @for (label of catalog().slice(0, 8); track label.id) {
+        @for (label of badges(); track label.id) {
           <button
             type="button"
             class="badge"
@@ -70,40 +79,35 @@ let fieldId = 0;
   `,
 })
 export class TagField {
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   readonly ownerId = input<string | null>();
   readonly value = model('');
   readonly disabled = input(false);
   protected readonly listId = 'tf-tags-' + ++fieldId;
-  protected readonly catalog = computed(() =>
-    this.labels().filter((label) =>
-      this.ownerId() ? label.ownerId === this.ownerId() : label.mine,
-    ),
-  );
-  protected readonly tokens = computed(() =>
-    this.value()
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean),
-  );
-  private readonly fragment = computed(() => this.value().split(',').at(-1)?.trim() ?? '');
-  protected readonly suggestions = computed(() =>
-    this.catalog()
-      .filter((label) => !this.tokens().includes(label.name) && this.match(label.name))
-      .map((label) => this.complete(label.name)),
-  );
+  private readonly catalog = computed(() => this.labels().forOwner(this.ownerId()));
+  protected readonly badges = computed(() => Array.from(this.catalog().values()).slice(0, 8));
+  protected readonly tokens = computed(() => tagNames(this.value()));
+  private readonly fragment = computed(() => {
+    const text = this.value();
+    return text.slice(text.lastIndexOf(',') + 1).trim();
+  });
+  protected readonly suggestions = computed(() => {
+    const results: string[] = [];
+    const selected = new Set(this.tokens());
+    for (const name of this.catalog().keys()) {
+      if (selected.has(name) || !this.match(name)) continue;
+      results.push(this.complete(name));
+      if (results.length === maxSuggestions) break;
+    }
+    return results;
+  });
 
   private match(name: string) {
     return name.toLocaleLowerCase('es').startsWith(this.fragment().toLocaleLowerCase('es'));
   }
   private complete(name: string) {
     const prefix = this.tokens().slice();
-    if (
-      this.fragment() &&
-      this.match(name) &&
-      !this.catalog().some((l) => l.name === this.fragment())
-    )
-      prefix.pop();
+    if (this.fragment() && this.match(name) && !this.catalog().has(this.fragment())) prefix.pop();
     return [...prefix, name].join(', ');
   }
   protected toggle(name: string) {

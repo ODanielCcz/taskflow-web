@@ -13,7 +13,7 @@ export class ProjectCatalog {
   readonly loading = this.projectList.loading;
   readonly hasSnapshot = computed(() => this.projectList.data() !== null);
   readonly ready = computed(() => this.hasSnapshot() && !this.loading() && !this.catalogError());
-  private readonly byId = computed(
+  readonly byId = computed<ReadonlyMap<string, Project>>(
     () => new Map(this.projects().map((project) => [project.id, project])),
   );
 

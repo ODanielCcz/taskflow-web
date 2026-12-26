@@ -3,7 +3,7 @@ import { injectSessionCheck } from '@core/session';
 import { message, Ui } from '@core/ui';
 import { PermissionDenied } from '@core/permission-denied';
 import type { Project } from '@features/projects/domain/project';
-import { canEdit } from '../domain/assignment';
+import { canEdit, reconcileTask } from '../domain/assignment';
 import { Draft, Item, Priority, Task } from '../domain/task';
 import { Listing, TaskConflict, TaskWriter, Subtasks } from '../application/tasks';
 import { ListChange, TaskList } from './task-list';
@@ -60,7 +60,7 @@ export class TaskStore {
   readonly current = computed(() => {
     const detail = this.selection.preview();
     const row = this.rows().find((task) => task.id === this.selected());
-    return detail && !canEdit(detail) ? detail : (row ?? detail);
+    return row && detail ? reconcileTask(row, detail) : (row ?? detail);
   });
 
   dismissDateUndo() {
@@ -71,9 +71,14 @@ export class TaskStore {
     if (this.active()) this.search.lookup(this.list.inTrash ? '' : value);
   }
 
-  async load(listing?: Listing) {
+  async load(listing?: Listing, mode: 'reload' | 'filter' = 'reload') {
     if (listing?.filter.trash) this.search.cancel();
-    this.applyListChange(await this.list.load(listing));
+    const previous = this.selection.preview();
+    const change = await this.list.load(listing, mode);
+    const detail = this.selection.preview();
+    // A panel opened during this request may already have a newer version or fewer rights.
+    if (change === 'replaced' && detail && detail !== previous) this.list.applyDetail(detail);
+    this.applyListChange(change);
   }
 
   async next() {
@@ -86,12 +91,16 @@ export class TaskStore {
     const previous = this.unavailable();
     const selected = this.selected() ?? editor?.id;
     const details = selected ? this.select(selected, this.current() ?? editor, true) : undefined;
-    const change = await this.list.load(undefined, true);
+    const change = await this.list.load(undefined, 'background');
     if (change === 'revoked') this.applyListChange(change, true);
     // A denial from the detail request takes precedence over a slower list snapshot.
     const denied = this.unavailable();
     if (change === 'replaced' && denied && denied !== previous) this.list.remove(denied.id);
     await details;
+    const detail = this.selection.preview();
+    if (change === 'replaced' && detail && detail.id === selected && this.active()) {
+      this.list.applyDetail(detail);
+    }
   }
 
   enforceAccess(projects: readonly Project[]) {
@@ -101,8 +110,7 @@ export class TaskStore {
     const selected = this.current();
     if (selected?.projectId && !access.has(selected.projectId))
       this.clearUnavailable(selected.id, true);
-    else if (selected && canEdit(selected) && !canWrite(selected.projectId))
-      this.selection.readOnly();
+    this.selection.enforceAccess(access);
     this.search.enforceAccess(access);
     this.list.enforceAccess(access);
     if (!canWrite(this.dateUndo()?.projectId)) this.dismissDateUndo();
@@ -124,7 +132,8 @@ export class TaskStore {
     if (!this.active()) return;
     if (!id) return this.selection.clear();
     try {
-      await this.selection.open(id, preview, background);
+      const detail = await this.selection.open(id, preview, background);
+      if (detail) this.list.applyDetail(detail);
     } catch (error) {
       if (!(error instanceof PermissionDenied)) throw error;
       if (!this.active() || this.selected() !== id) return;
@@ -191,8 +200,18 @@ export class TaskStore {
     this.creation.reset();
   }
 
+  private knownTask(id: string) {
+    return this.selected() === id ? this.current() : this.rows().find((row) => row.id === id);
+  }
+
+  private writable(task: Task) {
+    const latest = this.knownTask(task.id);
+    if (!latest && this.unavailable()?.id === task.id) return false;
+    return canEdit(task) && (!latest || canEdit(latest));
+  }
+
   save(draft: Draft, original?: Task, reportError?: (text: string) => void) {
-    if (original && !canEdit(original)) return Promise.resolve(false);
+    if (original && !this.writable(original)) return Promise.resolve(false);
     return this.run(
       original?.id,
       () => (original ? this.api.edit(original, draft) : this.creation.execute(draft)),
@@ -203,7 +222,8 @@ export class TaskStore {
 
   async reschedule(task: Task, destination: string) {
     const version = task.version;
-    if (!version || !canEdit(task) || task.dueDate === destination || !destination) return false;
+    if (!version || !this.writable(task) || task.dueDate === destination || !destination)
+      return false;
     return this.run(task.id, () => this.api.reschedule(task.id, destination, version), '', {
       refresh: () => {
         this.lastMove.set({
@@ -230,7 +250,7 @@ export class TaskStore {
   }
 
   async move(task: Task, priority: Priority) {
-    if (!canEdit(task) || task.priority === priority || this.busy() || !this.active()) return;
+    if (!this.writable(task) || task.priority === priority || this.busy() || !this.active()) return;
     const rollback = this.list.previewPriority(task, priority);
     const saved = await this.run(
       task.id,
@@ -241,10 +261,8 @@ export class TaskStore {
   }
 
   async change(id: string, action: 'complete' | 'trash' | 'restore') {
-    const task =
-      this.rows().find((row) => row.id === id) ??
-      (this.selected() === id ? this.current() : undefined);
-    if (task && !canEdit(task)) return;
+    const task = this.knownTask(id);
+    if (task ? !canEdit(task) : this.unavailable()?.id === id) return;
     const feedback = {
       complete: task?.recurrence ? 'Tarea completada. Serie actualizada.' : 'Tarea completada',
       trash: task ? '' : 'En la papelera',
@@ -268,8 +286,8 @@ export class TaskStore {
     return this.updateSubtasks(id, () => this.subtasks.remove(id, itemId));
   }
   private updateSubtasks(id: string, action: () => Promise<unknown>) {
-    const current = this.current();
-    if (current?.id === id && !canEdit(current)) return Promise.resolve(false);
+    const task = this.knownTask(id);
+    if (task && !canEdit(task)) return Promise.resolve(false);
     return this.run(id, action, 'Subtareas actualizadas', {
       refresh: async () => {
         if (this.selected() === id) await this.select(id);

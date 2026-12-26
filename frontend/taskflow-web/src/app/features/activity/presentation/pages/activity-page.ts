@@ -18,6 +18,8 @@ import { Router, RouterLink } from '@angular/router';
 import { LucideRefreshCw } from '@lucide/angular';
 import { LiveUpdates } from '@core/live';
 import { LocalCalendar } from '@shared/local-calendar';
+import { ChoiceField } from '@shared/ui/molecules/choice-field';
+import { projectOptions } from '@features/projects/presentation/project-options';
 import { LoadingState } from '@shared/ui/molecules/loading-state';
 import { Shell } from '@shared/ui/templates/shell';
 import { Activity } from '../../domain/activity';
@@ -29,11 +31,11 @@ import { ProjectCatalog } from '@features/projects/state/project-catalog';
 
 @Component({
   selector: 'app-activity-page',
-  imports: [Shell, RouterLink, LoadingState, LucideRefreshCw],
+  imports: [Shell, RouterLink, LoadingState, LucideRefreshCw, ChoiceField],
   providers: activityProviders,
   templateUrl: './activity-page.html',
   styles: `
-    select {
+    app-choice-field {
       width: min(17rem, 100%);
       min-width: 0;
     }
@@ -80,6 +82,7 @@ export class ActivityPage implements OnInit {
   protected readonly calendar = inject(LocalCalendar);
   protected readonly history = inject(ActivityStore);
   protected readonly catalog = inject(ProjectCatalog);
+  protected readonly projects = computed(() => projectOptions(this.catalog.projects()));
   protected readonly entries = computed(() => {
     const items = this.history.items();
     // A late history response must not restore a project removed from the latest catalog.
@@ -95,6 +98,7 @@ export class ActivityPage implements OnInit {
   private readonly injector = inject(Injector);
   private readonly view = inject(DestroyRef);
   private readonly filterControl = viewChild<ElementRef<HTMLElement>>('filter');
+  private readonly projectFilter = viewChild(ChoiceField);
   private readonly rows = viewChildren<ElementRef<HTMLLIElement>>('entryRow');
   private readonly retry = viewChild<ElementRef<HTMLButtonElement>>('retry');
   private readonly refreshButton =
@@ -116,7 +120,8 @@ export class ActivityPage implements OnInit {
     afterRenderEffect(() => {
       this.filter();
       if (!initial && document.activeElement === document.body) {
-        this.filterControl()?.nativeElement.focus();
+        const target = this.filterControl()?.nativeElement ?? this.projectFilter();
+        target?.focus();
       }
       initial = false;
     });

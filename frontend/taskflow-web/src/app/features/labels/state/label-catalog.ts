@@ -2,7 +2,7 @@ import { computed, inject, Injectable } from '@angular/core';
 import { Session } from '@core/session';
 import { LatestQuery } from '@core/state/requests';
 import { LabelReader } from '../application/labels';
-import type { Label } from '../domain/label';
+import { Label, LabelIndex } from '../domain/label';
 
 @Injectable()
 export class LabelCatalog {
@@ -12,6 +12,7 @@ export class LabelCatalog {
   readonly catalogError = this.labelList.error;
   readonly loading = this.labelList.loading;
   readonly labels = computed(() => this.labelList.data() ?? []);
+  readonly index = computed(() => new LabelIndex(this.labels()));
   readonly labelsForFilter = computed(() =>
     [...new Set(this.labels().map((label) => label.name))].sort((a, b) => a.localeCompare(b, 'es')),
   );

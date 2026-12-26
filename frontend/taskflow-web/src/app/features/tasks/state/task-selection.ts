@@ -2,7 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { message, Ui } from '@core/ui';
 import { PermissionDenied } from '@core/permission-denied';
-import { readOnly } from '../domain/assignment';
+import { AccessSnapshot, restrictTask } from '../domain/assignment';
 import { Item, Task } from '../domain/task';
 import { Subtasks } from '../application/tasks';
 
@@ -12,6 +12,7 @@ export class TaskSelection {
   private readonly active = injectSessionCheck();
   private readonly ui = inject(Ui);
   private revision = 0;
+  private access?: AccessSnapshot;
   private readonly id = signal<string | null>(null);
   private readonly suggestion = signal<Task | undefined>(undefined);
   private readonly subtasks = signal<Item[]>([]);
@@ -35,12 +36,20 @@ export class TaskSelection {
     this.subtasks.set([]);
   }
 
-  readOnly() {
-    this.suggestion.update((task) => (task ? readOnly(task) : task));
+  enforceAccess(access: AccessSnapshot) {
+    this.access = access;
+    this.suggestion.update((task) => task && restrictTask(task, access));
   }
 
-  async open(id: string, preview?: Task, background = false) {
+  private permitted(task: Task) {
+    const current = this.access ? restrictTask(task, this.access) : task;
+    if (!current) throw new PermissionDenied('El proyecto ya no está disponible.');
+    return current;
+  }
+
+  async open(id: string, preview?: Task, background = false): Promise<Task | undefined> {
     if (!this.active()) return;
+    this.access = undefined;
     if (id !== this.id() || preview) this.suggestion.set(preview);
     const current = ++this.revision;
     this.id.set(id);
@@ -49,8 +58,10 @@ export class TaskSelection {
     try {
       const data = await this.api.details(id);
       if (current !== this.revision || !this.active()) return;
-      if (data.task?.id === id) this.suggestion.set(data.task);
+      const detail = data.task?.id === id ? this.permitted(data.task) : undefined;
+      if (detail) this.suggestion.set(detail);
       this.subtasks.set(data.subtasks);
+      return detail;
     } catch (error) {
       if (current !== this.revision || !this.active()) return;
       if (error instanceof PermissionDenied) throw error;
@@ -58,5 +69,6 @@ export class TaskSelection {
     } finally {
       if (current === this.revision) this.pending.set(false);
     }
+    return undefined;
   }
 }

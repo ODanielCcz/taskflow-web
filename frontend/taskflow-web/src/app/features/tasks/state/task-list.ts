@@ -2,11 +2,29 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { PermissionDenied } from '@core/permission-denied';
 import { message, Ui } from '@core/ui';
-import { Listing, Stats, TaskCursorRejected, TaskPage, TaskReader } from '../application/tasks';
-import { AccessSnapshot, restrictTasks } from '../domain/assignment';
+import { queryFreshnessMs } from '@core/query-freshness';
+import {
+  Listing,
+  overviewFor,
+  sameQuery,
+  Stats,
+  TaskCursorRejected,
+  TaskPage,
+  TaskReader,
+} from '../application/tasks';
+import { AccessSnapshot, reconcileTask, restrictTasks } from '../domain/assignment';
 import { Task } from '../domain/task';
 
 export type ListChange = 'replaced' | 'revoked' | undefined;
+type LoadMode = 'reload' | 'filter' | 'background';
+type Overview = ReturnType<typeof overviewFor> & { until: number };
+
+function appendPage(rows: Map<string, Task>, items: Task[]) {
+  for (const task of items) {
+    const previous = rows.get(task.id);
+    rows.set(task.id, previous ? reconcileTask(task, previous) : task);
+  }
+}
 
 @Injectable()
 export class TaskList {
@@ -14,6 +32,8 @@ export class TaskList {
   private readonly active = injectSessionCheck();
   private readonly ui = inject(Ui);
   private listing?: Listing;
+  private visible?: Overview;
+  private access?: AccessSnapshot;
   private revision = 0;
   private lastPage = 0;
   private refreshing?: Promise<ListChange>;
@@ -50,6 +70,7 @@ export class TaskList {
   }
 
   private failed(error: unknown, appending = false): ListChange {
+    this.visible = undefined;
     if (error instanceof PermissionDenied) {
       this.data.set([]);
       this.lastPage = 0;
@@ -64,9 +85,12 @@ export class TaskList {
     return undefined;
   }
 
-  async load(listing = this.listing, background = false): Promise<ListChange> {
+  async load(listing = this.listing, mode: LoadMode = 'reload'): Promise<ListChange> {
     if (!listing || !this.active()) return;
+    const background = mode === 'background';
+    if (mode !== 'filter') this.visible = undefined;
     this.listing = listing;
+    this.access = undefined;
     const revision = ++this.revision;
     this.pending.set(!background);
     this.fetchingNext.set(false);
@@ -89,10 +113,16 @@ export class TaskList {
 
   private async read(listing: Listing, revision: number, background: boolean): Promise<ListChange> {
     try {
+      // Only keep the aggregates already on screen, never task rows or previous projects.
+      const query = overviewFor(listing);
+      const now = Date.now();
+      const visible = this.visible && now < this.visible.until ? this.visible : undefined;
+      const reuse = visible && sameQuery(visible.counters, query.counters);
+      const sameMonth = query.month && reuse && sameQuery(visible.month, query.month);
       const [first, stats, calendar] = await Promise.all([
         listing.summaryOnly ? { items: [], hasMore: false } : this.api.page(listing.filter, 0),
-        this.api.stats(listing.today, listing.filter),
-        listing.calendar ? this.api.month(listing.calendar, listing.filter) : {},
+        (reuse && this.counters()) || this.api.stats(query.counters),
+        !query.month ? {} : sameMonth ? this.counts() : this.api.month(query.month),
       ]);
       if (!this.accepts(revision)) return;
       // Each cursor belongs to the new result. Publish only once all visible pages are ready.
@@ -108,12 +138,18 @@ export class TaskList {
           batch = await this.api.page(listing.filter, index);
         }
         if (!this.accepts(revision)) return;
-        for (const task of batch.items) rows.set(task.id, task);
+        appendPage(rows, batch.items);
       }
-      this.data.set([...rows.values()]);
+      this.publish([...rows.values()]);
       this.advance(batch, index);
       this.counters.set(stats);
       this.counts.set(calendar);
+      this.visible = this.access
+        ? undefined
+        : {
+            ...query,
+            until: reuse ? visible.until : now + queryFreshnessMs,
+          };
       this.failure.set('');
       return 'replaced';
     } catch (error) {
@@ -137,8 +173,9 @@ export class TaskList {
       }
       const batch = await this.api.page(this.listing.filter, next.cursor || next.index);
       if (!this.accepts(revision)) return;
-      const merged = new Map([...this.rows(), ...batch.items].map((task) => [task.id, task]));
-      this.data.set([...merged.values()]);
+      const merged = new Map(this.rows().map((task) => [task.id, task]));
+      appendPage(merged, batch.items);
+      this.publish([...merged.values()]);
       this.advance(batch, next.index);
       return undefined;
     } catch (error) {
@@ -155,17 +192,36 @@ export class TaskList {
   }
 
   remove(id: string) {
+    this.visible = undefined;
     this.data.update((rows) => rows.filter((row) => row.id !== id));
   }
 
+  private publish(rows: Task[]) {
+    this.data.set(this.access ? restrictTasks(rows, this.access) : rows);
+  }
+
+  applyDetail(detail: Task) {
+    const rows = this.rows();
+    const row = rows.find((item) => item.id === detail.id);
+    if (!row) return;
+    const latest = reconcileTask(row, detail);
+    if (latest !== row) this.publish(rows.map((item) => (item === row ? latest : item)));
+  }
+
   enforceAccess(access: AccessSnapshot) {
+    this.visible = undefined;
+    this.access = access;
     const scope = this.listing?.filter.projectId;
     if (scope && !access.has(scope)) {
-      if (!this.error()) this.failed(new PermissionDenied('El proyecto ya no está disponible.'));
+      this.revision++;
+      this.refreshing = undefined;
+      this.pending.set(false);
+      this.fetchingNext.set(false);
+      const reason = 'El proyecto ya no está disponible.';
+      if (this.error() !== reason) this.failed(new PermissionDenied(reason));
       return;
     }
-    // Reading the signal keeps the catalog check subscribed to pages still in flight.
-    this.data.set(restrictTasks(this.rows(), access));
+    this.publish(this.rows());
   }
 
   // Roll back only the same object, never a row replaced by a later refresh.

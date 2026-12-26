@@ -173,13 +173,7 @@ export class Desk {
       papelera: stats.trash,
     };
   });
-  groups = computed(() =>
-    sections(
-      this.rows().filter((t) => this.view() !== 'calendario' || t.dueDate === this.day()),
-      this.view(),
-      this.today(),
-    ).filter((g) => g.rows.length),
-  );
+  readonly groups = computed(() => sections(this.rows(), this.view(), this.today(), this.day()));
   private router = inject(Router);
   filtered = computed(
     () => !!(this.query().trim() || this.priority() || this.projectId() || this.tag()),

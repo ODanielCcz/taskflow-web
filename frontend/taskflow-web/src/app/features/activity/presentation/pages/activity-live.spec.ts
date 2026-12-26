@@ -36,10 +36,15 @@ it.each([200, 403, 503])(
     fixture.detectChanges();
     const activity = () =>
       http.expectOne((r) => r.url === '/api/activity' && r.params.get('projectId') === 'p');
-    const project = { id: 'p', name: 'Reserva', role: 'EDITOR' };
+    const project = { id: 'p', name: 'Reserva', role: 'EDITOR', ownerName: 'Ana', archived: true };
     http.expectOne('/api/projects').flush([project]);
     activity().flush({ items: [], hasMore: false });
     await settle();
+    const picker = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="Filtrar historial por proyecto"]',
+    );
+    expect(picker?.value).toBe('p');
+    expect(picker?.selectedOptions[0]?.textContent?.trim()).toBe('Reserva · Ana · Archivado');
     notify('tasks');
     activity().flush({
       items: [
@@ -71,6 +76,7 @@ it.each([200, 403, 503])(
     await settle();
     expect(host.textContent).not.toContain('Billetes');
     expect(host.textContent).not.toContain('Reserva');
+    expect(picker?.selectedOptions[0]?.disabled).toBe(true);
     if (status !== 200) expect(host.querySelector('[role="alert"]')).not.toBeNull();
     http.verify();
   },

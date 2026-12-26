@@ -22,6 +22,35 @@ function setup() {
 }
 afterEach(() => TestBed.inject(HttpTestingController).verify());
 
+it('continúa con el cursor exacto y usa el de la nueva primera página al revalidar', async () => {
+  const { activity, http } = setup();
+  const firstPage = () =>
+    http.expectOne((r) => r.params.get('projectId') === 'p' && r.params.get('page') === '0');
+  const following = (cursor: string) =>
+    http.expectOne(
+      (r) =>
+        r.params.get('projectId') === 'p' &&
+        r.params.get('beforeId') === cursor &&
+        !r.params.has('page'),
+    );
+  const initial = activity.load({ projectId: 'p' });
+  firstPage().flush({ items: [{ id: 3 }], hasMore: true, nextBeforeId: '9007199254740993' });
+  await initial;
+  const next = activity.next();
+  following('9007199254740993').flush({ items: [{ id: 2 }], hasMore: false });
+  await next;
+  const refresh = activity.refresh();
+  firstPage().flush({ items: [{ id: 4 }], hasMore: true, nextBeforeId: '4' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  following('4').flush({ items: [{ id: 3 }], hasMore: true, nextBeforeId: '3' });
+  await refresh;
+  const last = activity.next();
+  following('3').flush({ items: [{ id: 2 }], hasMore: false });
+  await last;
+  expect(activity.items().map((item) => item.id)).toEqual([4, 3, 2]);
+  expect(activity.more()).toBe(false);
+});
+
 it('el historial pagina por filtro y descarta resultados tardíos sin revelar tareas previas', async () => {
   const { activity, http } = setup();
   const old = activity.load({ projectId: 'p' });

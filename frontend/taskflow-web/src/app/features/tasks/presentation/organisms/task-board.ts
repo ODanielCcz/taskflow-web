@@ -3,7 +3,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { CdkDrag, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { MenuButton } from '@shared/ui/atoms/menu-button';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { TaskTrigger } from '../molecules/task-trigger';
 import { Priority, Task } from '../../domain/task';
@@ -55,7 +55,7 @@ import { levels, priorities } from '../priorities';
               <app-task-trigger
                 [task]="t"
                 [selected]="selected() === t.id"
-                [project]="byId().get(t.projectId ?? '')"
+                [project]="projects().get(t.projectId ?? '')"
                 [labels]="labels()"
                 [board]="true"
                 (pick)="action.emit({ task: t, action: { kind: 'open' } })"
@@ -78,11 +78,8 @@ import { levels, priorities } from '../priorities';
 })
 export class TaskBoard {
   protected readonly canEdit = canEdit;
-  readonly projects = input<readonly Project[]>([]);
-  readonly labels = input<readonly Label[]>([]);
-  protected readonly byId = computed(
-    () => new Map(this.projects().map((project) => [project.id, project])),
-  );
+  readonly projects = input.required<ReadonlyMap<string, Project>>();
+  readonly labels = input.required<LabelIndex>();
   readonly tasks = input.required<Task[]>();
   readonly selected = input<string | null>(null);
   readonly busy = input(false);

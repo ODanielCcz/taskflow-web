@@ -5,6 +5,7 @@ import {
   archivedAccess,
 } from '../../../../../../testing/capabilities';
 import { TestBed } from '@angular/core/testing';
+import { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { ProjectSelect } from './project-select';
 import { TagField } from './tag-field';
@@ -84,7 +85,7 @@ it('no sustituye la selección cuando el catálogo tarda en llegar', () => {
 it('sugiere etiquetas del propietario y conserva los nombres escritos manualmente', () => {
   const fixture = TestBed.createComponent(TagField);
   const host: HTMLElement = fixture.nativeElement;
-  fixture.componentRef.setInput('labels', labels);
+  fixture.componentRef.setInput('labels', new LabelIndex(labels));
   fixture.componentRef.setInput('value', 'Curso, W');
   fixture.detectChanges();
   expect(host.querySelector('option')?.value).toBe('Curso, Web');
@@ -100,14 +101,41 @@ it('sugiere etiquetas del propietario y conserva los nombres escritos manualment
   expect(host.querySelectorAll('button')).toHaveLength(1);
 });
 
+it('limita las sugerencias visibles, pero encuentra etiquetas al final de un catálogo grande', () => {
+  const fixture = TestBed.createComponent(TagField);
+  const host: HTMLElement = fixture.nativeElement;
+  const many = Array.from({ length: 1000 }, (_, id) => ({
+    ...labels[0]!,
+    id: String(id),
+    name: 'Tema ' + id,
+  }));
+  fixture.componentRef.setInput('labels', new LabelIndex(many));
+  fixture.detectChanges();
+  expect(host.querySelectorAll('option')).toHaveLength(20);
+  fixture.componentRef.setInput('value', 'Otro, tema 999');
+  fixture.detectChanges();
+  expect(host.querySelector('option')?.value).toBe('Otro, Tema 999');
+  fixture.componentRef.setInput('ownerId', 'otro');
+  fixture.detectChanges();
+  expect(host.querySelectorAll('option')).toHaveLength(0);
+});
+
 it('resuelve el color de una etiqueta según el propietario de su proyecto', () => {
   const fixture = TestBed.createComponent(TaskLabels);
   const host: HTMLElement = fixture.nativeElement;
   fixture.componentRef.setInput('tags', ['Web']);
-  fixture.componentRef.setInput('labels', labels);
+  fixture.componentRef.setInput('labels', new LabelIndex(labels));
   fixture.componentRef.setInput('project', shared);
   fixture.detectChanges();
   expect(host.textContent).toContain('#Web');
   expect(host.textContent).toContain(shared.name);
   expect(host.querySelector<HTMLElement>('.tag')?.style.getPropertyValue('--hue')).toBe('#ff2233');
+  fixture.componentRef.setInput('project', undefined);
+  fixture.detectChanges();
+  expect(host.querySelector<HTMLElement>('.tag')?.style.getPropertyValue('--hue')).toBe('#112233');
+  fixture.componentRef.setInput('project', { ...shared, ownerId: 'sin-catalogo' });
+  fixture.detectChanges();
+  expect(host.querySelector<HTMLElement>('.tag')?.style.getPropertyValue('--hue')).toBe(
+    'var(--color-mint)',
+  );
 });

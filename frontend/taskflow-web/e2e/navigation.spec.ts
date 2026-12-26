@@ -89,6 +89,31 @@ test('el calendario identifica la fecha seleccionada y los contadores por día',
   await expect(page.locator('.calendar [aria-pressed="true"]')).toHaveText('1');
 });
 
+test('al cambiar de día solo consulta los datos afectados del calendario', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2028, 1, 27, 12));
+  await mockWorkspace(page, [], { '2028-02-29': 2 });
+  await loginDemo(page);
+  await page.getByRole('link', { name: 'Calendario' }).click();
+  const leapDay = page.locator('.calendar [data-date="2028-02-29"]');
+  await expect(leapDay).toHaveAccessibleName(/2 tareas/);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/tasks/')) requests.push(path);
+  });
+  await leapDay.click();
+  await expect(leapDay).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.desk app-empty-state')).toBeVisible();
+  expect(requests).toEqual(['/api/tasks/page']);
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(page.locator('.calendar [data-date="2028-03-01"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('.desk app-empty-state')).toBeVisible();
+  expect(requests.slice(1).sort()).toEqual(['/api/tasks/month', '/api/tasks/page']);
+});
+
 test('al volver tras medianoche actualiza Hoy y conserva el borrador abierto', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2028, 1, 28, 23, 59, 55));
   await mockWorkspace(page, []);

@@ -1,7 +1,7 @@
 import { ProgressBar } from '@shared/ui/atoms/progress-bar';
 import { canEdit } from '../../domain/assignment';
 import { RouterLink } from '@angular/router';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { TaskLabels } from '../molecules/task-labels';
 import { priorities } from '../priorities';
@@ -93,7 +93,7 @@ import { Item, Task } from '../../domain/task';
 export class Detail {
   protected readonly canEdit = canEdit;
   readonly project = input<Project>();
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   protected readonly rules = { DAILY: 'Cada día', WEEKLY: 'Cada semana', MONTHLY: 'Cada mes' };
   task = input.required<Task>();
   items = input.required<Item[]>();

@@ -4,7 +4,7 @@ import {
   editorAccess,
   archivedAccess,
 } from '../../../../../testing/capabilities';
-import { canCreateIn, canReassign, isAssignmentOption } from './assignment';
+import { canCreateIn, canReassign, canSaveIn, isAssignmentOption } from './assignment';
 
 const owner = { id: 'p', archived: false, role: 'OWNER', capabilities: ownerAccess } as const;
 const shared = { ...owner, id: 'q', role: 'EDITOR', capabilities: editorAccess } as const;
@@ -43,4 +43,15 @@ it('un proyecto sin capacidades no habilita altas ni traslados', () => {
   expect(canCreateIn(missing)).toBe(false);
   expect(canReassign([missing], missing.id)).toBe(false);
   expect(isAssignmentOption(missing, null)).toBe(false);
+});
+
+it('revalida la edición, el alta y el destino del traslado con las capacidades actuales', () => {
+  expect(canSaveIn(archived, archived.id)).toBe(true);
+  expect(canSaveIn(archived, undefined)).toBe(false);
+  expect(canSaveIn(archived, null)).toBe(false);
+  expect(canSaveIn(shared, shared.id)).toBe(true);
+  expect(canSaveIn(shared, owner.id)).toBe(false);
+  expect(canSaveIn(readOnly, readOnly.id)).toBe(false);
+  expect(canSaveIn(owner, null)).toBe(true);
+  expect(canSaveIn(undefined, owner.id)).toBe(false);
 });

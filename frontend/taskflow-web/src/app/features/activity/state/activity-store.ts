@@ -27,10 +27,11 @@ export class ActivityStore {
       let batch = await this.api.activity(filter, page);
       const items = new Map(batch.items.map((item) => [item.id, item]));
       while (batch.hasMore && page < last && filter === this.filter && this.active()) {
-        batch = await this.api.activity(filter, ++page);
+        page++;
+        batch = await this.api.activity(filter, batch.nextBeforeId ?? page);
         for (const item of batch.items) items.set(item.id, item);
       }
-      return { page, items: [...items.values()], hasMore: batch.hasMore };
+      return { ...batch, page, items: [...items.values()] };
     }, true);
   }
 
@@ -39,9 +40,9 @@ export class ActivityStore {
     if (!current?.hasMore || this.loading()) return;
     const page = current.page + 1;
     await this.history.load(async () => {
-      const batch = await this.api.activity(this.filter, page);
+      const batch = await this.api.activity(this.filter, current.nextBeforeId ?? page);
       const items = new Map([...current.items, ...batch.items].map((item) => [item.id, item]));
-      return { page, items: [...items.values()], hasMore: batch.hasMore };
+      return { ...batch, page, items: [...items.values()] };
     }, true);
   }
 }

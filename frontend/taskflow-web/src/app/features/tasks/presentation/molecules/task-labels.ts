@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { CatalogMark } from '@shared/ui/atoms/catalog-mark';
 
@@ -72,17 +72,13 @@ import { CatalogMark } from '@shared/ui/atoms/catalog-mark';
 })
 export class TaskLabels {
   readonly tags = input<readonly string[]>([]);
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   readonly project = input<Project>();
   readonly compact = input(false);
   protected readonly visible = computed(() =>
     this.compact() ? this.tags().slice(0, 2) : this.tags(),
   );
   protected color(name: string) {
-    const owner = this.project()?.ownerId;
-    return (
-      this.labels().find((l) => l.name === name && (owner ? l.ownerId === owner : l.mine))?.color ??
-      'var(--color-mint)'
-    );
+    return this.labels().forOwner(this.project()?.ownerId).get(name)?.color ?? 'var(--color-mint)';
   }
 }

@@ -1,10 +1,11 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+import { ChoiceField } from '@shared/ui/molecules/choice-field';
 import { Project } from '@features/projects/domain/project';
 import { ProjectSelect } from './project-select';
 
 @Component({
   selector: 'app-scope-filters',
-  imports: [ProjectSelect],
+  imports: [ProjectSelect, ChoiceField],
   template: `
     <div class="scope">
       @if (projects().length || projectId()) {
@@ -16,21 +17,13 @@ import { ProjectSelect } from './project-select';
         />
       }
       @if (labels().length || tag()) {
-        <select
-          #tagChoice
-          class="field"
-          aria-label="Filtrar por etiqueta"
+        <app-choice-field
+          label="Filtrar por etiqueta"
+          emptyLabel="Todas las etiquetas"
+          [choices]="tagChoices()"
           [value]="tag()"
-          (change)="changeScope.emit({ projectId: projectId(), tag: tagChoice.value })"
-        >
-          <option value="" [selected]="!tag()">Todas las etiquetas</option>
-          @if (tag() && !labels().includes(tag())) {
-            <option [value]="tag()" selected>{{ tag() }}</option>
-          }
-          @for (name of labels(); track name) {
-            <option [value]="name" [selected]="tag() === name">{{ name }}</option>
-          }
-        </select>
+          (valueChange)="changeScope.emit({ projectId: projectId(), tag: $event })"
+        />
       }
       @if (projectId() || tag()) {
         <button class="text-mint" (click)="changeScope.emit({ projectId: '', tag: '' })">
@@ -48,7 +41,7 @@ import { ProjectSelect } from './project-select';
     }
 
     .scope app-project-select,
-    .scope select {
+    .scope app-choice-field {
       flex: 1 1 10rem;
       min-width: 0;
       max-width: 18rem;
@@ -60,7 +53,7 @@ import { ProjectSelect } from './project-select';
 
     @media (max-width: 540px) {
       .scope app-project-select,
-      .scope select {
+      .scope app-choice-field {
         max-width: 100%;
       }
     }
@@ -72,4 +65,7 @@ export class ScopeFilters {
   readonly projectId = input('');
   readonly tag = input('');
   readonly changeScope = output<{ projectId: string; tag: string }>();
+  protected readonly tagChoices = computed(() =>
+    this.labels().map((label) => ({ value: label, label })),
+  );
 }

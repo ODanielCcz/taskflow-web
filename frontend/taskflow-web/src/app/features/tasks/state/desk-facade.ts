@@ -4,7 +4,7 @@ import { OfflineDrafts } from '@core/offline';
 import { Ui } from '@core/ui';
 import { ReminderStore } from '@features/reminders/state/reminder-store';
 import { Listing } from '../application/tasks';
-import { canCreateIn, canEdit } from '../domain/assignment';
+import { canEdit, canSaveIn } from '../domain/assignment';
 import { Task } from '../domain/task';
 import { TaskStore } from './task-store';
 import { TaskCatalog } from './task-catalog';
@@ -75,20 +75,20 @@ export class DeskFacade {
       });
     });
     let last = '';
+    let lastSync: number | undefined;
     effect((cleanup) => {
-      this.offline.revision();
+      const sync = this.offline.revision();
       const request = listing();
       const search = request.filter.q ?? '';
-      if (search && last !== search) {
-        const timer = setTimeout(() => {
-          last = search;
-          void this.store.load(request);
-        }, 250);
-        cleanup(() => clearTimeout(timer));
-      } else {
+      const load = () => {
+        const mode = sync === lastSync ? 'filter' : 'reload';
+        lastSync = sync;
         last = search;
-        untracked(() => void this.store.load(request));
-      }
+        void this.store.load(request, mode);
+      };
+      if (!search || last === search) return untracked(load);
+      const timer = setTimeout(load, 250);
+      cleanup(() => clearTimeout(timer));
     });
   }
   private endEditing(reason: string) {
@@ -115,16 +115,10 @@ export class DeskFacade {
       const projectId = destination() ?? draft.projectId ?? draft.original?.projectId;
       const project = this.catalog.project(projectId);
       if (!projectId || !this.catalog.projectsReady()) return;
-      const original = draft.original;
-      const sameProject = original?.projectId === projectId;
-      const allowed = !original
-        ? canCreateIn(project)
-        : sameProject
-          ? project?.capabilities?.editTasks
-          : project?.capabilities?.receiveTask;
-      if (!allowed) {
+      const originalId = draft.original ? (draft.original.projectId ?? null) : undefined;
+      if (!canSaveIn(project, originalId)) {
         this.endEditing(
-          sameProject && project
+          originalId === projectId && project
             ? readOnlyNotice
             : 'Ya no puedes guardar tareas en este proyecto. Se cerró el editor.',
         );

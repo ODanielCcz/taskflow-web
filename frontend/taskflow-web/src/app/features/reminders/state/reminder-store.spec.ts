@@ -65,6 +65,21 @@ it('envía la hora civil y la zona sin convertirlas a la hora del navegador y de
   expect(store.forTask('1')).toBeUndefined();
 });
 
+it('retira avisos tras una denegación de acceso y los conserva ante fallos temporales', async () => {
+  const { store, http } = setup();
+  const loaded = store.refresh();
+  http.expectOne(inbox).flush([reminder]);
+  await loaded;
+  const offline = store.refresh();
+  http.expectOne(inbox).flush({}, { status: 503, statusText: 'Unavailable' });
+  await offline;
+  expect(store.items()).toEqual([reminder]);
+  const revoked = store.refresh();
+  http.expectOne(inbox).flush({}, { status: 403, statusText: 'Forbidden' });
+  await revoked;
+  expect(store.items()).toEqual([]);
+});
+
 it('ignora datos tardíos si la sesión ya cambió', async () => {
   const { session, store, http } = setup();
   const loading = store.refresh();

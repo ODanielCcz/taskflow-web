@@ -12,7 +12,11 @@ const layers = ['domain', 'application', 'state', 'infrastructure', 'presentatio
 
 // Solo se permiten estas entradas desde otras funcionalidades. Los alias y las
 // rutas relativas se resuelven con el mismo tsconfig que utiliza el compilador.
-const projectCatalog = ['projects/catalog-providers', 'projects/state/project-catalog'];
+const projectCatalog = [
+  'projects/catalog-providers',
+  'projects/state/project-catalog',
+  'projects/presentation/project-options',
+];
 const access = {
   account: [],
   activity: [...projectCatalog, 'tasks/presentation/priorities'],
@@ -111,6 +115,10 @@ function checkEdge(path, target) {
   }
   if (from.layer === 'infrastructure') {
     assert.doesNotMatch(target, /^(?:@angular\/router|core\/ui|core\/state\/)/, edge);
+    // Account and authentication endpoints use session-specific errors and credentials.
+    if (!['auth', 'account'].includes(from.feature)) {
+      assert.doesNotMatch(target, /^(?:@angular\/common\/http|core\/query-cache)/, edge);
+    }
   }
   if (external || to.root === 'core') return;
   if (to.root === 'shared') {
@@ -234,6 +242,8 @@ test('detecta niveles invertidos, dependencias de transporte, ciclos y estado mu
     ['shared/ui/atoms/button', 'shared/ui/organisms/dialog'],
     ['core/session', 'features/account/state/account-store'],
     ['features/tasks/state/task-list', 'features/tasks/infrastructure/http-tasks'],
+    ['features/tasks/infrastructure/http-tasks', '@angular/common/http'],
+    ['features/reminders/infrastructure/http-reminders', 'core/query-cache'],
     ['features/activity/presentation/pages/activity-page', 'features/projects/state/project-store'],
     ['features/tasks/presentation/molecules/row', 'features/tasks/state/task-store'],
     ['features/unknown/state/example', '@angular/core'],

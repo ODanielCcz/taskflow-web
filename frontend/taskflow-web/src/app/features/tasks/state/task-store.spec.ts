@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { Session } from '@core/session';
 import { Ui } from '@core/ui';
 import { taskProviders } from '../providers';
@@ -65,6 +66,153 @@ function setup(authenticated = false) {
 }
 
 afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+it('descarta el detalle y sus subtareas si su proyecto desaparece antes de conocerlo', async () => {
+  const { store, http } = setup(true);
+  const selecting = store.select(first.id);
+  const request = http.expectOne('/api/tasks/1/plan');
+  store.enforceAccess([]);
+  const task = { ...first, projectId: 'p', editable: true };
+  request.flush({
+    task,
+    plan: { ...plan, projectId: 'p' },
+    subtasks: [{ id: 's', title: 'Privada', done: false }],
+  });
+  await selecting;
+  expect(store.current()).toBeUndefined();
+  expect(store.selected()).toBeNull();
+  expect(store.items()).toEqual([]);
+  expect(store.unavailable()?.id).toBe(first.id);
+  expect(await store.save(task, task)).toBe(false);
+  http.expectNone((r) => r.method !== 'GET');
+});
+
+it('un detalle atrasado de solo lectura no sustituye los datos de una versión posterior', async () => {
+  const { store, load, http } = setup(true);
+  const newer = { ...first, version: 2, projectId: 'p', editable: true };
+  await load(newer);
+  const selecting = store.select(first.id, newer);
+  http.expectOne('/api/tasks/1/plan').flush({
+    task: { ...newer, title: 'Antes', version: 1, editable: false },
+    plan: { ...plan, projectId: 'p' },
+    subtasks: [],
+  });
+  await selecting;
+  expect(store.current()?.title).toBe(newer.title);
+  expect(store.current()?.version).toBe(2);
+  expect(store.current()?.capabilities?.edit).toBe(false);
+  expect(store.rows()[0]).toEqual(store.current());
+});
+
+it('descarta una página en vuelo si se revoca el proyecto antes de recibirla', async () => {
+  const { store, http, page } = setup(true);
+  const loading = store.load({ today, filter: { projectId: 'p' } });
+  const request = page({ page: '0', projectId: 'p' });
+  const counts = http.expectOne('/api/tasks/counters?day=' + today + '&projectId=p');
+  store.enforceAccess([]);
+  request.flush({ items: [{ ...first, projectId: 'p' }], hasMore: true });
+  counts.flush(counters);
+  await loading;
+  expect(store.rows()).toEqual([]);
+  expect(store.more()).toBe(false);
+  expect(store.stats()).toBeNull();
+  expect(store.loading()).toBe(false);
+  expect(store.error()).toContain('proyecto');
+});
+
+it('una respuesta antigua no restablece un proyecto revocado en una vista mixta', async () => {
+  const { store, http, page } = setup(true);
+  const loading = store.load({ today, filter: {} });
+  const request = page({ page: '0' });
+  store.enforceAccess([]);
+  request.flush({ items: [first, { ...first, id: '2', projectId: 'p' }], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await loading;
+  expect(store.rows()).toEqual([first]);
+});
+
+it('propaga los permisos del detalle a la fila y bloquea acciones con una copia antigua', async () => {
+  const { store, http, load } = setup(true);
+  const previous = { ...first, version: 1, projectId: 'p', editable: true };
+  await load(previous);
+  const selecting = store.select(first.id, previous);
+  const task = {
+    ...previous,
+    version: 2,
+    title: 'Tren',
+    editable: false,
+    capabilities: { edit: false, reassign: false },
+  };
+  http
+    .expectOne('/api/tasks/1/plan')
+    .flush({ task, plan: { ...plan, projectId: 'p' }, subtasks: [] });
+  await selecting;
+  expect(store.current()).toEqual(task);
+  expect(store.rows()).toEqual([task]);
+  await store.change(first.id, 'trash');
+  await store.move(previous, 'HIGH');
+  expect(await store.save(previous, previous)).toBe(false);
+  expect(await store.reschedule(previous, today)).toBe(false);
+  http.expectNone((r) => r.method !== 'GET');
+});
+
+it('usa la versión más reciente sin retroceder cuando el detalle llega antes de la página', async () => {
+  const { store, http, load, page } = setup(true);
+  const task = { ...first, version: 1, projectId: 'p', editable: true };
+  await load(task);
+  const selecting = store.select(first.id, task);
+  http
+    .expectOne('/api/tasks/1/plan')
+    .flush({ task, plan: { ...plan, projectId: 'p' }, subtasks: [] });
+  await selecting;
+  const refresh = store.refresh();
+  const newer = { ...task, version: 2, title: 'Tren' };
+  http.expectOne('/api/tasks/1/plan').flush({ task: newer, plan, subtasks: [] });
+  await nextTurn();
+  page({ q: task.title, page: '0' }).flush({ items: [task], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await refresh;
+  expect(store.current()).toEqual(newer);
+  expect(store.rows()).toEqual([newer]);
+});
+
+it('una recarga manual tardía no pierde una versión o una restricción recién leída en el panel', async () => {
+  const { store, http, page, load } = setup(true);
+  const row = { ...first, version: 1, projectId: 'p', editable: true };
+  await load(row);
+  const reload = store.load();
+  const stale = page({ q: first.title, page: '0' });
+  const totals = http.expectOne('/api/tasks/counters?day=' + today);
+  const opening = store.select(row.id, row);
+  const current = { ...row, title: 'Vuelo de regreso', version: 2, editable: false };
+  http.expectOne('/api/tasks/1/plan').flush({ task: current, plan, subtasks: [] });
+  await opening;
+  stale.flush({ items: [row], hasMore: false });
+  totals.flush(counters);
+  await reload;
+  expect(store.current()).toEqual(current);
+  expect(store.rows()).toEqual([current]);
+  expect(await store.save(row, row)).toBe(false);
+});
+
+it('al paginar una fila repetida no retrocede de versión ni recupera la edición', async () => {
+  const { store, http, page } = setup(true);
+  const row = { ...first, version: 2, projectId: 'club', editable: false };
+  const initial = store.load({ today, filter: {} });
+  page({ page: '0' }).flush({ items: [row], hasMore: true, nextCursor: 'siguiente' });
+  http.expectOne('/api/tasks/counters?day=' + today).flush(counters);
+  await initial;
+  const next = store.next();
+  page({ cursor: 'siguiente' }).flush({
+    items: [
+      { ...row, version: 1, title: 'Anterior', editable: true },
+      { ...first, id: '2' },
+    ],
+    hasMore: false,
+  });
+  await next;
+  expect(store.rows()).toEqual([row, { ...first, id: '2' }]);
+});
 
 it('descarta resultados de la lista y el detalle al cambiar de sesión', async () => {
   const { store, http, session } = setup(true);
@@ -194,6 +342,65 @@ it('comparte la clave de reintento del mismo borrador y guarda proyecto y recurr
   fresh.flush({ id: '3' });
   await next;
   expect(fresh.request.headers.get('Idempotency-Key')).not.toBe(key);
+});
+
+it('cada filtro actualiza solo los totales cuyo ámbito ha cambiado', async () => {
+  const { store, http, page } = setup(true);
+  const filter = { projectId: 'p', tag: 'viaje', on: today };
+  const listing = { today, calendar: today, filter };
+  const initial = store.load(listing);
+  page({ page: '0', ...filter }).flush({ items: [], hasMore: false });
+  http.expectOne('/api/tasks/counters?day=' + today + '&projectId=p&tag=viaje').flush(counters);
+  http.expectOne('/api/tasks/month?day=' + today + '&projectId=p&tag=viaje').flush({ [today]: 2 });
+  await initial;
+  const search = { ...filter, q: 'avion' };
+  const text = store.load({ ...listing, filter: search }, 'filter');
+  page({ page: '0', ...search }).flush({ items: [], hasMore: false });
+  http.expectNone((r) => r.url.includes('/counters?'));
+  http
+    .expectOne('/api/tasks/month?day=' + today + '&projectId=p&q=avion&tag=viaje')
+    .flush({ [today]: 1 });
+  await text;
+  expect(store.calendar()).toEqual({ [today]: 1 });
+  const changed = { ...filter, tag: 'casa' };
+  const tag = store.load({ ...listing, filter: changed }, 'filter');
+  page({ page: '0', ...changed }).flush({ items: [], hasMore: false });
+  http
+    .expectOne('/api/tasks/counters?day=' + today + '&projectId=p&tag=casa')
+    .flush({ ...counters, total: 3 });
+  http.expectOne('/api/tasks/month?day=' + today + '&projectId=p&tag=casa').flush({});
+  await tag;
+  expect(store.stats()?.total).toBe(3);
+  expect(store.calendar()).toEqual({});
+});
+
+it('los filtros no prolongan la vigencia de los totales ni recuperan permisos antiguos', async () => {
+  const { store, http, page, load } = setup(true);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    await load({ ...first, projectId: 'p' });
+    async function search(q: string, expectedTotal?: number) {
+      const loaded = store.load({ today, filter: { q } }, 'filter');
+      page({ page: '0', q }).flush({ items: [], hasMore: false });
+      if (expectedTotal !== undefined)
+        http
+          .expectOne('/api/tasks/counters?day=' + today)
+          .flush({ ...counters, total: expectedTotal });
+      else http.expectNone((r) => r.url.includes('/counters?'));
+      await loaded;
+    }
+    clock.mockReturnValue(15000);
+    await search('avion');
+    expect(store.stats()?.total).toBe(1);
+    clock.mockReturnValue(16000);
+    await search('barco', 2);
+    expect(store.stats()?.total).toBe(2);
+    store.enforceAccess([]);
+    await search('tren', 0);
+    expect(store.stats()?.total).toBe(0);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it('el calendario y los contadores aplican los filtros del proyecto y la etiqueta', async () => {

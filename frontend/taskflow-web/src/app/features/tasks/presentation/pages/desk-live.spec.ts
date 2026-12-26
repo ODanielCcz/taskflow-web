@@ -99,6 +99,25 @@ async function setup() {
 
 afterEach(() => TestBed.inject(HttpTestingController).verify());
 
+it('filtrar la lista conserva los contadores visibles y una sincronización los renueva', async () => {
+  const { desk, http, notify, list, catalog, settle } = await setup();
+  desk.priority.set('HIGH');
+  await settle();
+  http
+    .expectOne((r) => r.url.includes('/page?') && r.url.includes('priority=HIGH'))
+    .flush({ items: [], hasMore: false });
+  http.expectNone((r) => r.url.includes('/counters?'));
+  await settle();
+  expect(desk.store.rows()).toEqual([]);
+  expect(desk.store.stats()?.total).toBe(1);
+  notify('sync');
+  list({ ...task, priority: 'HIGH' }, { ...task, id: 't2', priority: 'HIGH' });
+  catalog();
+  http.expectOne('/api/tasks/reminders').flush([]);
+  await settle();
+  expect(desk.store.stats()?.total).toBe(2);
+});
+
 it('mantiene el borrador, el foco y la versión abierta hasta que se retira la edición', async () => {
   const { desk, host, http, notify, detail, list, catalog, settle } = await setup();
   desk.editTask(task);

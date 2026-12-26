@@ -25,3 +25,11 @@ export interface Item {
   title: string;
   done: boolean;
 }
+
+/** Classify the loaded rows only. Totals across all pages come from the API. */
+export function agendaSlot(task: Task, today: string) {
+  if (task.status === 'COMPLETED') return task.dueDate === today ? 'completed' : null;
+  if (!task.dueDate) return 'undated';
+  if (task.dueDate < today) return 'overdue';
+  return task.dueDate === today ? 'today' : 'upcoming';
+}

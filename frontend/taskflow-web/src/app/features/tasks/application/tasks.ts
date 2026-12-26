@@ -18,6 +18,29 @@ export interface Listing {
   calendar?: string;
   summaryOnly?: boolean;
 }
+export type CounterQuery = Pick<Search, 'projectId' | 'unassigned' | 'tag'> & { day: string };
+export type CalendarQuery = CounterQuery & Pick<Search, 'q' | 'priority'>;
+
+export function overviewFor({ today, calendar, filter }: Listing) {
+  const { projectId, unassigned, tag, q, priority } = filter;
+  const scope = { projectId, unassigned, tag };
+  return {
+    counters: { day: today, ...scope },
+    month: calendar ? { day: calendar.slice(0, 8) + '01', ...scope, q, priority } : undefined,
+  };
+}
+
+export function sameQuery(previous: CalendarQuery | undefined, next: CalendarQuery) {
+  return (
+    previous?.day === next.day &&
+    previous.projectId === next.projectId &&
+    previous.unassigned === next.unassigned &&
+    previous.tag === next.tag &&
+    previous.q === next.q &&
+    previous.priority === next.priority
+  );
+}
+
 export interface TaskPage {
   items: Task[];
   hasMore: boolean;
@@ -47,8 +70,8 @@ export abstract class TaskSuggestions {
 
 export abstract class TaskReader {
   abstract page(filter: Search, position: number | string): Promise<TaskPage>;
-  abstract month(day: string, filter: Search): Promise<Record<string, number>>;
-  abstract stats(today: string, scope: Search): Promise<Stats>;
+  abstract month(query: CalendarQuery): Promise<Record<string, number>>;
+  abstract stats(query: CounterQuery): Promise<Stats>;
 }
 
 export abstract class TaskWriter {

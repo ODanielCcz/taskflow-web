@@ -111,8 +111,8 @@
       } @else if (view() === 'tablero') {
         <app-task-board
           [tasks]="rows()"
-          [projects]="catalog.projects()"
-          [labels]="catalog.labels()"
+          [projects]="catalog.projectsById()"
+          [labels]="catalog.labelIndex()"
           [busy]="store.busy()"
           [selected]="store.selected()"
           (action)="onAction($event.task, $event.action)"
@@ -131,7 +131,7 @@
                 [task]="t"
                 [calendar]="view() === 'calendario'"
                 [project]="catalog.project(t.projectId)"
-                [labels]="catalog.labels()"
+                [labels]="catalog.labelIndex()"
                 [selected]="store.selected() === t.id"
                 [busy]="store.busy()"
                 [trash]="view() === 'papelera'"
@@ -179,7 +179,7 @@
               [initialProjectId]="editor.projectId ?? ''"
               [initialTag]="editor.tag ?? ''"
               [projects]="catalog.projects()"
-              [labels]="catalog.labels()"
+              [labels]="catalog.labelIndex()"
               (cancelled)="desk.close()"
               (save)="save($event)"
             />
@@ -202,7 +202,7 @@
             <app-detail
               [task]="t"
               [project]="catalog.project(t.projectId)"
-              [labels]="catalog.labels()"
+              [labels]="catalog.labelIndex()"
               [items]="store.items()"
               [busy]="store.busy()"
               [reading]="store.reading()"

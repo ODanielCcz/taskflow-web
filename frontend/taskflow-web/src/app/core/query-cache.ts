@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { Session, Profile } from './session';
+import { queryFreshnessMs } from './query-freshness';
 
 interface Entry {
   until: number;
@@ -38,7 +39,7 @@ export class QueryCache {
         forget();
         throw error;
       });
-    cache.set(key, { until: Date.now() + 15000, response });
+    cache.set(key, { until: Date.now() + queryFreshnessMs, response });
     return response;
   }
 }

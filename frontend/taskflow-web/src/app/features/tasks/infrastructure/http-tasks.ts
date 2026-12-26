@@ -1,9 +1,9 @@
-import { rethrowAccess } from '@core/http/access-error';
-import { QueryCache } from '@core/query-cache';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { hasHttpStatus } from '@core/http/access-error';
+import { ApiClient, WriteMethod } from '@core/http/api-client';
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import {
+  CalendarQuery,
+  CounterQuery,
   Search,
   TaskPage,
   Details,
@@ -32,28 +32,20 @@ function payload({
 
 @Injectable()
 export class HttpTasks implements TaskReader, TaskWriter, Subtasks, TaskSuggestions {
-  private http = inject(HttpClient);
-  private cache = inject(QueryCache);
+  private readonly api = inject(ApiClient);
+
   private read<T>(path: string, reusable: (value: T) => boolean) {
-    const url = '/api/tasks' + path;
-    return this.cache.read(
-      url,
-      () => firstValueFrom(this.http.get<T>(url)).catch(rethrowAccess),
-      reusable,
-    );
+    return this.api.cached<T>('tasks' + path, reusable);
   }
 
-  private request<T = void>(method: string, path: string, body?: unknown, key?: string) {
-    const url = '/api/tasks' + path;
+  private async request<T = void>(method: WriteMethod, path: string, body?: unknown, key?: string) {
     const headers = key ? { 'Idempotency-Key': key } : undefined;
-    return firstValueFrom(this.http.request<T>(method, url, { body, headers }))
-      .catch((error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 409) {
-          throw new TaskConflict(error.error?.detail, { cause: error });
-        }
-        rethrowAccess(error);
-      })
-      .finally(() => this.cache.invalidate());
+    try {
+      return await this.api.request<T>(method, 'tasks' + path, body, { headers });
+    } catch (error) {
+      if (hasHttpStatus(error, 409)) throw new TaskConflict(error.error?.detail, { cause: error });
+      throw error;
+    }
   }
   private params(filter: Search) {
     const params = new URLSearchParams();
@@ -67,13 +59,9 @@ export class HttpTasks implements TaskReader, TaskWriter, Subtasks, TaskSuggesti
     return '/page?' + start + '&size=30&' + this.params(filter);
   }
 
-  // Suggestions can be cancelled independently of cached list reads.
   async search(text: string, signal: AbortSignal) {
-    if (signal.aborted) return [];
-    const request = this.http.get<TaskPage>('/api/tasks' + this.pagePath({ q: text }, 0));
-    const result = await firstValueFrom(request.pipe(takeUntil(fromEvent(signal, 'abort'))), {
-      defaultValue: null,
-    }).catch(rethrowAccess);
+    const path = 'tasks' + this.pagePath({ q: text }, 0);
+    const result = await this.api.cancellable<TaskPage>(path, signal);
     return result?.items ?? [];
   }
 
@@ -82,32 +70,25 @@ export class HttpTasks implements TaskReader, TaskWriter, Subtasks, TaskSuggesti
       this.pagePath(filter, position),
       (batch) => !filter.projectId && batch.items.every((task) => !task.projectId),
     ).catch((error: unknown) => {
-      if (
-        typeof position === 'string' &&
-        error instanceof HttpErrorResponse &&
-        error.status === 400
-      )
+      if (typeof position === 'string' && hasHttpStatus(error, 400))
         throw new TaskCursorRejected(undefined, { cause: error });
       throw error;
     });
   }
-  month(day: string, { q, priority, projectId, unassigned, tag }: Search) {
+  month({ day, ...scope }: CalendarQuery) {
     return this.read<Record<string, number>>(
-      '/month?day=' +
-        day.slice(0, 8) +
-        '01&' +
-        this.params({ q, priority, projectId, unassigned, tag }),
-      () => !!unassigned,
+      '/month?day=' + day + '&' + this.params(scope),
+      () => false,
     );
   }
   details(id: string) {
     return this.read<Details>('/' + id + '/plan', (detail) => !detail.plan?.projectId);
   }
-  stats(today: string, { projectId, unassigned, tag }: Search) {
-    const params = this.params({ projectId, unassigned, tag });
+  stats({ day, ...scope }: CounterQuery) {
+    const params = this.params(scope);
     return this.read<Stats>(
-      '/counters?day=' + today + (params.size ? '&' + params : ''),
-      () => !!unassigned,
+      '/counters?day=' + day + (params.size ? '&' + params : ''),
+      () => false,
     );
   }
   create(data: Draft, key: string) {

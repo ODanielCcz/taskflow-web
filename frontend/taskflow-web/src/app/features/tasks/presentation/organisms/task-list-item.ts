@@ -2,7 +2,7 @@ import { canEdit } from '../../domain/assignment';
 import { Component, input, output } from '@angular/core';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview } from '@angular/cdk/drag-drop';
 import { LucideGripVertical } from '@lucide/angular';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { Task } from '../../domain/task';
 import { MoveDate } from '../molecules/move-date';
@@ -66,7 +66,7 @@ export class TaskListItem {
   protected readonly canEdit = canEdit;
   readonly task = input.required<Task>();
   readonly project = input<Project>();
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   readonly busy = input(false);
   readonly calendar = input(false);
   readonly selected = input(false);

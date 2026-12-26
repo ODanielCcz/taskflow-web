@@ -1,30 +1,24 @@
-import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom, catchError } from 'rxjs';
-import { rethrowAccess } from '@core/http/access-error';
+import { ApiClient } from '@core/http/api-client';
 import { Reminder, Schedule } from '../domain/reminder';
 import { Reminders } from '../application/reminders';
 
-const base = '/api/tasks';
+const base = 'tasks';
 
 @Injectable()
 export class HttpReminders extends Reminders {
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(ApiClient);
 
   // Whether an alert is due depends on the server clock, even without new writes.
   list() {
-    return firstValueFrom(this.http.get<Reminder[]>(base + '/reminders'));
+    return this.api.request<Reminder[]>('GET', base + '/reminders');
   }
 
   schedule(taskId: string, data: Schedule) {
-    return firstValueFrom(
-      this.http.put<void>(base + '/' + taskId + '/reminder', data).pipe(catchError(rethrowAccess)),
-    );
+    return this.api.request('PUT', base + '/' + taskId + '/reminder', data);
   }
 
   dismiss(id: string) {
-    return firstValueFrom(
-      this.http.delete<void>(base + '/reminders/' + id).pipe(catchError(rethrowAccess)),
-    );
+    return this.api.request('DELETE', base + '/reminders/' + id);
   }
 }

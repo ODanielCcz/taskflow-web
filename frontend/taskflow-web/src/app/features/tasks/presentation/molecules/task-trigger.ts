@@ -1,7 +1,7 @@
 import { canEdit } from '../../domain/assignment';
 import { Component, computed, input, output } from '@angular/core';
 import { fullDate, shortDate } from '@shared/calendar';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { Task } from '../../domain/task';
 import { priorities } from '../priorities';
@@ -71,7 +71,7 @@ export class TaskTrigger {
   readonly task = input.required<Task>();
   readonly selected = input.required<boolean>();
   readonly project = input<Project>();
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   readonly board = input(false);
   readonly pick = output<void>();
   protected readonly shortDate = shortDate;

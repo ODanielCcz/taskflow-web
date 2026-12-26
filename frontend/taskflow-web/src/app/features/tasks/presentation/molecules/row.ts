@@ -4,7 +4,7 @@ import { Component, input, output, TemplateRef } from '@angular/core';
 import { MenuButton } from '@shared/ui/atoms/menu-button';
 import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { Task } from '../../domain/task';
-import { Label } from '@features/labels/domain/label';
+import type { LabelIndex } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
 import { TaskTrigger } from './task-trigger';
 import { shortDate } from '@shared/calendar';
@@ -74,7 +74,7 @@ export class Row {
   protected readonly canEdit = canEdit;
   task = input.required<Task>();
   readonly project = input<Project>();
-  readonly labels = input<readonly Label[]>([]);
+  readonly labels = input.required<LabelIndex>();
   menu = input.required<TemplateRef<unknown>>();
   selected = input(false);
   trash = input(false);

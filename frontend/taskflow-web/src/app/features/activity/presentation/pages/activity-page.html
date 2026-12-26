@@ -6,24 +6,14 @@
         @if (taskId()) {
           <a #filter routerLink="/historial" class="text-mint underline">Ver toda la actividad</a>
         } @else {
-          <select
-            #filter
-            class="field"
-            aria-label="Filtrar historial por proyecto"
+          <app-choice-field
+            label="Filtrar historial por proyecto"
+            emptyLabel="Toda la actividad"
+            missingLabel="Proyecto seleccionado"
+            [choices]="projects()"
             [value]="projectId() || ''"
-            (change)="select(filter.value)"
-          >
-            <option value="" [selected]="!projectId()">Toda la actividad</option>
-            @if (projectId() && !catalog.project(projectId())) {
-              <option disabled selected [value]="projectId()">Proyecto seleccionado</option>
-            }
-            @for (project of catalog.projects(); track project.id) {
-              <option [value]="project.id" [selected]="project.id === projectId()">
-                {{ project.name
-                }}{{ project.role !== 'OWNER' ? ' · ' + (project.ownerName || 'Compartido') : '' }}
-              </option>
-            }
-          </select>
+            (valueChange)="select($event)"
+          />
         }
         <button
           #refreshButton

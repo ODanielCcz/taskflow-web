@@ -7,9 +7,11 @@ export class TaskCatalog {
   private readonly projectCatalog = inject(ProjectCatalog);
   private readonly labelCatalog = inject(LabelCatalog);
   readonly projects = this.projectCatalog.projects;
+  readonly projectsById = this.projectCatalog.byId;
   readonly projectsReady = this.projectCatalog.ready;
   readonly loading = computed(() => this.projectCatalog.loading() || this.labelCatalog.loading());
   readonly labels = this.labelCatalog.labels;
+  readonly labelIndex = this.labelCatalog.index;
   readonly labelsForFilter = this.labelCatalog.labelsForFilter;
   readonly catalogError = computed(
     () => this.projectCatalog.catalogError() || this.labelCatalog.catalogError(),

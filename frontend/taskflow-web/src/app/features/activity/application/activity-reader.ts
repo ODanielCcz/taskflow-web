@@ -8,8 +8,9 @@ export interface ActivityFilter {
 export interface ActivityPage {
   items: Activity[];
   hasMore: boolean;
+  nextBeforeId?: string | null;
 }
 
 export abstract class ActivityReader {
-  abstract activity(filter: ActivityFilter, page: number): Promise<ActivityPage>;
+  abstract activity(filter: ActivityFilter, position: number | string): Promise<ActivityPage>;
 }
