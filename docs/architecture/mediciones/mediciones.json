@@ -1,0 +1,1823 @@
+{
+  "proyecto": "TaskFlow",
+  "revisionBase": "9faaeb927ae26c99a48ef472f65b9651eab84fb2",
+  "fechaUTC": "2026-12-26",
+  "entorno": "Local, datos sintéticos. Los tiempos son milisegundos, salvo campos indicados en segundos. El informe incluye escenarios y limitaciones.",
+  "guia": "docs/architecture/revision-integral.md",
+  "frontend": {
+    "calendarioPeticionesEn15s": {
+      "primerDia": 3,
+      "otroDiaMismoMes": 1,
+      "otroMes": 2
+    },
+    "etiquetas": {
+      "catalogo": 1000,
+      "opcionesVisiblesMaximas": 20
+    },
+    "nginxChromiumApiSimulada": [
+      {
+        "width": 1440,
+        "height": 900,
+        "view": "login",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 5,
+        "bytes": 484862
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "view": "dashboard",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "view": "detalle",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "view": "login",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 5,
+        "bytes": 484862
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "view": "dashboard",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "view": "detalle",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      },
+      {
+        "width": 320,
+        "height": 568,
+        "view": "login",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 5,
+        "bytes": 484862
+      },
+      {
+        "width": 320,
+        "height": 568,
+        "view": "dashboard",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      },
+      {
+        "width": 320,
+        "height": 568,
+        "view": "detalle",
+        "overflow": [],
+        "vertical": 0,
+        "scripts": 14,
+        "bytes": 768912
+      }
+    ]
+  },
+  "sqlPostgres17": {
+    "tareas": 100000,
+    "eventos": 100020,
+    "entregas": 100000,
+    "plan": "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON)",
+    "bloques": "Shared Hit Blocks + Shared Read Blocks",
+    "medidas": [
+      {
+        "operacion": "Listar proyectos",
+        "msMedianaAntes": 30.772,
+        "msMedianaDespues": 1.951,
+        "bloquesAntes": 2768,
+        "bloquesDespues": 68,
+        "muestrasAntes": [
+          {
+            "ms": 84.764,
+            "bloques": 2779
+          },
+          {
+            "ms": 35.75,
+            "bloques": 2768
+          },
+          {
+            "ms": 34.959,
+            "bloques": 2768
+          },
+          {
+            "ms": 31.565,
+            "bloques": 2768
+          },
+          {
+            "ms": 31.596,
+            "bloques": 2768
+          },
+          {
+            "ms": 27.717,
+            "bloques": 2768
+          },
+          {
+            "ms": 28.739,
+            "bloques": 2768
+          },
+          {
+            "ms": 29.373,
+            "bloques": 2768
+          },
+          {
+            "ms": 29.699,
+            "bloques": 2768
+          },
+          {
+            "ms": 29.978,
+            "bloques": 2768
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 5.641,
+            "bloques": 68
+          },
+          {
+            "ms": 2.198,
+            "bloques": 68
+          },
+          {
+            "ms": 1.999,
+            "bloques": 68
+          },
+          {
+            "ms": 1.79,
+            "bloques": 68
+          },
+          {
+            "ms": 1.98,
+            "bloques": 68
+          },
+          {
+            "ms": 1.755,
+            "bloques": 68
+          },
+          {
+            "ms": 1.921,
+            "bloques": 68
+          },
+          {
+            "ms": 1.748,
+            "bloques": 68
+          },
+          {
+            "ms": 1.786,
+            "bloques": 68
+          },
+          {
+            "ms": 2.175,
+            "bloques": 68
+          }
+        ]
+      },
+      {
+        "operacion": "Listar etiquetas",
+        "msMedianaAntes": 15.027,
+        "msMedianaDespues": 3.684,
+        "bloquesAntes": 2767,
+        "bloquesDespues": 1554,
+        "muestrasAntes": [
+          {
+            "ms": 21.584,
+            "bloques": 2767
+          },
+          {
+            "ms": 18.514,
+            "bloques": 2767
+          },
+          {
+            "ms": 16.872,
+            "bloques": 2767
+          },
+          {
+            "ms": 15.217,
+            "bloques": 2767
+          },
+          {
+            "ms": 16.281,
+            "bloques": 2767
+          },
+          {
+            "ms": 14.543,
+            "bloques": 2767
+          },
+          {
+            "ms": 14.836,
+            "bloques": 2767
+          },
+          {
+            "ms": 14.308,
+            "bloques": 2767
+          },
+          {
+            "ms": 14.252,
+            "bloques": 2767
+          },
+          {
+            "ms": 14.786,
+            "bloques": 2767
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 5.015,
+            "bloques": 1554
+          },
+          {
+            "ms": 4.239,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.561,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.614,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.753,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.463,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.886,
+            "bloques": 1554
+          },
+          {
+            "ms": 5.66,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.415,
+            "bloques": 1554
+          },
+          {
+            "ms": 3.321,
+            "bloques": 1554
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores sin filtros",
+        "msMedianaAntes": 20.899,
+        "msMedianaDespues": 6.406,
+        "bloquesAntes": 65,
+        "bloquesDespues": 65,
+        "muestrasAntes": [
+          {
+            "ms": 27.141,
+            "bloques": 65
+          },
+          {
+            "ms": 22.852,
+            "bloques": 65
+          },
+          {
+            "ms": 22.727,
+            "bloques": 65
+          },
+          {
+            "ms": 20.939,
+            "bloques": 65
+          },
+          {
+            "ms": 22.374,
+            "bloques": 65
+          },
+          {
+            "ms": 19.516,
+            "bloques": 65
+          },
+          {
+            "ms": 20.801,
+            "bloques": 65
+          },
+          {
+            "ms": 20.859,
+            "bloques": 65
+          },
+          {
+            "ms": 19.843,
+            "bloques": 65
+          },
+          {
+            "ms": 20.689,
+            "bloques": 65
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 11.223,
+            "bloques": 65
+          },
+          {
+            "ms": 9.867,
+            "bloques": 65
+          },
+          {
+            "ms": 7.062,
+            "bloques": 65
+          },
+          {
+            "ms": 6.87,
+            "bloques": 65
+          },
+          {
+            "ms": 5.765,
+            "bloques": 65
+          },
+          {
+            "ms": 6.052,
+            "bloques": 65
+          },
+          {
+            "ms": 6.398,
+            "bloques": 65
+          },
+          {
+            "ms": 6.414,
+            "bloques": 65
+          },
+          {
+            "ms": 5.843,
+            "bloques": 65
+          },
+          {
+            "ms": 5.89,
+            "bloques": 65
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores con etiqueta",
+        "msMedianaAntes": 25.874,
+        "msMedianaDespues": 12.298,
+        "bloquesAntes": 5568,
+        "bloquesDespues": 2828,
+        "muestrasAntes": [
+          {
+            "ms": 22.002,
+            "bloques": 5568
+          },
+          {
+            "ms": 25.679,
+            "bloques": 5568
+          },
+          {
+            "ms": 26.069,
+            "bloques": 5568
+          },
+          {
+            "ms": 31.697,
+            "bloques": 5568
+          },
+          {
+            "ms": 22.055,
+            "bloques": 5568
+          },
+          {
+            "ms": 23.044,
+            "bloques": 5568
+          },
+          {
+            "ms": 26.561,
+            "bloques": 5568
+          },
+          {
+            "ms": 22.156,
+            "bloques": 5568
+          },
+          {
+            "ms": 31.079,
+            "bloques": 5568
+          },
+          {
+            "ms": 30.176,
+            "bloques": 5568
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 10.939,
+            "bloques": 2828
+          },
+          {
+            "ms": 11.609,
+            "bloques": 2828
+          },
+          {
+            "ms": 10.824,
+            "bloques": 2828
+          },
+          {
+            "ms": 15.229,
+            "bloques": 2828
+          },
+          {
+            "ms": 12.881,
+            "bloques": 2828
+          },
+          {
+            "ms": 11.714,
+            "bloques": 2828
+          },
+          {
+            "ms": 13.026,
+            "bloques": 2828
+          },
+          {
+            "ms": 11.677,
+            "bloques": 2828
+          },
+          {
+            "ms": 13.324,
+            "bloques": 2828
+          },
+          {
+            "ms": 18.24,
+            "bloques": 2828
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores con texto frecuente",
+        "msMedianaAntes": 19.641,
+        "msMedianaDespues": 15.416,
+        "bloquesAntes": 5603,
+        "bloquesDespues": 2828,
+        "muestrasAntes": [
+          {
+            "ms": 19.168,
+            "bloques": 5603
+          },
+          {
+            "ms": 20.129,
+            "bloques": 5603
+          },
+          {
+            "ms": 19.035,
+            "bloques": 5603
+          },
+          {
+            "ms": 19.083,
+            "bloques": 5603
+          },
+          {
+            "ms": 21.651,
+            "bloques": 5603
+          },
+          {
+            "ms": 18.551,
+            "bloques": 5603
+          },
+          {
+            "ms": 20.114,
+            "bloques": 5603
+          },
+          {
+            "ms": 18.502,
+            "bloques": 5603
+          },
+          {
+            "ms": 20.459,
+            "bloques": 5603
+          },
+          {
+            "ms": 22.858,
+            "bloques": 5603
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 12.53,
+            "bloques": 2828
+          },
+          {
+            "ms": 16.571,
+            "bloques": 2828
+          },
+          {
+            "ms": 16.463,
+            "bloques": 2828
+          },
+          {
+            "ms": 15.839,
+            "bloques": 2828
+          },
+          {
+            "ms": 13.428,
+            "bloques": 2828
+          },
+          {
+            "ms": 15.771,
+            "bloques": 2828
+          },
+          {
+            "ms": 14.227,
+            "bloques": 2828
+          },
+          {
+            "ms": 14.267,
+            "bloques": 2828
+          },
+          {
+            "ms": 15.06,
+            "bloques": 2828
+          },
+          {
+            "ms": 21.838,
+            "bloques": 2828
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores con texto poco frecuente",
+        "msMedianaAntes": 0.258,
+        "msMedianaDespues": 0.203,
+        "bloquesAntes": 75,
+        "bloquesDespues": 38,
+        "muestrasAntes": [
+          {
+            "ms": 0.289,
+            "bloques": 75
+          },
+          {
+            "ms": 0.315,
+            "bloques": 75
+          },
+          {
+            "ms": 0.223,
+            "bloques": 75
+          },
+          {
+            "ms": 0.234,
+            "bloques": 75
+          },
+          {
+            "ms": 0.209,
+            "bloques": 75
+          },
+          {
+            "ms": 0.179,
+            "bloques": 75
+          },
+          {
+            "ms": 0.272,
+            "bloques": 75
+          },
+          {
+            "ms": 0.244,
+            "bloques": 75
+          },
+          {
+            "ms": 0.302,
+            "bloques": 75
+          },
+          {
+            "ms": 0.314,
+            "bloques": 75
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.155,
+            "bloques": 38
+          },
+          {
+            "ms": 0.174,
+            "bloques": 38
+          },
+          {
+            "ms": 0.13,
+            "bloques": 38
+          },
+          {
+            "ms": 0.226,
+            "bloques": 38
+          },
+          {
+            "ms": 0.199,
+            "bloques": 38
+          },
+          {
+            "ms": 0.137,
+            "bloques": 38
+          },
+          {
+            "ms": 0.206,
+            "bloques": 38
+          },
+          {
+            "ms": 0.225,
+            "bloques": 38
+          },
+          {
+            "ms": 0.234,
+            "bloques": 38
+          },
+          {
+            "ms": 0.31,
+            "bloques": 38
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores con categoría",
+        "msMedianaAntes": 17.551,
+        "msMedianaDespues": 13.755,
+        "bloquesAntes": 5603,
+        "bloquesDespues": 2828,
+        "muestrasAntes": [
+          {
+            "ms": 15.251,
+            "bloques": 5603
+          },
+          {
+            "ms": 14.413,
+            "bloques": 5603
+          },
+          {
+            "ms": 16.915,
+            "bloques": 5603
+          },
+          {
+            "ms": 25.482,
+            "bloques": 5603
+          },
+          {
+            "ms": 15.027,
+            "bloques": 5603
+          },
+          {
+            "ms": 16.145,
+            "bloques": 5603
+          },
+          {
+            "ms": 18.186,
+            "bloques": 5603
+          },
+          {
+            "ms": 19.345,
+            "bloques": 5603
+          },
+          {
+            "ms": 22.619,
+            "bloques": 5603
+          },
+          {
+            "ms": 22.752,
+            "bloques": 5603
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 12.386,
+            "bloques": 2828
+          },
+          {
+            "ms": 11.553,
+            "bloques": 2828
+          },
+          {
+            "ms": 13.447,
+            "bloques": 2828
+          },
+          {
+            "ms": 14.883,
+            "bloques": 2828
+          },
+          {
+            "ms": 13.153,
+            "bloques": 2828
+          },
+          {
+            "ms": 16.329,
+            "bloques": 2828
+          },
+          {
+            "ms": 12.59,
+            "bloques": 2828
+          },
+          {
+            "ms": 14.063,
+            "bloques": 2828
+          },
+          {
+            "ms": 19.044,
+            "bloques": 2828
+          },
+          {
+            "ms": 17.625,
+            "bloques": 2828
+          }
+        ]
+      },
+      {
+        "operacion": "Contadores de texto en cuenta vacía",
+        "msMedianaAntes": 0.046,
+        "msMedianaDespues": 0.053,
+        "bloquesAntes": 3,
+        "bloquesDespues": 3,
+        "muestrasAntes": [
+          {
+            "ms": 0.048,
+            "bloques": 3
+          },
+          {
+            "ms": 0.033,
+            "bloques": 3
+          },
+          {
+            "ms": 0.087,
+            "bloques": 3
+          },
+          {
+            "ms": 0.048,
+            "bloques": 3
+          },
+          {
+            "ms": 0.068,
+            "bloques": 3
+          },
+          {
+            "ms": 0.043,
+            "bloques": 3
+          },
+          {
+            "ms": 0.041,
+            "bloques": 3
+          },
+          {
+            "ms": 0.037,
+            "bloques": 3
+          },
+          {
+            "ms": 0.049,
+            "bloques": 3
+          },
+          {
+            "ms": 0.042,
+            "bloques": 3
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.034,
+            "bloques": 3
+          },
+          {
+            "ms": 0.042,
+            "bloques": 3
+          },
+          {
+            "ms": 0.122,
+            "bloques": 3
+          },
+          {
+            "ms": 0.076,
+            "bloques": 3
+          },
+          {
+            "ms": 0.04,
+            "bloques": 3
+          },
+          {
+            "ms": 0.052,
+            "bloques": 3
+          },
+          {
+            "ms": 0.038,
+            "bloques": 3
+          },
+          {
+            "ms": 0.053,
+            "bloques": 3
+          },
+          {
+            "ms": 0.056,
+            "bloques": 3
+          },
+          {
+            "ms": 0.071,
+            "bloques": 3
+          }
+        ]
+      },
+      {
+        "operacion": "Historial de un identificador sin actividad",
+        "msMedianaAntes": 46.952,
+        "msMedianaDespues": 0.075,
+        "bloquesAntes": 52107,
+        "bloquesDespues": 4,
+        "muestrasAntes": [
+          {
+            "ms": 72.732,
+            "bloques": 52107
+          },
+          {
+            "ms": 55.432,
+            "bloques": 52107
+          },
+          {
+            "ms": 55.656,
+            "bloques": 52107
+          },
+          {
+            "ms": 50.54,
+            "bloques": 52107
+          },
+          {
+            "ms": 45.888,
+            "bloques": 52107
+          },
+          {
+            "ms": 42.288,
+            "bloques": 52107
+          },
+          {
+            "ms": 40.492,
+            "bloques": 52107
+          },
+          {
+            "ms": 43.64,
+            "bloques": 52107
+          },
+          {
+            "ms": 48.016,
+            "bloques": 52107
+          },
+          {
+            "ms": 42.002,
+            "bloques": 52107
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.283,
+            "bloques": 4
+          },
+          {
+            "ms": 0.073,
+            "bloques": 4
+          },
+          {
+            "ms": 0.074,
+            "bloques": 4
+          },
+          {
+            "ms": 0.075,
+            "bloques": 4
+          },
+          {
+            "ms": 0.221,
+            "bloques": 4
+          },
+          {
+            "ms": 0.067,
+            "bloques": 4
+          },
+          {
+            "ms": 0.07,
+            "bloques": 4
+          },
+          {
+            "ms": 0.097,
+            "bloques": 4
+          },
+          {
+            "ms": 0.072,
+            "bloques": 4
+          },
+          {
+            "ms": 0.078,
+            "bloques": 4
+          }
+        ]
+      },
+      {
+        "operacion": "Historial con un solo evento",
+        "msMedianaAntes": 45.421,
+        "msMedianaDespues": 0.107,
+        "bloquesAntes": 52108,
+        "bloquesDespues": 7,
+        "muestrasAntes": [
+          {
+            "ms": 45.524,
+            "bloques": 52108
+          },
+          {
+            "ms": 50.349,
+            "bloques": 52108
+          },
+          {
+            "ms": 58.162,
+            "bloques": 52108
+          },
+          {
+            "ms": 47.093,
+            "bloques": 52108
+          },
+          {
+            "ms": 41.007,
+            "bloques": 52108
+          },
+          {
+            "ms": 44.543,
+            "bloques": 52108
+          },
+          {
+            "ms": 45.317,
+            "bloques": 52108
+          },
+          {
+            "ms": 41.281,
+            "bloques": 52108
+          },
+          {
+            "ms": 46.296,
+            "bloques": 52108
+          },
+          {
+            "ms": 43.961,
+            "bloques": 52108
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.107,
+            "bloques": 9
+          },
+          {
+            "ms": 0.074,
+            "bloques": 7
+          },
+          {
+            "ms": 0.107,
+            "bloques": 7
+          },
+          {
+            "ms": 0.112,
+            "bloques": 7
+          },
+          {
+            "ms": 0.105,
+            "bloques": 7
+          },
+          {
+            "ms": 0.108,
+            "bloques": 7
+          },
+          {
+            "ms": 0.11,
+            "bloques": 7
+          },
+          {
+            "ms": 0.084,
+            "bloques": 7
+          },
+          {
+            "ms": 0.111,
+            "bloques": 7
+          },
+          {
+            "ms": 0.064,
+            "bloques": 7
+          }
+        ]
+      },
+      {
+        "operacion": "Historial activo, primera página",
+        "msMedianaAntes": 0.172,
+        "msMedianaDespues": 0.463,
+        "bloquesAntes": 81,
+        "bloquesDespues": 306,
+        "muestrasAntes": [
+          {
+            "ms": 0.172,
+            "bloques": 81
+          },
+          {
+            "ms": 0.148,
+            "bloques": 81
+          },
+          {
+            "ms": 0.171,
+            "bloques": 81
+          },
+          {
+            "ms": 0.146,
+            "bloques": 81
+          },
+          {
+            "ms": 0.181,
+            "bloques": 81
+          },
+          {
+            "ms": 0.154,
+            "bloques": 81
+          },
+          {
+            "ms": 0.186,
+            "bloques": 81
+          },
+          {
+            "ms": 0.183,
+            "bloques": 81
+          },
+          {
+            "ms": 0.181,
+            "bloques": 81
+          },
+          {
+            "ms": 0.126,
+            "bloques": 81
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.697,
+            "bloques": 306
+          },
+          {
+            "ms": 0.481,
+            "bloques": 306
+          },
+          {
+            "ms": 0.868,
+            "bloques": 306
+          },
+          {
+            "ms": 0.462,
+            "bloques": 306
+          },
+          {
+            "ms": 0.378,
+            "bloques": 306
+          },
+          {
+            "ms": 0.491,
+            "bloques": 306
+          },
+          {
+            "ms": 0.451,
+            "bloques": 306
+          },
+          {
+            "ms": 0.462,
+            "bloques": 306
+          },
+          {
+            "ms": 0.376,
+            "bloques": 306
+          },
+          {
+            "ms": 0.463,
+            "bloques": 306
+          }
+        ]
+      },
+      {
+        "operacion": "Historial tras 15.000 filas, desplazamiento en ambos",
+        "msMedianaAntes": 36.076,
+        "msMedianaDespues": 22.39,
+        "bloquesAntes": 32889,
+        "bloquesDespues": 4193,
+        "muestrasAntes": [
+          {
+            "ms": 41.806,
+            "bloques": 32889
+          },
+          {
+            "ms": 41.164,
+            "bloques": 32889
+          },
+          {
+            "ms": 42.556,
+            "bloques": 32889
+          },
+          {
+            "ms": 33.49,
+            "bloques": 32889
+          },
+          {
+            "ms": 35.293,
+            "bloques": 32889
+          },
+          {
+            "ms": 34.688,
+            "bloques": 32889
+          },
+          {
+            "ms": 36.025,
+            "bloques": 32889
+          },
+          {
+            "ms": 34.202,
+            "bloques": 32889
+          },
+          {
+            "ms": 36.128,
+            "bloques": 32889
+          },
+          {
+            "ms": 36.682,
+            "bloques": 32889
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 70.593,
+            "bloques": 4193
+          },
+          {
+            "ms": 29.219,
+            "bloques": 4193
+          },
+          {
+            "ms": 21.896,
+            "bloques": 4193
+          },
+          {
+            "ms": 23.007,
+            "bloques": 4193
+          },
+          {
+            "ms": 22.884,
+            "bloques": 4193
+          },
+          {
+            "ms": 22.911,
+            "bloques": 4193
+          },
+          {
+            "ms": 19.959,
+            "bloques": 4193
+          },
+          {
+            "ms": 19.773,
+            "bloques": 4193
+          },
+          {
+            "ms": 20.278,
+            "bloques": 4193
+          },
+          {
+            "ms": 19.825,
+            "bloques": 4193
+          }
+        ]
+      },
+      {
+        "operacion": "Historial en esa misma posición, ahora con cursor",
+        "msMedianaAntes": 38.433,
+        "msMedianaDespues": 0.457,
+        "bloquesAntes": 32889,
+        "bloquesDespues": 294,
+        "muestrasAntes": [
+          {
+            "ms": 45.727,
+            "bloques": 32889
+          },
+          {
+            "ms": 43.851,
+            "bloques": 32889
+          },
+          {
+            "ms": 43.768,
+            "bloques": 32889
+          },
+          {
+            "ms": 37.326,
+            "bloques": 32889
+          },
+          {
+            "ms": 37.69,
+            "bloques": 32889
+          },
+          {
+            "ms": 35.727,
+            "bloques": 32889
+          },
+          {
+            "ms": 45.267,
+            "bloques": 32889
+          },
+          {
+            "ms": 37.371,
+            "bloques": 32889
+          },
+          {
+            "ms": 38.547,
+            "bloques": 32889
+          },
+          {
+            "ms": 38.318,
+            "bloques": 32889
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 1.234,
+            "bloques": 297
+          },
+          {
+            "ms": 0.49,
+            "bloques": 294
+          },
+          {
+            "ms": 0.457,
+            "bloques": 294
+          },
+          {
+            "ms": 0.457,
+            "bloques": 294
+          },
+          {
+            "ms": 0.451,
+            "bloques": 294
+          },
+          {
+            "ms": 0.45,
+            "bloques": 294
+          },
+          {
+            "ms": 0.473,
+            "bloques": 294
+          },
+          {
+            "ms": 0.411,
+            "bloques": 294
+          },
+          {
+            "ms": 0.447,
+            "bloques": 294
+          },
+          {
+            "ms": 0.462,
+            "bloques": 294
+          }
+        ]
+      },
+      {
+        "operacion": "Reservar entre 20.000 entregas listas",
+        "msMedianaAntes": 7.865,
+        "msMedianaDespues": 0.271,
+        "bloquesAntes": 590,
+        "bloquesDespues": 29,
+        "muestrasAntes": [
+          {
+            "ms": 7.419,
+            "bloques": 590
+          },
+          {
+            "ms": 6.79,
+            "bloques": 590
+          },
+          {
+            "ms": 7.874,
+            "bloques": 590
+          },
+          {
+            "ms": 9.065,
+            "bloques": 590
+          },
+          {
+            "ms": 7.007,
+            "bloques": 590
+          },
+          {
+            "ms": 9.407,
+            "bloques": 590
+          },
+          {
+            "ms": 7.856,
+            "bloques": 590
+          },
+          {
+            "ms": 9.797,
+            "bloques": 590
+          },
+          {
+            "ms": 8.979,
+            "bloques": 590
+          },
+          {
+            "ms": 7.4,
+            "bloques": 590
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.636,
+            "bloques": 29
+          },
+          {
+            "ms": 0.898,
+            "bloques": 29
+          },
+          {
+            "ms": 0.244,
+            "bloques": 29
+          },
+          {
+            "ms": 0.263,
+            "bloques": 29
+          },
+          {
+            "ms": 0.314,
+            "bloques": 29
+          },
+          {
+            "ms": 0.485,
+            "bloques": 29
+          },
+          {
+            "ms": 0.203,
+            "bloques": 29
+          },
+          {
+            "ms": 0.279,
+            "bloques": 29
+          },
+          {
+            "ms": 0.245,
+            "bloques": 29
+          },
+          {
+            "ms": 0.187,
+            "bloques": 29
+          }
+        ]
+      },
+      {
+        "operacion": "Reservar con 500 reservas vencidas en el conjunto",
+        "msMedianaAntes": 8.395,
+        "msMedianaDespues": 0.403,
+        "bloquesAntes": 648,
+        "bloquesDespues": 43,
+        "muestrasAntes": [
+          {
+            "ms": 8.687,
+            "bloques": 649
+          },
+          {
+            "ms": 7.923,
+            "bloques": 648
+          },
+          {
+            "ms": 8.102,
+            "bloques": 648
+          },
+          {
+            "ms": 7.946,
+            "bloques": 648
+          },
+          {
+            "ms": 7.888,
+            "bloques": 648
+          },
+          {
+            "ms": 10.794,
+            "bloques": 648
+          },
+          {
+            "ms": 13.263,
+            "bloques": 648
+          },
+          {
+            "ms": 9.343,
+            "bloques": 648
+          },
+          {
+            "ms": 7.332,
+            "bloques": 648
+          },
+          {
+            "ms": 10.332,
+            "bloques": 648
+          }
+        ],
+        "muestrasDespues": [
+          {
+            "ms": 0.399,
+            "bloques": 43
+          },
+          {
+            "ms": 0.324,
+            "bloques": 43
+          },
+          {
+            "ms": 0.368,
+            "bloques": 43
+          },
+          {
+            "ms": 0.407,
+            "bloques": 43
+          },
+          {
+            "ms": 0.47,
+            "bloques": 43
+          },
+          {
+            "ms": 0.34,
+            "bloques": 43
+          },
+          {
+            "ms": 0.408,
+            "bloques": 43
+          },
+          {
+            "ms": 0.653,
+            "bloques": 43
+          },
+          {
+            "ms": 0.712,
+            "bloques": 43
+          },
+          {
+            "ms": 0.352,
+            "bloques": 43
+          }
+        ]
+      }
+    ]
+  },
+  "httpContadoresAntesDelUltimoAjuste": {
+    "concurrency": 4,
+    "count": 96,
+    "timings": {
+      "short": {
+        "count": 24,
+        "p50": 475.37,
+        "p95": 529.7,
+        "max": 534.4
+      },
+      "commonCount": {
+        "count": 24,
+        "p50": 341.63,
+        "p95": 955.14,
+        "max": 1458.83
+      },
+      "rareCount": {
+        "count": 24,
+        "p50": 10.75,
+        "p95": 18.27,
+        "max": 35.66
+      },
+      "legacy": {
+        "count": 24,
+        "p50": 7.94,
+        "p95": 11.87,
+        "max": 13.29
+      }
+    }
+  },
+  "httpConUnMillonDeTareas": {
+    "rows": 1000000,
+    "baseline": false,
+    "users": 4,
+    "skip": 199980,
+    "seedSeconds": 65.15,
+    "migration": {
+      "before": {
+        "rows": 1000000,
+        "versions": 1000000,
+        "activity": 1000020,
+        "members": 8,
+        "heapBytes": 177643520,
+        "indexBytes": 497680384
+      },
+      "after": {
+        "rows": 1000000,
+        "versions": 1000000,
+        "activity": 1000020,
+        "members": 8,
+        "heapBytes": 227016704,
+        "indexBytes": 425451520
+      },
+      "migrationMs": 20546,
+      "liveMs": 28,
+      "tagsMs": 146,
+      "startupMs": 28668
+    },
+    "normal": {
+      "concurrency": 4,
+      "count": 384,
+      "rps": 122.46,
+      "timings": {
+        "projects": {
+          "count": 32,
+          "p50": 41.36,
+          "p95": 56.54,
+          "max": 57.89
+        },
+        "tags": {
+          "count": 32,
+          "p50": 84.45,
+          "p95": 115.51,
+          "max": 117.34
+        },
+        "activity": {
+          "count": 32,
+          "p50": 13.4,
+          "p95": 18.68,
+          "max": 19.49
+        },
+        "activityNext": {
+          "count": 32,
+          "p50": 13.31,
+          "p95": 20.07,
+          "max": 20.81
+        },
+        "first": {
+          "count": 32,
+          "p50": 14.46,
+          "p95": 19.84,
+          "max": 21.12
+        },
+        "priority": {
+          "count": 32,
+          "p50": 14.29,
+          "p95": 29.07,
+          "max": 35.24
+        },
+        "upcoming": {
+          "count": 32,
+          "p50": 14.75,
+          "p95": 20.6,
+          "max": 22.95
+        },
+        "common": {
+          "count": 32,
+          "p50": 13.33,
+          "p95": 25.19,
+          "max": 25.71
+        },
+        "rare": {
+          "count": 32,
+          "p50": 15.94,
+          "p95": 24.16,
+          "max": 27.53
+        },
+        "counters": {
+          "count": 32,
+          "p50": 101.65,
+          "p95": 116.15,
+          "max": 122.72
+        },
+        "month": {
+          "count": 32,
+          "p50": 41.39,
+          "p95": 75.68,
+          "max": 79.29
+        },
+        "deep": {
+          "count": 32,
+          "p50": 12.68,
+          "p95": 18.29,
+          "max": 28.27
+        }
+      }
+    },
+    "burst": {
+      "concurrency": 12,
+      "count": 432,
+      "rps": 196.05,
+      "timings": {
+        "projects": {
+          "count": 36,
+          "p50": 78.05,
+          "p95": 97.37,
+          "max": 98.54
+        },
+        "tags": {
+          "count": 36,
+          "p50": 151.63,
+          "p95": 206.8,
+          "max": 252.29
+        },
+        "activity": {
+          "count": 36,
+          "p50": 23.29,
+          "p95": 45.83,
+          "max": 52.23
+        },
+        "activityNext": {
+          "count": 36,
+          "p50": 21.76,
+          "p95": 42.45,
+          "max": 52.98
+        },
+        "first": {
+          "count": 36,
+          "p50": 29.42,
+          "p95": 43.29,
+          "max": 47.67
+        },
+        "priority": {
+          "count": 36,
+          "p50": 24.01,
+          "p95": 47.58,
+          "max": 48.03
+        },
+        "upcoming": {
+          "count": 36,
+          "p50": 26.32,
+          "p95": 50.92,
+          "max": 51.53
+        },
+        "common": {
+          "count": 36,
+          "p50": 28.09,
+          "p95": 59.46,
+          "max": 63.43
+        },
+        "rare": {
+          "count": 36,
+          "p50": 32.75,
+          "p95": 53.86,
+          "max": 54.91
+        },
+        "counters": {
+          "count": 36,
+          "p50": 164.87,
+          "p95": 229.44,
+          "max": 275.59
+        },
+        "month": {
+          "count": 36,
+          "p50": 85.98,
+          "p95": 129.75,
+          "max": 145.81
+        },
+        "deep": {
+          "count": 36,
+          "p50": 25.3,
+          "p95": 40.67,
+          "max": 40.92
+        }
+      }
+    },
+    "control": {
+      "concurrency": 4,
+      "count": 20,
+      "rps": 8.01,
+      "timings": {
+        "offset": {
+          "count": 20,
+          "p50": 517.22,
+          "p95": 590.94,
+          "max": 596.57
+        }
+      }
+    },
+    "cursor": {
+      "concurrency": 4,
+      "count": 20,
+      "rps": 527.3,
+      "timings": {
+        "deep": {
+          "count": 20,
+          "p50": 6.94,
+          "p95": 9.85,
+          "max": 11.1
+        }
+      }
+    },
+    "filtered": {
+      "concurrency": 4,
+      "count": 96,
+      "rps": 21.57,
+      "timings": {
+        "short": {
+          "count": 24,
+          "p50": 423.78,
+          "p95": 530.67,
+          "max": 543.71
+        },
+        "commonCount": {
+          "count": 24,
+          "p50": 197.5,
+          "p95": 568.76,
+          "max": 711.79
+        },
+        "rareCount": {
+          "count": 24,
+          "p50": 8.14,
+          "p95": 28.31,
+          "max": 30.06
+        },
+        "legacy": {
+          "count": 24,
+          "p50": 6.94,
+          "p95": 9.75,
+          "max": 11.7
+        }
+      }
+    },
+    "create": {
+      "count": 40,
+      "p50": 10.18,
+      "p95": 13.45,
+      "max": 13.65
+    },
+    "indexes": {
+      "tasks_pkey": {
+        "bytes": 31563776,
+        "scans": 1025177
+      },
+      "tasks_owner_order": {
+        "bytes": 59015168,
+        "scans": 296
+      },
+      "tasks_owner_status_order": {
+        "bytes": 69681152,
+        "scans": 0
+      },
+      "task_schedule": {
+        "bytes": 7045120,
+        "scans": 72
+      },
+      "task_trash": {
+        "bytes": 262144,
+        "scans": 0
+      },
+      "tasks_pending_schedule": {
+        "bytes": 48275456,
+        "scans": 72
+      },
+      "tasks_active_priority": {
+        "bytes": 65437696,
+        "scans": 95
+      },
+      "tasks_by_project": {
+        "bytes": 29466624,
+        "scans": 736
+      },
+      "tasks_occurrence_of_key": {
+        "bytes": 22519808,
+        "scans": 1
+      },
+      "tasks_search_document": {
+        "bytes": 55541760,
+        "scans": 246
+      },
+      "tasks_project_pending_schedule": {
+        "bytes": 24150016,
+        "scans": 144
+      },
+      "tasks_owner_counts": {
+        "bytes": 7643136,
+        "scans": 109
+      },
+      "tasks_project_counts": {
+        "bytes": 4382720,
+        "scans": 744
+      },
+      "tasks_project_with_tags": {
+        "bytes": 507904,
+        "scans": 72
+      }
+    }
+  },
+  "httpsK6": {
+    "tareas": 10000,
+    "usuariosVirtuales": 5,
+    "segundos": 20,
+    "peticiones": 925,
+    "respuestasCorrectas": 925,
+    "erroresHTTP": 0,
+    "medianaMs": 5.54,
+    "p95Ms": 11.06
+  }
+}

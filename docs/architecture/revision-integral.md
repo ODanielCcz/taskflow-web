@@ -2,6 +2,8 @@
 
 **Base de comparación** · Monorepo `9faaeb9`, 26 de diciembre de 2026 (UTC).
 
+Para comparar las lecturas del tablero, descarga el [informe visual](mediciones/rendimiento.html) y ábrelo en el navegador. Funciona sin conexión. El [archivo de mediciones](mediciones/mediciones.json) permite revisar las muestras y los resultados de la revisión publicada en `4cb5ad4`.
+
 Esta revisión sigue una acción desde lo que ve una persona en Angular hasta el SQL que ejecuta PostgreSQL y los mensajes que pueden salir después. Los cambios de mayor impacto protegen las escrituras, mantienen los permisos coherentes entre vistas y reducen el trabajo que hacen el navegador y la base.
 
 Se inventariaron los 752 archivos de partida. Las comprobaciones automáticas cubren estructura, dependencias, duplicación, pruebas y empaquetado. La revisión manual se concentró en las rutas de lectura, escritura, autorización, sincronización, recordatorios, configuración y recuperación. Las mediciones usan datos sintéticos y contenedores temporales.

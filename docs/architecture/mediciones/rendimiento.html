@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Compara las peticiones de Angular y el rendimiento de TaskFlow en PostgreSQL y en la API.">
+<title>TaskFlow · Rendimiento</title><style>:root{
+  color-scheme:dark;
+  --bg:#101318;--text:#f6f4ee;--muted:#b0bac9;--line:#333c48;--surface:#181e25;
+  --mint:#80e3b4;--positive:#1c332c;--amber:#ffce85;--cool:#a4cefb;
+  font:100%/1.5 "Segoe UI",system-ui,sans-serif
+}
+*{box-sizing:border-box}
+body,p,h1,h2,h3,ul,fieldset{margin:0}
+body{background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+.container{width:min(100% - 2rem,69rem);margin-inline:auto}
+.sr-only,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible,input:focus-visible + label,.skip:focus{outline:3px solid var(--cool);outline-offset:3px}
+.skip{color:var(--mint);margin:1rem;display:inline-block}
+header{border-bottom:1px solid var(--line)}
+header .container,header strong,footer,.toolbar,.choices,.requests li,.check,.operation{display:flex;align-items:center}
+header .container,footer,.toolbar{justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header .container{min-height:4.5rem}
+header strong{font-size:1.34rem;gap:.62rem;letter-spacing:-.045em}
+header svg,.kicker{color:var(--mint)}
+header span{display:none}
+header time,footer,.hint,.note,header span,.toolbar{color:var(--muted);font-size:.9rem}
+main{padding-top:1.5rem}
+section{padding-block:1.8rem 3rem}
+.choices{border:0;padding:0;gap:.2rem;min-width:0}
+.choices label,.check,summary{cursor:pointer}
+.choices label{display:flex;align-items:center;justify-content:center;min-height:2.8rem;padding:.6rem .86rem;border-radius:.35rem;font-weight:600;font-size:.91rem;color:var(--muted)}
+.choices label:hover,summary:hover,.route:hover{background:var(--surface);color:var(--text)}
+.choices input:checked+label{background:var(--positive);color:var(--mint)}
+main>.choices{border-bottom:1px solid var(--line);gap:clamp(.3rem,3.8vw,2.4rem)}
+main>.choices label{padding:.45rem .15rem .8rem;border-radius:0;border-bottom:3px solid transparent;min-height:2.8rem;font-size:1rem}
+main>.choices input:checked+label{color:var(--mint);background:none;border-color:var(--mint)}
+main>.choices label:hover{color:var(--mint);background:transparent}
+main:has(#screen-front:checked) :is(#sql,#http),main:has(#screen-sql:checked) :is(#frontend,#http),main:has(#screen-http:checked) :is(#sql,#frontend),
+.calendar:has(#date-0:checked) :is(.day-1,.day-2),.calendar:has(#date-1:checked) :is(.day-0,.day-2),.calendar:has(#date-2:checked) :is(.day-0,.day-1),
+#sql:has(#unit-time:checked) .blocks,#sql:has(#unit-blocks:checked) .time,
+#sql:has(#unit-time:checked):has(#slower:checked) details:not(.time-up),
+#sql:has(#unit-blocks:checked):has(#slower:checked) details:not(.blocks-up),
+#http:has(#p-p95:checked) .p50,#http:has(#p-p50:checked) .p95{display:none}
+.heading>p:not(.kicker),.calendar__day>p:not(.total),.facts p,.detail{color:var(--muted);max-width:48rem}
+h2{font-size:clamp(1.8rem,4.3vw,2.85rem);line-height:1.14;letter-spacing:-.045em;margin:.48rem 0 .86rem;text-wrap:balance}
+h3{font-size:1.16rem;letter-spacing:-.02em;margin-bottom:.55rem}
+.kicker{font-size:.8rem;letter-spacing:.12em;font-weight:700;text-transform:uppercase}
+.calendar{display:grid;gap:1.5rem;margin-block:1.8rem 1.15rem;border-block:1px solid var(--line);padding-block:1.4rem}
+.calendar .choices{display:grid;gap:.5rem}
+.calendar__controls .kicker{font-size:.71rem;color:var(--muted);margin-bottom:1rem}
+.calendar .choices label{justify-content:flex-start;gap:1rem;border:1px solid var(--line);font-size:.94rem;padding:.92rem .72rem;color:var(--text)}
+.calendar .choices input:checked+label{border-color:var(--mint)}
+.date,code,.pair{font-family:Consolas,"Courier New",monospace}
+.date{font-weight:600;font-size:.85rem;letter-spacing:.015em}
+.calendar__panel{min-width:0}
+.total{display:flex;align-items:baseline;gap:.46rem;font-size:1.24rem;font-weight:600;flex-wrap:wrap}
+.total strong{font-size:2.25rem;color:var(--mint);line-height:1}
+.total span{font-size:.91rem;font-weight:400;color:var(--muted)}
+.requests{list-style:none;padding:0;margin:1rem 0}
+.request{justify-content:space-between;gap:.3rem;border-bottom:1px solid var(--line);padding:.72rem 0}
+.request code{display:block;font-size:.75rem;color:var(--muted)}
+.request b{font-weight:600}
+.request span{font-size:.86rem;font-weight:600;color:var(--muted)}
+.request--active span{color:var(--mint)}
+.request--active span:before{content:"→ ";font-weight:700}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1.6rem 3rem;margin-top:2rem}
+.facts p,.detail{font-size:.96rem}
+.check{gap:.6rem;min-height:2.8rem}
+input[type=checkbox]{width:1.12rem;height:1.12rem;accent-color:var(--mint);margin:0}
+.toolbar{margin-top:1.6rem;row-gap:.5rem}
+.toolbar fieldset{padding:3px;border:1px solid var(--line);border-radius:.48rem}
+.hint{margin:.8rem 0 1.35rem}
+.columns,.route,summary{display:grid;gap:.62rem;align-items:center;padding:1rem 0}
+.columns{position:sticky;top:0;z-index:2;font-size:.81rem;color:var(--muted);font-weight:600;border-top:1px solid var(--line);background:var(--surface)}
+.row,summary{scroll-margin-top:4.25rem}
+.columns>span:first-child,.scale,.plot{display:none}
+.columns .pair{font:inherit}
+.row{border-bottom:1px solid var(--line)}
+summary{list-style:none;font-weight:500}
+summary::-webkit-details-marker{display:none}
+.operation{gap:.7rem}
+.operation:before{content:"";border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);width:.4rem;height:.4rem;flex:none}
+details[open] .operation:before{transform:rotate(45deg);border-color:var(--mint)}
+details[open] .operation,.detail b{color:var(--text)}
+.pair{font-size:.91rem;display:grid;align-items:center;grid-template-columns:1fr 1fr 1fr;gap:.3rem;line-height:1.2;text-align:right;padding-inline:.35rem}
+.before{color:var(--muted)}
+.change{font-weight:600}
+.better .change,.better .after{color:var(--mint)}
+.worse .change,.worse .after{color:var(--amber)}
+#http .change,#http .after{color:var(--cool)}
+.plot{gap:.28rem;display:grid;grid-column:1 / -1;grid-row:2;margin-top:.45rem}
+.plot i{display:block;height:.4rem;border-radius:0 2px 2px 0;background:var(--muted)}
+.plot i+i{background:var(--mint)}
+.worse .plot i+i{background:var(--amber)}
+#http .plot i+i{background:var(--cool)}
+.detail{margin:0 0 1.4rem;line-height:1.65}
+.detail p+p{margin-top:.6rem}
+.detail p:nth-child(n+3){font-size:.86rem}
+.note{margin-top:1rem;max-width:56rem}
+footer{padding-block:1.4rem 2.5rem;border-top:1px solid var(--line);row-gap:.45rem}
+@media(min-width:35rem){
+  .container{width:min(100% - 4rem,69rem)}
+  header span{display:block;margin-right:auto;border-left:1px solid var(--line);padding-left:1rem}
+  .plot{grid-column:auto;grid-row:auto;margin:0}.scale{display:block;text-align:left}.pair{grid-template-columns:1fr 1fr 2fr 1fr;gap:1.4rem}
+  .calendar .choices label{font-size:1rem;padding:1.1rem}.request code{font-size:.85rem}.request span{font-size:1rem}
+}
+@media(min-width:47rem){
+  .calendar{grid-template-columns:minmax(16rem,2fr) 3fr;gap:clamp(2rem,6vw,5rem);padding-block:2rem}
+  .calendar__controls{border-right:1px solid var(--line);padding-right:clamp(1.35rem,4vw,3.7rem)}
+  .calendar__day>p:last-child{min-height:3rem}
+  .columns,.route,summary{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);padding:.9rem .8rem;gap:1.2rem}
+  .columns>span:first-child{display:block}
+  .pair{gap:1rem;grid-template-columns:1fr 1fr minmax(6rem,2.2fr) 1fr}
+  .detail{margin-left:1.95rem}.scale{font-size:.74rem}
+}
+@media(min-width:61rem){
+  section{padding-block:2.3rem 3.3rem}
+  .calendar__controls .kicker{margin-block:.3rem 1.5rem}
+  .calendar .choices{gap:.86rem}
+  .pair{gap:1.8rem;font-size:1rem}
+}
+@media(forced-colors:active){
+  .choices input:checked+label{outline:2px solid Highlight;text-decoration:underline}
+  .plot i{forced-color-adjust:none;background:CanvasText}
+  .plot i+i{background:Highlight!important}
+}
+@media print{
+  :root{color-scheme:light;--text:#111;--mint:#005c41;--bg:#fff;--surface:#f2f2f2;--line:#ccc;--muted:#444;--amber:#713500;--cool:#113765}
+  main>.choices,.skip{display:none}
+  main>section{display:block!important;break-before:page}
+  main>#frontend{break-before:auto}
+  .plot{print-color-adjust:exact}
+  .columns{position:static}.row{break-inside:avoid}
+}
+</style></head>
+<body><a class="skip" href="#contenido">Ir a las mediciones</a>
+<header><div class="container"><strong><svg viewBox="0 0 32 28" width="29" height="26" fill="currentColor" aria-hidden="true"><path d="M1 18h8v9H1z M12 10h8v10l-8 7z M23 1h8v10l-8 7z"/></svg>TaskFlow</strong><span>Revisión de rendimiento</span><time datetime="2026-12-26">26 dic 2026</time></div></header>
+<main id="contenido" class="container"><h1 class="sr-only">Rendimiento de TaskFlow</h1><fieldset class="choices"><legend class="sr-only">Área de la revisión</legend><input id="screen-front" name="screen" type="radio" class="sr-only" checked><label for="screen-front">Angular</label><input id="screen-sql" name="screen" type="radio" class="sr-only"><label for="screen-sql">PostgreSQL</label><input id="screen-http" name="screen" type="radio" class="sr-only"><label for="screen-http">API</label></fieldset>
+<section id="frontend"><div class="heading"><p class="kicker">Angular · Calendario</p><h2>¿Qué cambia al elegir otro día?</h2><p>Prueba los tres pasos con los mismos filtros y dentro de los 15 segundos de vigencia de los contadores.</p></div><div class="calendar"><div class="calendar__controls"><p class="kicker">Febrero y marzo de 2028</p><fieldset class="choices"><legend class="sr-only">Día del calendario</legend><input id="date-0" name="date" type="radio" class="sr-only"><label for="date-0"><span class="date">28 FEB</span><span>Abrir el calendario</span></label><input id="date-1" name="date" type="radio" class="sr-only" checked><label for="date-1"><span class="date">29 FEB</span><span>Cambiar de día</span></label><input id="date-2" name="date" type="radio" class="sr-only"><label for="date-2"><span class="date">01 MAR</span><span>Pasar a marzo</span></label></fieldset></div>
+    <div class="calendar__panel" aria-live="polite"><div class="calendar__day day-0"><p class="total"><strong>3</strong> peticiones <span>de 3 posibles</span></p><ul class="requests"><li class="request request--active"><div><b>Tareas del día</b><code>/api/tasks/page</code></div><span>Consultar</span></li><li class="request request--active"><div><b>Totales del mes</b><code>/api/tasks/month</code></div><span>Consultar</span></li><li class="request request--active"><div><b>Menú lateral</b><code>/api/tasks/counters</code></div><span>Consultar</span></li></ul><p>El día, el mes y los totales se cargan por primera vez.</p></div><div class="calendar__day day-1"><p class="total"><strong>1</strong> petición <span>de 3 posibles</span></p><ul class="requests"><li class="request request--active"><div><b>Tareas del día</b><code>/api/tasks/page</code></div><span>Consultar</span></li><li class="request "><div><b>Totales del mes</b><code>/api/tasks/month</code></div><span>Conservar</span></li><li class="request "><div><b>Menú lateral</b><code>/api/tasks/counters</code></div><span>Conservar</span></li></ul><p>Solo cambia el listado. El mes y los contadores siguen vigentes.</p></div><div class="calendar__day day-2"><p class="total"><strong>2</strong> peticiones <span>de 3 posibles</span></p><ul class="requests"><li class="request request--active"><div><b>Tareas del día</b><code>/api/tasks/page</code></div><span>Consultar</span></li><li class="request request--active"><div><b>Totales del mes</b><code>/api/tasks/month</code></div><span>Consultar</span></li><li class="request "><div><b>Menú lateral</b><code>/api/tasks/counters</code></div><span>Conservar</span></li></ul><p>Cambian el listado y el mes. Los contadores laterales siguen vigentes.</p></div></div></div>
+    <p class="note">La fecha local de la sesión sigue siendo la misma. Al recargar, cambiar de proyecto o perder permisos, el escritorio descarta los totales reutilizables.</p>
+    <div class="facts"><div><h3>20 sugerencias de 1.000 etiquetas</h3><p>El buscador conserva el catálogo completo. Solo crea hasta 20 opciones en pantalla. En la prueba se encontró la última etiqueta al escribir su nombre.</p></div>
+    <div><h3>Una respuesta atrasada</h3><p>Si el detalle ya confirmó la versión 2 de solo lectura y el listado devuelve después la versión 1, se mantienen los datos recientes y la edición sigue cerrada.</p></div></div></section><section id="sql"><div class="heading"><p class="kicker">PostgreSQL 17 · 300 planes</p><h2>¿Qué consultas mejoraron?</h2><p>Medianas de diez ejecuciones por variante. El laboratorio contiene 100.000 tareas y 100.020 eventos. Las reservas usan otra base con 100.000 entregas.</p></div><div class="toolbar"><fieldset class="choices"><legend class="sr-only">Métrica SQL</legend><input id="unit-time" name="unit" type="radio" class="sr-only" checked><label for="unit-time">Tiempo en ms</label><input id="unit-blocks" name="unit" type="radio" class="sr-only"><label for="unit-blocks">Bloques</label></fieldset><label class="check"><input id="slower" type="checkbox"> Solo aumentos</label></div><p class="hint">Abre una fila para ver el motivo y las diez mediciones. Cada par de barras usa su propia escala. La barra superior es la referencia.</p><div aria-hidden="true" class="columns"><span>Operación</span><span class="pair"><span>Antes</span><span>Después</span><span class="scale">Escala por fila</span><span>Cambio</span></span></div><details class="row"><summary><span class="operation">Listar proyectos</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>30,772<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>1,951<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:6.3402%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−93,7 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>2.768<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>68<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:2.4566%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−97,5 %</span></span></span></summary>
+        <div class="detail"><p>El total y las completadas de cada proyecto visible se calculan juntos. Los proyectos vacíos se conservan.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 84,764 · 35,750 · 34,959 · 31,565 · 31,596 · 27,717 · 28,739 · 29,373 · 29,699 · 29,978 ms</p><p><b>Después</b> 5,641 · 2,198 · 1,999 · 1,790 · 1,980 · 1,755 · 1,921 · 1,748 · 1,786 · 2,175 ms</p></div></details><details class="row"><summary><span class="operation">Listar etiquetas</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>15,027<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>3,684<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:24.5159%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−75,5 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>2.767<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>1.554<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:56.1619%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−43,8 %</span></span></span></summary>
+        <div class="detail"><p>El índice parcial de V19 limita la consulta compartida a tareas activas con etiquetas. El índice ocupó 496 KiB con un millón de tareas.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 21,584 · 18,514 · 16,872 · 15,217 · 16,281 · 14,543 · 14,836 · 14,308 · 14,252 · 14,786 ms</p><p><b>Después</b> 5,015 · 4,239 · 3,561 · 3,614 · 3,753 · 3,463 · 3,886 · 5,660 · 3,415 · 3,321 ms</p></div></details><details class="row"><summary><span class="operation">Contadores sin filtros</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>20,899<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>6,406<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:30.6522%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−69,3 %</span></span></span><span class="blocks"><span class="pair same"><span class="pair__value before"><span class="sr-only">Antes </span>65<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>65<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>0,0 %</span></span></span></summary>
+        <div class="detail"><p>Las tareas propias y las compartidas se agregan por separado. Se visitaron los mismos bloques, pero se redujo el trabajo de agregación.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 27,141 · 22,852 · 22,727 · 20,939 · 22,374 · 19,516 · 20,801 · 20,859 · 19,843 · 20,689 ms</p><p><b>Después</b> 11,223 · 9,867 · 7,062 · 6,870 · 5,765 · 6,052 · 6,398 · 6,414 · 5,843 · 5,890 ms</p></div></details><details class="row"><summary><span class="operation">Contadores con etiqueta</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>25,874<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>12,298<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:47.5303%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−52,5 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>5.568<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>2.828<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:50.7902%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−49,2 %</span></span></span></summary>
+        <div class="detail"><p>PostgreSQL pudo combinar los dos índices para leer una sola vez las páginas que coincidían en ambas ramas.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 22,002 · 25,679 · 26,069 · 31,697 · 22,055 · 23,044 · 26,561 · 22,156 · 31,079 · 30,176 ms</p><p><b>Después</b> 10,939 · 11,609 · 10,824 · 15,229 · 12,881 · 11,714 · 13,026 · 11,677 · 13,324 · 18,240 ms</p></div></details><details class="row"><summary><span class="operation">Contadores con texto frecuente</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>19,641<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>15,416<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:78.4889%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−21,5 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>5.603<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>2.828<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:50.4730%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−49,5 %</span></span></span></summary>
+        <div class="detail"><p>Todos los títulos contienen Informe. La prueba obliga a manejar muchas coincidencias.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 19,168 · 20,129 · 19,035 · 19,083 · 21,651 · 18,551 · 20,114 · 18,502 · 20,459 · 22,858 ms</p><p><b>Después</b> 12,530 · 16,571 · 16,463 · 15,839 · 13,428 · 15,771 · 14,227 · 14,267 · 15,060 · 21,838 ms</p></div></details><details class="row"><summary><span class="operation">Contadores con texto poco frecuente</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>0,258<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,203<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:78.6822%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−21,3 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>75<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>38<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:50.6667%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−49,3 %</span></span></span></summary>
+        <div class="detail"><p>Zafiro aparece en pocas descripciones. La consulta aislada mejoró, aunque en la prueba HTTP el p95 pasó de 18,27 a 28,31 ms.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 0,289 · 0,315 · 0,223 · 0,234 · 0,209 · 0,179 · 0,272 · 0,244 · 0,302 · 0,314 ms</p><p><b>Después</b> 0,155 · 0,174 · 0,130 · 0,226 · 0,199 · 0,137 · 0,206 · 0,225 · 0,234 · 0,310 ms</p></div></details><details class="row"><summary><span class="operation">Contadores con categoría</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>17,551<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>13,755<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:78.3716%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−21,6 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>5.603<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>2.828<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:50.4730%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−49,5 %</span></span></span></summary>
+        <div class="detail"><p>Se aplicó el filtro de categoría sobre un único conjunto de tareas visibles.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 15,251 · 14,413 · 16,915 · 25,482 · 15,027 · 16,145 · 18,186 · 19,345 · 22,619 · 22,752 ms</p><p><b>Después</b> 12,386 · 11,553 · 13,447 · 14,883 · 13,153 · 16,329 · 12,590 · 14,063 · 19,044 · 17,625 ms</p></div></details><details class="row time-up"><summary><span class="operation">Contadores de texto en cuenta vacía</span><span class="time"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Antes </span>0,046<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,053<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:86.7925%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+15,2 %</span></span></span><span class="blocks"><span class="pair same"><span class="pair__value before"><span class="sr-only">Antes </span>3<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>3<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>0,0 %</span></span></span></summary>
+        <div class="detail"><p>El aumento fue de 0,007 ms. Con solo diez muestras por versión no se puede distinguir una variación tan pequeña del ruido de medición.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 0,048 · 0,033 · 0,087 · 0,048 · 0,068 · 0,043 · 0,041 · 0,037 · 0,049 · 0,042 ms</p><p><b>Después</b> 0,034 · 0,042 · 0,122 · 0,076 · 0,040 · 0,052 · 0,038 · 0,053 · 0,056 · 0,071 ms</p></div></details><details class="row"><summary><span class="operation">Historial de un identificador sin actividad</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>46,952<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,075<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:0.1597%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−99,8 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>52.107<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>4<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:0.0077%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−100,0 %</span></span></span></summary>
+        <div class="detail"><p>Antes se podía recorrer gran parte del historial para confirmar que el usuario no tenía actividad.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 72,732 · 55,432 · 55,656 · 50,540 · 45,888 · 42,288 · 40,492 · 43,640 · 48,016 · 42,002 ms</p><p><b>Después</b> 0,283 · 0,073 · 0,074 · 0,075 · 0,221 · 0,067 · 0,070 · 0,097 · 0,072 · 0,078 ms</p></div></details><details class="row"><summary><span class="operation">Historial con un solo evento</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>45,421<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,107<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:0.2356%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−99,8 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>52.108<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>7<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:0.0134%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−100,0 %</span></span></span></summary>
+        <div class="detail"><p>Acotar los eventos por propietario y proyecto reduce la búsqueda necesaria para encontrar la única fila.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 45,524 · 50,349 · 58,162 · 47,093 · 41,007 · 44,543 · 45,317 · 41,281 · 46,296 · 43,961 ms</p><p><b>Después</b> 0,107 · 0,074 · 0,107 · 0,112 · 0,105 · 0,108 · 0,110 · 0,084 · 0,111 · 0,064 ms</p></div></details><details class="row time-up blocks-up"><summary><span class="operation">Historial activo, primera página</span><span class="time"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Antes </span>0,172<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,463<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:37.1490%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+169,2 %</span></span></span><span class="blocks"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Antes </span>81<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>306<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:26.4706%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+277,8 %</span></span></span></summary>
+        <div class="detail"><p>Esta cuenta ya tenía actividad reciente. El coste de consultar varios índices subió 0,291 ms. A cambio se redujeron las lecturas de historiales escasos y páginas profundas.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 0,172 · 0,148 · 0,171 · 0,146 · 0,181 · 0,154 · 0,186 · 0,183 · 0,181 · 0,126 ms</p><p><b>Después</b> 0,697 · 0,481 · 0,868 · 0,462 · 0,378 · 0,491 · 0,451 · 0,462 · 0,376 · 0,463 ms</p></div></details><details class="row"><summary><span class="operation">Historial tras 15.000 filas, desplazamiento en ambos</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>36,076<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>22,390<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:62.0634%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−37,9 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>32.889<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>4.193<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:12.7489%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−87,3 %</span></span></span></summary>
+        <div class="detail"><p>Ambas consultas saltan 15.000 posiciones. Esta comparación aísla el efecto de limitar los candidatos antes de combinar y buscar nombres.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 41,806 · 41,164 · 42,556 · 33,490 · 35,293 · 34,688 · 36,025 · 34,202 · 36,128 · 36,682 ms</p><p><b>Después</b> 70,593 · 29,219 · 21,896 · 23,007 · 22,884 · 22,911 · 19,959 · 19,773 · 20,278 · 19,825 ms</p></div></details><details class="row"><summary><span class="operation">Historial en esa misma posición, ahora con cursor</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>38,433<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,457<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:1.1891%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−98,8 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>32.889<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>294<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:0.8939%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−99,1 %</span></span></span></summary>
+        <div class="detail"><p>Se accede a la misma posición usando el último identificador recibido. El control tiene su propia serie de mediciones.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 45,727 · 43,851 · 43,768 · 37,326 · 37,690 · 35,727 · 45,267 · 37,371 · 38,547 · 38,318 ms</p><p><b>Después</b> 1,234 · 0,490 · 0,457 · 0,457 · 0,451 · 0,450 · 0,473 · 0,411 · 0,447 · 0,462 ms</p></div></details><details class="row"><summary><span class="operation">Reservar entre 20.000 entregas listas</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>7,865<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,271<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:3.4456%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−96,6 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>590<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>29<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:4.9153%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−95,1 %</span></span></span></summary>
+        <div class="detail"><p>Se elige una entrega disponible y se evita ordenar todas las candidatas. Las reservas del ensayo se revirtieron tras medir.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 7,419 · 6,790 · 7,874 · 9,065 · 7,007 · 9,407 · 7,856 · 9,797 · 8,979 · 7,400 ms</p><p><b>Después</b> 0,636 · 0,898 · 0,244 · 0,263 · 0,314 · 0,485 · 0,203 · 0,279 · 0,245 · 0,187 ms</p></div></details><details class="row"><summary><span class="operation">Reservar con 500 reservas vencidas en el conjunto</span><span class="time"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>8,395<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Después </span>0,403<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:4.8005%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−95,2 %</span></span></span><span class="blocks"><span class="pair better"><span class="pair__value before"><span class="sr-only">Antes </span>648<span class="sr-only"> bloques</span></span><span class="pair__value after"><span class="sr-only">Después </span>43<span class="sr-only"> bloques</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:100.0000%"></i><i style="width:6.6358%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>−93,4 %</span></span></span></summary>
+        <div class="detail"><p>Se comparan la pendiente más antigua y la reserva vencida más antigua disponibles. Solo se reserva una fila por intento.</p><p><b>Diez mediciones de ejecución por variante</b></p><p><b>Antes</b> 8,687 · 7,923 · 8,102 · 7,946 · 7,888 · 10,794 · 13,263 · 9,343 · 7,332 · 10,332 ms</p><p><b>Después</b> 0,399 · 0,324 · 0,368 · 0,407 · 0,470 · 0,340 · 0,408 · 0,653 · 0,712 · 0,352 ms</p></div></details><p class="note">Los bloques incluyen accesos a memoria compartida y lecturas de PostgreSQL. Pueden contar varias visitas a una misma página. La duración corresponde a la ejecución de SQL en la base.</p></section><section id="http"><div class="heading"><p class="kicker">API · Un millón de tareas</p><h2>Cómo responde el escritorio bajo carga</h2><p>Se midieron las mismas rutas con cuatro y doce clientes simultáneos. Los resultados corresponden a 32 y 36 peticiones por ruta, respectivamente.</p></div><div class="toolbar"><fieldset class="choices"><legend class="sr-only">Estadística HTTP</legend><input id="p-p50" name="p" type="radio" class="sr-only"><label for="p-p50">Mediana</label><input id="p-p95" name="p" type="radio" class="sr-only" checked><label for="p-p95">Percentil 95</label></fieldset><span>Duración local en ms</span></div><p class="hint">El percentil 95 indica el tiempo en el que terminó al menos el 95 % de las peticiones. Cada fila compara cuatro clientes (arriba) con doce (abajo) en la misma versión del código.</p><div aria-hidden="true" class="columns"><span>Ruta</span><span class="pair"><span>4 clientes</span><span>12 clientes</span><span class="scale">Escala por fila</span><span>Cambio</span></span></div><div class="route row"><span>Primera página de tareas</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>14,46<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>29,42<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:49.1502%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+103,5 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>19,84<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>43,29<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:45.8304%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+118,2 %</span></span></span></div><div class="route row"><span>Proyectos</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>41,36<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>78,05<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:52.9917%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+88,7 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>56,54<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>97,37<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:58.0672%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+72,2 %</span></span></span></div><div class="route row"><span>Etiquetas</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>84,45<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>151,63<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:55.6948%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+79,6 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>115,51<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>206,80<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:55.8559%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+79,0 %</span></span></span></div><div class="route row"><span>Contadores laterales</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>101,65<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>164,87<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:61.6546%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+62,2 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>116,15<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>229,44<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:50.6233%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+97,5 %</span></span></span></div><div class="route row"><span>Mes del calendario</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>41,39<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>85,98<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:48.1391%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+107,7 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>75,68<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>129,75<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:58.3276%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+71,4 %</span></span></span></div><div class="route row"><span>Primera página de historial</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>13,40<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>23,29<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:57.5354%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+73,8 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>18,68<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>45,83<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:40.7593%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+145,3 %</span></span></span></div><div class="route row"><span>Siguiente página de historial</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>13,31<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>21,76<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:61.1673%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+63,5 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>20,07<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>42,45<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:47.2792%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+111,5 %</span></span></span></div><div class="route row"><span>Tareas con cursor profundo</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>12,68<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>25,30<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:50.1186%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+99,5 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>18,29<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>40,67<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:44.9717%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+122,4 %</span></span></span></div><div class="route row"><span>Prioridad alta</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>14,29<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>24,01<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:59.5169%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+68,0 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>29,07<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>47,58<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:61.0971%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+63,7 %</span></span></span></div><div class="route row"><span>Próximas tareas</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>14,75<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>26,32<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:56.0410%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+78,4 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>20,60<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>50,92<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:40.4556%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+147,2 %</span></span></span></div><div class="route row"><span>Texto frecuente</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>13,33<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>28,09<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:47.4546%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+110,7 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>25,19<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>59,46<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:42.3646%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+136,0 %</span></span></span></div><div class="route row"><span>Texto poco frecuente</span><span class="p50"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>15,94<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>32,75<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:48.6718%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+105,5 %</span></span></span><span class="p95"><span class="pair worse"><span class="pair__value before"><span class="sr-only">Con 4 clientes </span>24,16<span class="sr-only"> milisegundos</span></span><span class="pair__value after"><span class="sr-only">Con 12 clientes </span>53,86<span class="sr-only"> milisegundos</span></span>
+    <span class="plot" aria-hidden="true"><i style="width:44.8570%"></i><i style="width:100.0000%"></i></span>
+    <span class="change"><span class="sr-only">Cambio </span>+122,9 %</span></span></span></div><div class="facts"><div><h3>La misma página tras 199.980 tareas</h3>
+    <p>Con cuatro clientes y 20 solicitudes por modalidad, el p95 fue de 590,94 ms con desplazamiento y 9,85 ms con cursor. La API de tareas ya ofrecía cursor. La revisión lo incorporó al historial.</p></div>
+    <div><h3>Una letra sin coincidencias</h3><p>Buscar «x» alcanzó 530,67 ms de p95. El motor tuvo que revisar muchas filas para confirmar que no había resultados. Este caso sigue siendo costoso.</p></div></div></section></main>
+<footer class="container"><span>Datos sintéticos · Mediciones locales</span><span>Versión de referencia <code>9faaeb9</code></span></footer></body></html>
