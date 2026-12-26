@@ -28,6 +28,7 @@ subprojects {
         sourceSets.named("test") { kotlin.srcDir(rootProject.file("test-support/kotlin")) }
     }
     extensions.configure<SourceSetContainer> {
+        named("main") { resources.srcDir(rootProject.file("transport/resources")) }
         named("test") { resources.srcDir(rootProject.file("test-support/resources")) }
     }
 

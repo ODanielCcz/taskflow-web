@@ -39,10 +39,10 @@ class JdbcTaskOutbox(private val db: JdbcTemplate) : TaskOutbox, ExpiredRecords,
 
     override fun fail(publication: Publication, retryIn: Duration?) = db.update(
         """UPDATE task_event_outbox SET token=NULL, attempts=attempts+1,
-               available_at=clock_timestamp()+? * interval '1 second',
+               available_at=clock_timestamp()+? * interval '1 millisecond',
                failed_at=CASE WHEN ? THEN clock_timestamp() END
            WHERE event_id=? AND token=?""",
-        retryIn?.seconds ?: 0L, retryIn == null, publication.message.id, publication.token,
+        retryIn?.toMillis() ?: 0L, retryIn == null, publication.message.id, publication.token,
     ) == 1
 
     override fun depths() = db.query(

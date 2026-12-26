@@ -2,7 +2,7 @@ package com.danidev.taskflow.notification.infrastructure.adapter.output.persiste
 
 import com.danidev.taskflow.notification.application.port.output.DeliveryClaim
 import com.danidev.taskflow.transport.telemetry.Telemetry
-import com.danidev.taskflow.notification.application.port.output.Authorization
+import com.danidev.taskflow.notification.application.port.output.DeliveryHold
 import com.danidev.taskflow.notification.application.port.output.DeliveryQueue
 import com.danidev.taskflow.notification.domain.DeliveryDecision
 import com.danidev.taskflow.notification.domain.DeliveryState
@@ -46,16 +46,28 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
         ).filterValues { it > 0 }
     }
 
+    // Each branch can use its own partial index. Compare the oldest unlocked candidate from each.
     override fun claim(): DeliveryClaim? = db.query(
-        """UPDATE notification_delivery
+        """WITH ready AS (
+               SELECT reminder_id, next_attempt_at FROM notification_delivery
+               WHERE state IN ('PENDING','RETRY') AND next_attempt_at<=statement_timestamp()
+                 AND due_at>=statement_timestamp()-interval '15 minutes'
+               ORDER BY next_attempt_at, reminder_id LIMIT 1 FOR UPDATE SKIP LOCKED
+           ), abandoned AS (
+               SELECT reminder_id, next_attempt_at FROM notification_delivery
+               WHERE state='RESERVED' AND lease_until<=statement_timestamp()
+                 AND due_at>=statement_timestamp()-interval '15 minutes'
+               ORDER BY next_attempt_at, reminder_id LIMIT 1 FOR UPDATE SKIP LOCKED
+           )
+           UPDATE notification_delivery
            SET state='RESERVED', authorization_started=true, token=gen_random_uuid(), lease_until=clock_timestamp()+interval '1 minute',
                updated_at=clock_timestamp()
            WHERE reminder_id=(
-             SELECT reminder_id FROM notification_delivery
-             WHERE due_at>=statement_timestamp()-interval '15 minutes'
-               AND ((state IN ('PENDING','RETRY') AND next_attempt_at<=statement_timestamp())
-                  OR (state='RESERVED' AND lease_until<=statement_timestamp()))
-             ORDER BY next_attempt_at,reminder_id LIMIT 1 FOR UPDATE SKIP LOCKED
+               SELECT reminder_id FROM (
+                   SELECT reminder_id, next_attempt_at FROM ready
+                   UNION ALL
+                   SELECT reminder_id, next_attempt_at FROM abandoned
+               ) eligible ORDER BY next_attempt_at, reminder_id LIMIT 1
            ) RETURNING reminder_id, token, attempts, due_at, task_id, delivery_id, trace_parent""",
         { r, _ ->
             val reservation = Reservation(
@@ -77,10 +89,8 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
         Telemetry.currentParent(), reservation.id, reservation.token,
     ) == 1
 
-    override fun withhold(reservation: Reservation, permission: Authorization): DeliveryState {
-        val unavailable = permission == Authorization.Unavailable
-        val deferred = permission == Authorization.Defer
-        val pending = unavailable || (deferred && reservation.attempt == 1)
+    override fun withhold(reservation: Reservation, decision: DeliveryHold): DeliveryState {
+        // Use the database clock and token in the same statement that releases the reservation.
         val state = db.queryForList(
             """UPDATE notification_delivery SET token=NULL, lease_until=NULL, updated_at=clock_timestamp(),
                    trace_parent=coalesce(?,trace_parent), permission_deferred=coalesce(?,permission_deferred),
@@ -88,15 +98,15 @@ class JdbcDeliveryQueue(private val db: JdbcTemplate) : DeliveryQueue {
                    state=CASE
                        WHEN due_at<=statement_timestamp()-interval '15 minutes'
                            THEN CASE WHEN attempts>0 THEN 'FAILED' ELSE 'SKIPPED' END
-                       WHEN ? AND attempts>0 THEN 'RETRY'
-                       WHEN ? THEN 'PENDING'
-                       ELSE 'SKIPPED' END
+                       WHEN ? THEN 'SKIPPED'
+                       WHEN attempts>0 THEN 'RETRY'
+                       ELSE 'PENDING' END
                WHERE reminder_id=? AND token=? AND state='RESERVED' RETURNING state""",
-            String::class.java, Telemetry.currentParent(), if (unavailable) null else deferred,
-            if (unavailable) 5 else 60, unavailable, pending, reservation.id, reservation.token,
+            String::class.java, Telemetry.currentParent(), decision.permissionDeferred,
+            decision.retryAfter?.seconds ?: 0L, decision.retryAfter == null, reservation.id, reservation.token,
         ).singleOrNull() ?: return DeliveryState.STALE
         return when (state) {
-            "PENDING", "RETRY" -> if (unavailable) DeliveryState.UNAVAILABLE else DeliveryState.DEFERRED
+            "PENDING", "RETRY" -> decision.result
             else -> DeliveryState.valueOf(state)
         }
     }

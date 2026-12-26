@@ -14,6 +14,7 @@ class DispatchRemindersTest {
     private val now = Instant.parse("2026-12-24T00:10:00Z")
     private val pending = List(51) { reservation() }
     private val deliveries = mutableListOf<UUID>()
+    private val holds = mutableListOf<DeliveryHold>()
     private val results = mutableListOf<DeliveryDecision>()
     private val acceptanceTimes = mutableListOf<Instant?>()
     private val ready = ArrayDeque<Reservation>()
@@ -30,7 +31,10 @@ class DispatchRemindersTest {
         override fun recover() = emptyMap<DeliveryState, Int>()
         override fun claim() = ready.removeFirstOrNull()?.let { DeliveryClaim(it) }
         override fun begin(reservation: Reservation) = owned
-        override fun withhold(reservation: Reservation, permission: Authorization) = DeliveryState.SKIPPED
+        override fun withhold(reservation: Reservation, decision: DeliveryHold): DeliveryState {
+            holds.add(decision)
+            return decision.result
+        }
 
         override fun finish(reservation: Reservation, decision: DeliveryDecision, smtpAcceptedAt: Instant?): Boolean {
             results.add(decision)
@@ -59,6 +63,20 @@ class DispatchRemindersTest {
         metrics,
         Clock.fixed(now, ZoneOffset.UTC),
     )
+
+    @Test
+    fun `the use case distinguishes a late first consent from a withdrawal and an outage`() {
+        val outage = reservation(2)
+        unavailable.add(outage.id)
+        ready.addAll(listOf(reservation(), reservation(2), outage))
+        val worker = DispatchReminders(
+            queue, { if (it.id in unavailable) Authorization.Unavailable else Authorization.Defer },
+            { _, _, _ -> error("no delivery was authorized") }, metrics, Clock.fixed(now, ZoneOffset.UTC),
+        )
+        worker.execute()
+        assertEquals(listOf(DeliveryHold.WAIT_FOR_PERMISSION, DeliveryHold.PERMISSION_WITHDRAWN, DeliveryHold.UNAVAILABLE), holds)
+        assertEquals(listOf(60L, null, 5L), holds.map { it.retryAfter?.seconds })
+    }
 
     @Test
     fun `one blocked authorization does not stall the next delivery but an outage stops the batch`() {

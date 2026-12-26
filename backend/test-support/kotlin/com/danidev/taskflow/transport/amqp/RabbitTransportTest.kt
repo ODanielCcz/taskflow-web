@@ -1,6 +1,7 @@
 package com.danidev.taskflow.transport.amqp
 
 import com.danidev.taskflow.testing.TlsFixture
+import com.danidev.taskflow.testing.transportProperties
 import com.danidev.taskflow.transport.tls.InternalTls
 import com.danidev.taskflow.transport.tls.InternalTlsConfiguration
 import com.rabbitmq.client.Channel
@@ -23,8 +24,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import org.springframework.boot.env.YamlPropertySourceLoader
-import org.springframework.core.io.ClassPathResource
 import org.springframework.mock.env.MockEnvironment
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -41,7 +40,7 @@ class RabbitTransportTest {
     @Test
     fun `the service YAML binds the production CA and credentials without development defaults`() {
         val env = MockEnvironment().withProperty("TASKFLOW_RABBIT_PASSWORD", "secret")
-        env.propertySources.addLast(YamlPropertySourceLoader().load("app", ClassPathResource("application.yaml")).first())
+        env.propertySources.addLast(transportProperties())
         fun configured() = rabbitConnectionFactory(
             env.getRequiredProperty("taskflow.rabbit.host"),
             env.getRequiredProperty("taskflow.rabbit.port", Int::class.java),

@@ -50,6 +50,22 @@ class NotificationsArchitectureTest {
     }
 
     @Test
+    fun `the queue persists delivery decisions without interpreting authorization responses`() {
+        noClasses().that().resideInAPackage("..adapter.output.persistence..")
+            .should().dependOnClassesThat().haveFullyQualifiedName(
+                "com.danidev.taskflow.notification.application.port.output.Authorization",
+            ).check(production)
+    }
+
+    @Test
+    fun `publishing receipts owns retry policy outside persistence`() {
+        noClasses().that().resideInAPackage("..adapter.output.persistence..")
+            .should().dependOnClassesThat().haveFullyQualifiedName(
+                "com.danidev.taskflow.notification.application.ReceiptOutcome",
+            ).check(production)
+    }
+
+    @Test
     fun `persistence and network transports are isolated from each other`() {
         val boundaries = mapOf(
             "..adapter.output.persistence.." to arrayOf("org.springframework.jdbc..", "org.springframework.transaction..", "java.sql.."),

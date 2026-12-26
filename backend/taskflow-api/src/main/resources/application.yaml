@@ -8,36 +8,10 @@ spring:
   # Keep metrics and retention independent of RabbitMQ publisher confirms.
   task.scheduling.pool.size: 3
 
-  # Only the SMTP STARTTLS socket uses this CA. An empty bundle uses the JDK roots.
-  ssl.bundle.pem.taskflow-smtp.truststore.certificate: ${TASKFLOW_SMTP_CA:}
-  mail:
-    ssl.bundle: taskflow-smtp
-    host: ${SMTP_HOST:127.0.0.1}
-    port: ${SMTP_PORT:1025}
-    username: ${SMTP_USER:}
-    password: ${SMTP_PASSWORD:}
-    properties:
-      mail.smtp:
-        auth: ${SMTP_AUTH:false}
-        starttls.enable: ${SMTP_TLS:false}
-        starttls.required: ${SMTP_TLS:false}
-        ssl.checkserveridentity: true
-        socketFactory.fallback: false
-        connectiontimeout: 5000
-        timeout: 5000
-        writetimeout: 5000
+  config.import: classpath:taskflow-transport.yaml
 
 taskflow:
-  internal.ca: ${TASKFLOW_INTERNAL_CA:}
-  otlp.endpoint: ${TASKFLOW_OTLP_ENDPOINT:}
-  trace.sample-rate: ${TASKFLOW_TRACE_SAMPLE_RATE:1.0}
   service.key: ${TASKFLOW_SERVICE_KEY}
-  rabbit:
-    host: ${TASKFLOW_RABBIT_HOST:127.0.0.1}
-    # Use the client's protocol default (AMQP 5672, AMQPS 5671).
-    port: ${TASKFLOW_RABBIT_PORT:-1}
-    username: ${TASKFLOW_RABBIT_USER:}
-    password: ${TASKFLOW_RABBIT_PASSWORD}
 
 management:
   health.mail.enabled: false

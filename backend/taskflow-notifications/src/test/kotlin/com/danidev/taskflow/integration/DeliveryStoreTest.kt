@@ -84,6 +84,21 @@ class DeliveryStoreTest : NotificationFixture() {
     }
 
     @Test
+    fun `an unavailable authorization after a transient mail failure preserves the retry without sending`() {
+        consumer.accept(scheduled)
+        response = MailOutcome.RETRYABLE
+        worker().execute()
+        db.update("UPDATE notification_delivery SET next_attempt_at=now() WHERE reminder_id=?", reminder)
+        permission = Authorization.Unavailable
+        worker().execute()
+        assertEquals("RETRY", state())
+        assertEquals(1, calls.get())
+        assertEquals(false, permissionDeferred())
+        assertNull(receipt())
+        assertNull(queue.claim())
+    }
+
+    @Test
     fun `an expired retry ends in failure without another attempt`() {
         consumer.accept(message(ReminderScheduled(task, reminder, dueAt.minusSeconds(1000)), 1))
         db.update("UPDATE notification_delivery SET state='RETRY',attempts=1 WHERE reminder_id=?", reminder)
@@ -138,6 +153,25 @@ class DeliveryStoreTest : NotificationFixture() {
         assertEquals("SENDING", state())
         assertNull(acceptedAt())
         assertNull(receipt())
+    }
+
+    @Test
+    fun `an expired reservation competes with pending work by due order and ignores live leases`() {
+        consumer.accept(scheduled)
+        val old = requireNotNull(queue.claim()).reservation
+        val newer = UUID.randomUUID()
+        val earlier = UUID.randomUUID()
+        consumer.accept(message(ReminderScheduled(UUID.randomUUID(), newer, dueAt.plusSeconds(10)), 1))
+        consumer.accept(message(ReminderScheduled(UUID.randomUUID(), earlier, dueAt.minusSeconds(10)), 1))
+        db.update("UPDATE notification_delivery SET lease_until=now()-interval '1 second' WHERE reminder_id=?", reminder)
+        assertEquals(earlier, queue.claim()?.reservation?.id)
+        val reclaimed = requireNotNull(queue.claim()).reservation
+        assertEquals(reminder, reclaimed.id)
+        assertNotEquals(old.token, reclaimed.token)
+        assertEquals(newer, queue.claim()?.reservation?.id)
+        assertNull(queue.claim())
+        assertFalse(queue.begin(old))
+        assertTrue(queue.begin(reclaimed))
     }
 
     @Test

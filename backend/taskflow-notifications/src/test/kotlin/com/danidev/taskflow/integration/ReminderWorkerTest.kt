@@ -69,16 +69,16 @@ class ReminderWorkerTest {
             "SELECT state FROM notification_delivery WHERE reminder_id=?", String::class.java, id,
         ).singleOrNull()
         // An SMTP call cannot delay reporting the result of an earlier delivery.
+        val other = UUID.randomUUID()
         try {
             await().atMost(6, TimeUnit.SECONDS).untilAsserted { assertEquals(1, smtp.calls.size) }
-            val other = UUID.randomUUID()
             db.update(
                 """INSERT INTO notification_delivery(reminder_id,task_id,due_at,next_attempt_at)
                    VALUES (?,gen_random_uuid(),now(),now())""", other,
             )
             db.update("UPDATE notification_delivery SET state='SENT' WHERE reminder_id=?", other)
             await().atMost(5, TimeUnit.SECONDS).untilAsserted {
-                assertEquals(other, smtp.receipts.single().reminderId)
+                assertEquals(listOf(other), smtp.receipts.map { it.reminderId })
             }
         } finally {
             smtp.release.countDown()
@@ -94,13 +94,15 @@ class ReminderWorkerTest {
         await().atMost(6, TimeUnit.SECONDS).untilAsserted { assertEquals("SENT", state()) }
         assertEquals(2, smtp.calls.size)
         assertEquals(Attempt(id, email, "Corregido", false), smtp.calls.last())
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted { assertEquals(id, smtp.receipts.last().reminderId) }
+        await().atMost(5, TimeUnit.SECONDS).untilAsserted {
+            assertEquals(listOf(other, id), smtp.receipts.map { it.reminderId })
+            assertEquals(2.0, registry.find("taskflow.notification.receipts").tag("result", "accepted").counter()?.count())
+        }
         await().atMost(3, TimeUnit.SECONDS).untilAsserted {
             for (result in listOf("retry", "sent")) {
                 assertEquals(1.0, registry.find("taskflow.notification.delivery").tag("result", result).counter()?.count())
             }
         }
-        assertEquals(2.0, registry.get("taskflow.notification.receipts").tag("result", "accepted").counter().count())
         assertEquals(2L, registry.get("taskflow.notification.smtp").timers().sumOf { it.count() })
         assertFalse(registry.meters.any { meter -> meter.id.tags.any { it.value.contains(email) || it.value.contains(id.toString()) } })
     }

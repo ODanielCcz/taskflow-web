@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.Timestamp
+import java.time.Duration
 
 class ReceiptOutboxTest : NotificationFixture() {
     @Autowired private lateinit var outbox: ReceiptOutbox
@@ -61,8 +62,9 @@ class ReceiptOutboxTest : NotificationFixture() {
         val replay = requireNotNull(outbox.claim())
         assertEquals(original.receipt, replay.receipt)
         assertNotEquals(original.token, replay.token)
-        assertFalse(outbox.complete(original, ReceiptOutcome.ACCEPTED))
-        assertTrue(outbox.complete(replay, ReceiptOutcome.RETRY))
+        assertFalse(outbox.acknowledge(original))
+        assertFalse(outbox.fail(original, null))
+        assertTrue(outbox.fail(replay, Duration.ofSeconds(10)))
         assertNull(outbox.claim())
         assertEquals("SENT", receipt())
         available()
@@ -109,7 +111,7 @@ class ReceiptOutboxTest : NotificationFixture() {
         assertEquals("UNKNOWN", state())
         assertEquals(1, calls.get())
         assertEquals(true, db.queryForObject(
-            """SELECT attempts=7 AND available_at BETWEEN now()+interval '9 minutes' AND now()+interval '10 minutes'
+            """SELECT attempts=7 AND available_at BETWEEN now()+interval '539 seconds' AND now()+interval '10 minutes'
                AND failed_at IS NULL FROM notification_receipt_outbox""", Boolean::class.java,
         ))
     }

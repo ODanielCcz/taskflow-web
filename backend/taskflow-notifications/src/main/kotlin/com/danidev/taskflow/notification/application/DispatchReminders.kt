@@ -24,13 +24,18 @@ class DispatchReminders(
                 // No transaction or database lock is held while calling the API or SMTP.
                 val permission = current.authorize(item)
                 unavailable = if (permission == Authorization.Unavailable) unavailable + 1 else 0
-                when {
-                    permission !is Authorization.Ready -> queue.withhold(item, permission)
-                    !queue.begin(item) -> DeliveryState.STALE
-                    else -> {
+                when (permission) {
+                    Authorization.Stop -> queue.withhold(item, DeliveryHold.STOP)
+                    Authorization.Unavailable -> queue.withhold(item, DeliveryHold.UNAVAILABLE)
+                    Authorization.Defer -> {
+                        // Initial consent can still arrive. A previous SMTP attempt must not resume after revocation.
+                        val decision = if (item.attempt == 1) DeliveryHold.WAIT_FOR_PERMISSION else DeliveryHold.PERMISSION_WITHDRAWN
+                        queue.withhold(item, decision)
+                    }
+                    is Authorization.Ready -> if (queue.begin(item)) {
                         remaining--
                         deliver(item, permission)
-                    }
+                    } else DeliveryState.STALE
                 }
             }
             metrics.result(state)
