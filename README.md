@@ -22,6 +22,8 @@ El [bloque I](docs/bloque-i.md) centraliza permisos en Kotlin. Angular usa las c
 
 La [revisión integral](docs/architecture/revision-integral.md) cubre Angular, los dos servicios y la operación. Incluye las mediciones de consultas, los casos de pérdida de acceso y las pruebas de recuperación. Antes de actualizar una instalación con datos, [prepara la migración V19](docs/operations/despliegue-reversion.md#antes-de-actualizar-a-v19).
 
+La [guía de seguridad y preparación para producción](docs/operations/seguridad-produccion.md) recorre el inicio de sesión por HTTPS, la actualización de la PWA y el ensayo de reversión. Incluye los criterios para abrir el servicio a usuarios reales.
+
 ## Empezar
 
 **Si conservas datos de V12**, sigue [la guía de migración](docs/fase-3.md#actualizar-desde-v12) antes del primer arranque. Desde la fase 3, revisa [los cambios de observabilidad](docs/fase-4-1.md#actualizar-desde-la-fase-3) y [la actualización a V16 y V4](docs/fase-4-2.md#actualizar-desde-el-bloque-41). Conserva el nombre de tu proyecto de Compose, las claves privadas y una copia restaurable de tus datos.

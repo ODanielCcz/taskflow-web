@@ -2,6 +2,8 @@
 
 Este procedimiento sirve para una instalación de Docker Compose en **un solo servidor**. El proyecto se llama `taskflow-stack`. Cada cambio interrumpe temporalmente el acceso. Reserva una ventana de mantenimiento. Cada versión incluye el cliente Angular, la API y Notificaciones. Los tres componentes se despliegan y revierten juntos. El servicio depende de ese servidor mientras dure el cambio.
 
+Antes de reservar la ventana, revisa los [criterios de seguridad y de salida](seguridad-produccion.md#antes-de-admitir-usuarios-reales). Comprueba la renovación del certificado del dominio. La política HSTS que envía el proxy en una entrega tiene vigencia de un año.
+
 ## Antes de actualizar a V19
 
 Prepara una copia verificada de las dos bases y detén las escrituras antes de arrancar la API. [V19](../../backend/taskflow-api/src/main/resources/db/migration/V19__shared_tag_lookup.sql) crea un índice parcial con el `CREATE INDEX` transaccional de Flyway. Mientras se construye, [PostgreSQL bloquea escrituras en la tabla](https://www.postgresql.org/docs/17/sql-createindex.html). El tiempo depende del volumen de `tasks`, del almacenamiento y de otras transacciones. Ensaya primero con una copia representativa.

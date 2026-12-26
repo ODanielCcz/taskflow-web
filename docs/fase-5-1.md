@@ -13,6 +13,8 @@ La [hoja de ruta del piloto](fase-5.md) separa el ensayo local de las validacion
 
 ## De la compilación al servidor
 
+Cada envío a la rama predeterminada ejecuta en Linux el [ensayo con las tres imágenes y Chromium](operations/seguridad-produccion.md#qué-se-publica-al-subir-código). Se repite antes de una publicación manual. Para publicar en GHCR y desplegar en el servidor hay que solicitar expresamente esa operación.
+
 | Etapa | Qué se conserva | Qué detiene el proceso |
 | --- | --- | --- |
 | [Web](../.github/workflows/web.yml) | Imagen de Nginx con la salida de `npm run check`, incluida la PWA | Falta el índice, un módulo de carga diferida, un estilo u otro recurso comprobado. El contenido servido difiere de la compilación. |

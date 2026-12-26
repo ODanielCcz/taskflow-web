@@ -63,6 +63,8 @@ Los ajustes y borradores pertenecen a la sesión. `src/app/core/preferences.ts` 
 
 ## Comprobaciones
 
+La actualización a `taskflow-offline-v4` incorpora las [cabeceras de producción](../../docs/operations/seguridad-produccion.md#2-qué-guarda-el-navegador) en las respuestas públicas sin conexión. La prueba de actualización parte de la caché v3 y conserva un borrador con su identificador original. Chromium informa de cualquier directiva CSP que bloquee un recurso durante el ensayo.
+
 En el frontend, con las dependencias instaladas, ejecuta estos comandos. Ajusta la ruta de Chromium al equipo local.
 
 ```sh
