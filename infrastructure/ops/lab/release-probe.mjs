@@ -58,6 +58,17 @@ function object(body) {
   throw new Error('La respuesta de laboratorio no es un objeto JSON válido.');
 }
 
+function checkTransport(headers) {
+  ensure(headers['strict-transport-security'] === 'max-age=31536000');
+  ensure(headers['x-content-type-options'] === 'nosniff');
+  ensure(headers['x-frame-options'] === 'DENY');
+  ensure(headers['referrer-policy'] === 'no-referrer');
+  const permissions = headers['permissions-policy']?.split(',').map((policy) => policy.trim());
+  for (const feature of ['camera', 'microphone', 'geolocation', 'payment']) {
+    ensure(permissions?.includes(feature + '=()'));
+  }
+}
+
 export async function checkClosed(request, { main, styles }) {
   for (const path of [
     '/',
@@ -68,7 +79,9 @@ export async function checkClosed(request, { main, styles }) {
     '/sw.js',
     '/api/users/me',
   ]) {
-    ensure((await request(path)).status === 503);
+    const response = await request(path);
+    ensure(response.status === 503);
+    checkTransport(response.headers);
   }
   ensure((await request('/api/auth/login', { method: 'POST', body: {} })).status === 503);
 }
@@ -88,10 +101,15 @@ export async function checkWeb(request, version) {
     const { status, headers, body } = await request(path);
     const mime = headers['content-type']?.split(';')[0].trim().toLowerCase();
     ensure(status === 200 && types.includes(mime) && body.length > 0);
-    if (mime !== 'text/html') ensure(!/^\s*</.test(body));
+    if (mime === 'text/html') {
+      checkTransport(headers);
+      const rules = headers['content-security-policy']?.split(';').map((rule) => rule.trim());
+      ensure(rules?.includes("script-src 'self'") && rules.includes("frame-ancestors 'none'"));
+    } else ensure(!/^\s*</.test(body));
     return body;
   }
   const page = await read('/login', 'text/html');
+  await read('/offline.html', 'text/html');
   const { main, styles } = angularAssets(page, version);
   const js = (path) => read(path, 'application/javascript', 'text/javascript');
   const script = await js(main);

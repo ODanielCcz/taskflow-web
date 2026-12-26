@@ -85,13 +85,18 @@ test('sin bandera compila los tres artefactos locales y retira solo sus propias 
   assert.equal(calls.length, 7);
   assert.equal(Object.keys(a).length, 3);
   const base = calls.filter(({ input }) => !input).map(({ args }) => args.at(-1));
-  assert.deepEqual(base, [
-    '/source/backend/taskflow-api',
-    '/source/backend/taskflow-notifications',
-    '/source/frontend/taskflow-web',
-  ].map(normalize));
+  assert.deepEqual(
+    base,
+    [
+      '/source/backend/taskflow-api',
+      '/source/backend/taskflow-notifications',
+      '/source/frontend/taskflow-web',
+    ].map(normalize),
+  );
   assert.ok(
-    calls.some(({ args }) => args.includes(normalize('/source/frontend/taskflow-web/Dockerfile.release'))),
+    calls.some(({ args }) =>
+      args.includes(normalize('/source/frontend/taskflow-web/Dockerfile.release')),
+    ),
   );
   set.cleanup();
   assert.equal(images.size, 0);
@@ -125,6 +130,15 @@ test('usa la identidad local aun si el constructor imprime el digest de manifies
   assert.deepEqual(images, before);
 });
 
+const browserHeaders = {
+  'strict-transport-security': 'max-age=31536000',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'content-security-policy': "default-src 'none'; script-src 'self'; frame-ancestors 'none'",
+};
+
 function web(version, brokenPath) {
   const marker = version === 'B' ? '<meta name="taskflow-lab-version" content="B">' : '';
   const page =
@@ -134,6 +148,7 @@ function web(version, brokenPath) {
     '<body><app-root></app-root><script src="main-GGKC6JEV.js" type="module"></script></body></html>';
   const resources = {
     '/login': ['text/html', page],
+    '/offline.html': ['text/html', '<html lang="es"><body>Sin conexión</body></html>'],
     '/main-GGKC6JEV.js': ['application/javascript', 'bootstrap()'],
     '/styles-Q7XOM446.css': ['text/css', 'body{}'],
     '/manifest.webmanifest': [
@@ -147,7 +162,7 @@ function web(version, brokenPath) {
     const [type, body] = resources[path];
     return {
       status: path === brokenPath ? 404 : 200,
-      headers: { 'content-type': type },
+      headers: { ...browserHeaders, 'content-type': type },
       body,
     };
   };
@@ -175,6 +190,22 @@ test('distingue A y B por el documento y exige los activos Angular y PWA en cada
   }
 });
 
+test('el ensayo HTTPS exige las cabeceras del login y de la página sin conexión', async () => {
+  for (const path of ['/login', '/offline.html']) {
+    for (const header of Object.keys(browserHeaders)) {
+      const serve = web('A');
+      await assert.rejects(
+        checkWeb(async (url) => {
+          const response = await serve(url);
+          if (url === path) delete response.headers[header];
+          return response;
+        }, 'A'),
+        header,
+      );
+    }
+  }
+});
+
 test('un módulo o estilo ausente con guiones en el nombre debe devolver 404 en lugar del índice', async () => {
   for (const missing of ['/absent/chunk-AB_D-X12.js', '/absent/styles-AB_D-X12.css']) {
     const request = web('A');
@@ -196,10 +227,17 @@ test('el cierre de tráfico debe cubrir la SPA, sus activos y la API antes de co
     '/api/auth/login',
   ]) {
     await assert.rejects(
-      checkClosed(async (path) => ({ status: path === visible ? 200 : 503 }), { main, styles }),
+      checkClosed(
+        async (path) => ({
+          status: path === visible ? 200 : 503,
+          headers: browserHeaders,
+        }),
+        { main, styles },
+      ),
     );
   }
-  await checkClosed(async () => ({ status: 503 }), { main, styles });
+  await assert.rejects(checkClosed(async () => ({ status: 503, headers: {} }), { main, styles }));
+  await checkClosed(async () => ({ status: 503, headers: browserHeaders }), { main, styles });
 });
 
 test('la misma sesión de navegador rota la cookie sin repetir la contraseña y se elimina al terminar', async () => {
