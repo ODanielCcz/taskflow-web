@@ -25,10 +25,7 @@ data class ProjectFields(
 }
 
 data class TagFields(val name: String, val color: String = "#64748B") {
-    fun normalized(): TagFields {
-        val label = Plan(tags = setOf(name)).normalized().tags.single()
-        return TagFields(label, validColor(color))
-    }
+    fun normalized() = TagFields(normalizeTag(name), validColor(color))
 }
 
 enum class ProjectRole {

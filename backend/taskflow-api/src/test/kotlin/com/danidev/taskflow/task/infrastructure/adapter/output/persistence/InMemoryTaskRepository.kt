@@ -11,7 +11,8 @@ class InMemoryTaskRepository : TaskRepositoryDouble {
     override fun save(task: Task) {
         val existing = tasks[task.id]
         require(existing == null || existing.ownerId == task.ownerId)
-        tasks[task.id] = task.toSnapshot()
+        val snapshot = task.toSnapshot()
+        tasks[task.id] = if (existing == null) snapshot else snapshot.copy(version = existing.version + 1)
     }
 
     override fun findById(id: UUID, ownerId: UUID): Task? {

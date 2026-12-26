@@ -14,6 +14,8 @@ internal data class TaskSnapshot(
     val createdAt: Instant,
     val status: TaskStatus,
     val plan: Plan,
+    val version: Long,
+    val monthlyAnchor: Int?,
 )
 
 internal fun Task.toSnapshot(): TaskSnapshot =
@@ -25,6 +27,8 @@ internal fun Task.toSnapshot(): TaskSnapshot =
         createdAt = createdAt,
         status = status,
         plan = plan,
+        version = version,
+        monthlyAnchor = monthlyAnchor,
     )
 
 internal fun TaskSnapshot.toDomain(): Task =
@@ -36,4 +40,6 @@ internal fun TaskSnapshot.toDomain(): Task =
         createdAt = createdAt,
         status = status,
         plan = plan,
+        version = version,
+        anchor = monthlyAnchor,
     )

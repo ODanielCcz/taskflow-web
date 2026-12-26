@@ -29,6 +29,8 @@ interface TaskReaderDouble : TaskReader {
 }
 
 interface TaskRepositoryDouble : TaskReaderDouble, TaskRepository {
+    fun save(task: Task)
+
     override fun create(actor: UUID, projectId: UUID?, key: UUID?, build: (UUID) -> Task): UUID =
         build(actor).also(::save).id
 

@@ -2,6 +2,7 @@ package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
 import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.application.exception.RequestKeyConflict
+import com.danidev.taskflow.task.application.exception.TaskChangedException
 import com.danidev.taskflow.task.application.exception.TaskNotFoundException
 import com.danidev.taskflow.task.application.port.output.Completion
 import com.danidev.taskflow.task.application.port.output.TaskRepository
@@ -13,9 +14,9 @@ import com.danidev.taskflow.task.domain.TaskStatus
 import java.security.MessageDigest
 import java.sql.Timestamp
 import java.util.UUID
-import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Repository
@@ -24,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper
 
 @Repository
 class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
-    private val lists = NamedParameterJdbcTemplate(db)
+    private val named = NamedParameterJdbcTemplate(db)
 
     private companion object {
         val json = JsonMapper()
@@ -57,7 +58,7 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
 
     override fun search(ownerId: UUID, status: TaskStatus?, page: Int, size: Int): List<TaskResult> {
         val sql = DashboardSql(ownerId, Filter(status = status, page = page, size = size), trash = false)
-        return lists.query(sql.page(size), sql.params, results)
+        return named.query(sql.page(size), sql.params, results)
     }
 
     @Transactional
@@ -67,7 +68,7 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         check(task.ownerId == owner && task.plan.projectId == projectId)
         if (key != null) reserve(actor, key, task)?.let { return it }
         db.recordActor(actor)
-        persist(task)
+        insert(task)
         return task.id
     }
 
@@ -90,30 +91,25 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         ).singleOrNull() ?: throw RequestKeyConflict()
     }
 
-    @Transactional
-    override fun save(task: Task) {
-        db.recordActor(task.ownerId)
-        persist(task)
-    }
-
-    private fun persist(task: Task, previous: UUID? = null) {
-        val plan = task.plan
-        // An upsert may update an active row of the same owner only. Restoration is a separate use case.
-        val saved = db.update(
+    private fun insert(task: Task, previous: UUID? = null) {
+        named.update(
             """INSERT INTO tasks (id, owner_id, created_at, title, description, status, priority, due_date, category, tags,
                    project_id, recurrence, recurrence_anchor, occurrence_of, version)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (id) DO UPDATE SET
-                   title=EXCLUDED.title, description=EXCLUDED.description, status=EXCLUDED.status,
-                   priority=EXCLUDED.priority, due_date=EXCLUDED.due_date,
-                   category=EXCLUDED.category, tags=EXCLUDED.tags, project_id=EXCLUDED.project_id,
-                   recurrence=EXCLUDED.recurrence, recurrence_anchor=EXCLUDED.recurrence_anchor
-               WHERE tasks.owner_id=EXCLUDED.owner_id AND tasks.deleted_at IS NULL AND tasks.version=EXCLUDED.version""",
-            task.id, task.ownerId, Timestamp.from(task.createdAt), task.title, task.description, task.status.name,
-            plan.priority.name, plan.dueDate, plan.category, SqlArrayValue("text", *plan.tags.toTypedArray()),
-            plan.projectId, plan.recurrence?.name, task.monthlyAnchor, previous, task.version,
+               VALUES (:id, :owner, :created, :title, :description, :status, :priority, :due, :category, :tags,
+                   :project, :recurrence, :anchor, :previous, :version)""",
+            task.parameters().addValue("created", Timestamp.from(task.createdAt)).addValue("previous", previous),
         )
-        if (saved != 1) throw DuplicateKeyException("Task ID is already in use")
+    }
+
+    private fun updateLocked(task: Task) {
+        val changed = named.update(
+            """UPDATE tasks SET title=:title, description=:description, status=:status, priority=:priority,
+                   due_date=:due, category=:category, tags=:tags, project_id=:project,
+                   recurrence=:recurrence, recurrence_anchor=:anchor
+               WHERE id=:id AND owner_id=:owner AND deleted_at IS NULL AND version=:version""",
+            task.parameters(),
+        )
+        if (changed != 1) throw TaskChangedException()
     }
 
     @Transactional
@@ -126,7 +122,7 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
             TaskPermissions.requireReassignment(role)
             if (target != null) db.projectOwner(target, ownerId, moving = true)
         }
-        persist(task)
+        updateLocked(task)
     }
 
     @Transactional
@@ -134,8 +130,8 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         val (task) = lock(id, actor)
         val (event, next) = transition(task)
         check(event.taskId == task.id && task.status == TaskStatus.COMPLETED)
-        persist(task)
-        if (next != null) persist(next, task.id)
+        updateLocked(task)
+        if (next != null) insert(next, task.id)
         db.update("INSERT INTO task_event_outbox(kind,task_id) VALUES ('TASK_COMPLETED',?)", event.taskId)
     }
 
@@ -158,3 +154,10 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         return db.update("UPDATE tasks SET deleted_at=now() WHERE id=?", id) == 1
     }
 }
+
+private fun Task.parameters() = MapSqlParameterSource()
+    .addValue("id", id).addValue("owner", ownerId).addValue("version", version)
+    .addValue("title", title).addValue("description", description).addValue("status", status.name)
+    .addValue("priority", plan.priority.name).addValue("due", plan.dueDate).addValue("category", plan.category)
+    .addValue("tags", SqlArrayValue("text", *plan.tags.toTypedArray())).addValue("project", plan.projectId)
+    .addValue("recurrence", plan.recurrence?.name).addValue("anchor", monthlyAnchor)

@@ -1,5 +1,7 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.task.domain.Plan
+import com.danidev.taskflow.task.domain.Recurrence
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.fixture.createTask
 import com.danidev.taskflow.task.fixture.fixtureOwner
@@ -7,12 +9,28 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertNotNull
 
 class InMemoryTaskRepositoryTest {
 
     private lateinit var repository: InMemoryTaskRepository
+
+    @Test
+    fun `a stored February occurrence keeps its monthly anchor and revision when reloaded`() {
+        val january = createTask()
+        january.changePlan(Plan(dueDate = LocalDate.parse("2028-01-31"), recurrence = Recurrence.MONTHLY))
+        january.complete()
+        val february = requireNotNull(january.nextOccurrence(Instant.EPOCH))
+        repository.save(february)
+        repository.update(february.id, fixtureOwner) { it.rename("Leap day") }
+        val restored = assertNotNull(repository.findById(february.id, fixtureOwner))
+        restored.complete()
+        assertEquals(LocalDate.parse("2028-03-31"), restored.nextOccurrence(Instant.EPOCH)?.plan?.dueDate)
+        assertEquals(2L, restored.version)
+    }
 
     @BeforeEach
     fun setUp() {

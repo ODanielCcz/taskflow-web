@@ -3,6 +3,7 @@ package com.danidev.taskflow.task.integration
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.fixture.createTask
+import com.danidev.taskflow.task.fixture.insertFixture
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -59,8 +60,7 @@ class TaskPageApiTest {
         ): UUID {
             val task = createTask(taskId, title, description, id, base.plusNanos(micros * 1_000))
             task.changePlan(plan)
-            repository.save(task)
-            return task.id
+            return repository.insertFixture(task)
         }
     }
 

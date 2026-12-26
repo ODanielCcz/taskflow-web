@@ -6,6 +6,7 @@ import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.Priority
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.fixture.createTask
+import com.danidev.taskflow.task.fixture.insertFixture
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -48,10 +49,26 @@ class PostgresTaskTest {
         assertTrue(jdbc.queryForObject("select version()", String::class.java)!!.startsWith("PostgreSQL 17"))
         assertEquals(true, jdbc.queryForObject("select success from flyway_schema_history where version='1'", Boolean::class.java))
         val task = createTask(ownerId = ownerId)
-        repository.save(task)
+        repository.insertFixture(task)
         try {
             assertEquals(task.title, jdbc.queryForObject("select title from tasks where id=?", String::class.java, task.id))
         } finally { repository.deleteById(task.id, ownerId) }
+    }
+
+    @Test
+    fun `a new creation never updates an existing task even for the same owner and version`() {
+        val original = createTask(ownerId = ownerId)
+        val key = UUID.randomUUID()
+        repository.create(ownerId, null, null) { original }
+        try {
+            assertThrows<org.springframework.dao.DuplicateKeyException> {
+                repository.create(ownerId, null, key) { createTask(original.id, "Collision", ownerId = it) }
+            }
+            assertEquals(original.title, repository.readById(original.id, ownerId)?.title)
+            assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM task_creations WHERE actor_id=? AND request_key=?", Int::class.java, ownerId, key,
+            ))
+        } finally { repository.deleteById(original.id, ownerId) }
     }
 
     @Test
@@ -61,7 +78,7 @@ class PostgresTaskTest {
         val newer = createTask(ownerId = ownerId, createdAt = Instant.parse("2030-01-01T00:00:00Z")).apply { complete() }
         val tasks = listOf(second, newer, first)
         try {
-            tasks.forEach(repository::save)
+            tasks.forEach(repository::insertFixture)
             val json = JsonMapper()
             for ((page, task) in listOf(first, second).withIndex()) {
                 val response = get("status=PENDING&page=$page&size=1")
@@ -83,7 +100,7 @@ class PostgresTaskTest {
     @Test
     fun `an exception rolls back writes in update`() {
         val task = createTask(ownerId = ownerId)
-        repository.save(task)
+        repository.insertFixture(task)
         try {
             assertThrows<IllegalStateException> {
                 repository.update(task.id, ownerId) {
@@ -98,7 +115,7 @@ class PostgresTaskTest {
     @Test
     fun `concurrent edits preserve both changes`() {
         val task = createTask(ownerId = ownerId)
-        repository.save(task)
+        repository.insertFixture(task)
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
@@ -135,12 +152,11 @@ class PostgresTaskTest {
         val other = UUID.fromString(JsonMapper().readTree(
             HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString()).body()
         ).path("id").asString())
-        repository.save(task)
+        repository.insertFixture(task)
         try {
-            task.rename("My change")
-            repository.save(task)
+            repository.update(task.id, ownerId) { it.rename("My change") }
             assertThrows<org.springframework.dao.DataIntegrityViolationException> {
-                repository.save(createTask(id = task.id, ownerId = other))
+                repository.insertFixture(createTask(id = task.id, ownerId = other))
             }
             assertNull(repository.readById(task.id, other))
             assertEquals("My change", repository.readById(task.id, ownerId)?.title)
@@ -155,7 +171,7 @@ class PostgresTaskTest {
         val task = createTask(ownerId = ownerId, createdAt = created, description = null)
         val plan = Plan(Priority.HIGH, LocalDate.of(2028, 2, 29), "Diseño", setOf("a\\b", "a\"b", "{x}", "NULL", "🎨"))
         task.changePlan(plan)
-        repository.save(task)
+        repository.insertFixture(task)
         val persisted = requireNotNull(repository.readById(task.id, ownerId))
         assertEquals(created, persisted.createdAt)
         assertNull(persisted.description)
@@ -168,7 +184,7 @@ class PostgresTaskTest {
     @Test
     fun `deletion hides tasks on every read path and a stale write cannot restore them`() {
         val task = createTask(ownerId = ownerId)
-        repository.save(task)
+        repository.insertFixture(task)
         assertTrue(repository.deleteById(task.id, ownerId))
         assertFalse(repository.deleteById(task.id, ownerId))
         assertNull(repository.readById(task.id, ownerId))
@@ -177,7 +193,7 @@ class PostgresTaskTest {
         assertThrows<TaskNotFoundException> {
             repository.update(task.id, ownerId) { it.rename("Too late") }
         }
-        assertThrows<org.springframework.dao.DataIntegrityViolationException> { repository.save(task) }
+        assertThrows<org.springframework.dao.DataIntegrityViolationException> { repository.insertFixture(task) }
         assertNull(repository.readById(task.id, ownerId))
     }
 }

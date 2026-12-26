@@ -26,13 +26,14 @@ data class Plan(
             throw InvalidPlan("La categoría debe tener entre 1 y 60 caracteres válidos.")
         }
         if (tags.size > 20) throw InvalidPlan("Usa hasta 20 etiquetas.")
-        val labels = tags.mapTo(linkedSetOf()) { value ->
-            val label = value.trim()
-            if (label.length !in 1..40 || ',' in label || '\u0000' in label) {
-                throw InvalidPlan("Cada etiqueta debe tener entre 1 y 40 caracteres válidos, sin comas.")
-            }
-            label
-        }
-        return copy(category = category, tags = labels)
+        return copy(category = category, tags = tags.mapTo(linkedSetOf(), ::normalizeTag))
     }
+}
+
+internal fun normalizeTag(value: String): String {
+    val label = value.trim()
+    if (label.length !in 1..40 || ',' in label || '\u0000' in label) {
+        throw InvalidPlan("Cada etiqueta debe tener entre 1 y 40 caracteres válidos, sin comas.")
+    }
+    return label
 }
