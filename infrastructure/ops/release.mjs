@@ -97,7 +97,8 @@ export function production(record, directory, source, first, { base, settings, i
       GITHUB_REPOSITORY: source.GITHUB_REPOSITORY,
       TASKFLOW_HEALTH_URL: url,
     },
-    { legacy, directory },
+    // Only confirmed records have the schema captured after a successful deployment.
+    { legacy, directory, archived: record.schema !== undefined },
   );
   if (name !== project || services.mail || host !== hostname) {
     throw new ReleaseError(

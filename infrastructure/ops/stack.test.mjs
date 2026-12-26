@@ -94,6 +94,7 @@ function assertIsolation(services) {
     [api, db, privateDb],
     [notifications, privateDb, db],
   ]) {
+    assert.deepEqual(app.cap_drop, ['ALL']);
     assert.ok(networks(app).some((name) => networks(database).includes(name)));
     assert.ok(!networks(app).some((name) => networks(forbidden).includes(name)));
     assert.ok(!Object.values(app.environment).includes(forbidden.environment.POSTGRES_PASSWORD));
@@ -347,8 +348,7 @@ test('al ampliar stack.env conserva las claves antiguas y solo genera una vez la
   assert.ok(partial === readFileSync(file, 'utf8'));
 });
 
-test('producción rechaza referencias mutables, imágenes de otros paquetes y secretos compartidos', async () => {
-  const { validateProduction } = await import('./validate-production.mjs');
+function productionStack() {
   const services = config(['stack', 'web', 'release']);
   const env = {
     GITHUB_REPOSITORY: 'Grupo/TaskFlow',
@@ -360,6 +360,80 @@ test('producción rechaza referencias mutables, imágenes de otros paquetes y se
   };
   services.api.image = env.TASKFLOW_IMAGE;
   services.notifications.image = env.TASKFLOW_NOTIFICATIONS_IMAGE;
+  return { services, env };
+}
+
+test('solo el proxy y Grafana en loopback pueden publicar puertos en producción', async () => {
+  const { validateProduction } = await import('./validate-production.mjs');
+  const { services, env } = productionStack();
+  assert.equal(validateProduction(services, env), 'tasks.example.org');
+  assert.equal(services.proxy.read_only, true);
+  assert.ok(services.proxy.tmpfs.includes('/run'));
+  assert.ok(!services.proxy.tmpfs.includes('/var/run'));
+  assert.ok(services.proxy.security_opt.includes('no-new-privileges:true'));
+  for (const tmpfs of [['/var/cache/nginx', '/var/run'], ['/var/cache/nginx'], ['/run']]) {
+    const changed = structuredClone(services);
+    changed.proxy.tmpfs = tmpfs;
+    assert.throws(() => validateProduction(changed, env), /montajes/);
+  }
+  // Archived releases with a writable proxy predate both temporary filesystems.
+  const archived = structuredClone(services);
+  delete archived.proxy.tmpfs;
+  delete archived.proxy.read_only;
+  delete archived.proxy.security_opt;
+  assert.throws(() => validateProduction(archived, env), /montajes/);
+  delete archived.api.cap_drop;
+  delete archived.notifications.cap_drop;
+  assert.equal(validateProduction(archived, env, { archived: true }), 'tasks.example.org');
+  for (const name of ['api', 'notifications', 'db', 'notifications-db', 'broker', 'prometheus']) {
+    const changed = structuredClone(services);
+    changed[name].ports = [{ target: 9091, published: '9091' }];
+    assert.throws(() => validateProduction(changed, env), /puertos/, name);
+  }
+  const publicGrafana = structuredClone(services);
+  delete publicGrafana.grafana.ports[0].host_ip;
+  assert.throws(() => validateProduction(publicGrafana, env), /puertos/);
+  for (const name of ['proxy', 'api', 'notifications', 'db', 'broker', 'grafana']) {
+    for (const patch of [{ network_mode: 'host' }, { privileged: true }]) {
+      const changed = structuredClone(services);
+      Object.assign(changed[name], patch);
+      assert.throws(() => validateProduction(changed, env), /aislamiento/, name);
+    }
+  }
+});
+
+test('producción comprueba el perfil y el aislamiento de cada servicio antes del arranque', async () => {
+  const { validateProduction } = await import('./validate-production.mjs');
+  const { services, env } = productionStack();
+  for (const name of ['api', 'notifications']) {
+    for (const patch of [
+      { read_only: false },
+      { security_opt: [] },
+      { cap_add: ['ALL'] },
+      { cap_drop: [] },
+      { build: { context: '.' } },
+      { healthcheck: { disable: true } },
+    ]) {
+      const changed = structuredClone(services);
+      Object.assign(changed[name], patch);
+      assert.throws(() => validateProduction(changed, env), /aislamiento/, name);
+    }
+    const local = structuredClone(services);
+    local[name].environment.SPRING_PROFILES_ACTIVE = 'local';
+    assert.throws(() => validateProduction(local, env), /perfil/, name);
+  }
+  const separated = structuredClone(services);
+  separated.notifications.environment.TASKFLOW_JWT_SECRET =
+    services.api.environment.TASKFLOW_JWT_SECRET;
+  assert.throws(() => validateProduction(separated, env), /sesión/);
+  const database = structuredClone(services);
+  database.api.networks['notifications-database'] = {};
+  assert.throws(() => validateProduction(database, env), /redes/);
+});
+
+test('producción rechaza referencias mutables, imágenes de otros paquetes y secretos compartidos', async () => {
+  const { validateProduction } = await import('./validate-production.mjs');
+  const { services, env } = productionStack();
   assert.equal(validateProduction(services, env), 'tasks.example.org');
   for (const ref of [
     undefined,

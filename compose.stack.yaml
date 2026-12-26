@@ -21,6 +21,7 @@ x-app-environment: &app-environment
 x-app: &app
   restart: unless-stopped
   read_only: true
+  cap_drop: [ALL]
   tmpfs: [/tmp]
   security_opt: ["no-new-privileges:true"]
   healthcheck:
@@ -187,6 +188,10 @@ services:
   proxy:
     image: nginx:1.28-alpine
     restart: unless-stopped
+    read_only: true
+    # Mount the real directory. The /var/run symlink can hide nested TLS and release binds.
+    tmpfs: [/var/cache/nginx, /run]
+    security_opt: ["no-new-privileges:true"]
     ports: ["${HTTPS_BIND:-127.0.0.1:8443}:443"]
     depends_on: [api]
     volumes:

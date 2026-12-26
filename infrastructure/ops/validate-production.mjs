@@ -22,7 +22,11 @@ export function validImages(repo, images, { legacy = false } = {}) {
   });
 }
 
-function validateProxy(proxy, traffic, directory, legacy) {
+function noNewPrivileges(service) {
+  return service.security_opt?.some((opt) => /^no-new-privileges[:=]true$/.test(opt));
+}
+
+function validateProxy(proxy, traffic, directory, legacy, archived) {
   const ops = join(directory, 'infrastructure/ops');
   const required = [
     ['/etc/nginx/conf.d/default.conf', join(ops, 'nginx.conf')],
@@ -41,8 +45,13 @@ function validateProxy(proxy, traffic, directory, legacy) {
     const [volume] = volumes;
     return volume.type === 'bind' && volume.read_only && volume.source === source;
   });
+  // Docker can mount /var/run over both /run/tls and /run/taskflow-traffic.
+  const temporary = new Set(proxy?.tmpfs?.map((mount) => mount.split(':')[0]));
   if (
     !mounted ||
+    temporary.has('/var/run') ||
+    (!archived && (!proxy.read_only || !noNewPrivileges(proxy))) ||
+    (proxy.read_only && (!temporary.has('/run') || !temporary.has('/var/cache/nginx'))) ||
     !proxy?.ports?.length ||
     proxy.ports.some(({ target }) => Number(target) !== 443)
   ) {
@@ -52,19 +61,65 @@ function validateProxy(proxy, traffic, directory, legacy) {
   }
 }
 
+function validateExposure(services) {
+  for (const [name, service] of Object.entries(services)) {
+    if (service.privileged || service.network_mode === 'host') {
+      throw new Error('Se requiere aislamiento del host para los contenedores.');
+    }
+    if (name === 'proxy') continue;
+    for (const port of service.ports ?? []) {
+      const localDashboard =
+        name === 'grafana' &&
+        ['127.0.0.1', '::1'].includes(port.host_ip) &&
+        Number(port.target) === 3000;
+      if (!localDashboard) {
+        throw new Error('Solo se permiten puertos del proxy y Grafana en loopback.');
+      }
+    }
+  }
+}
+
+function validateApplication(service, dropCapabilities) {
+  if (
+    !service.read_only ||
+    service.build ||
+    service.network_mode ||
+    service.cap_add?.length ||
+    (dropCapabilities && !service.cap_drop?.includes('ALL')) ||
+    !noNewPrivileges(service) ||
+    !service.healthcheck?.test?.length ||
+    service.healthcheck.disable ||
+    service.healthcheck.test[0] === 'NONE'
+  ) {
+    throw new Error('Revisa el aislamiento y la comprobación de salud de la aplicación.');
+  }
+}
+
+function validatePrivateNetworks(services) {
+  for (const [network, database, app] of [
+    ['database', 'db', 'api'],
+    ['notifications-database', 'notifications-db', 'notifications'],
+  ]) {
+    const members = Object.keys(services).filter(
+      (name) => network in (services[name].networks ?? {}),
+    );
+    if (
+      members.length !== 2 ||
+      !members.includes(app) ||
+      !members.includes(database) ||
+      Object.keys(services[database].networks).length !== 1
+    ) {
+      throw new Error('Las redes de PostgreSQL deben separar los datos de cada servicio.');
+    }
+  }
+}
+
 function validateWeb(web, proxy) {
   if (
-    !web.read_only ||
-    web.build ||
-    web.privileged ||
-    web.network_mode ||
-    web.ports?.length ||
     web.volumes?.length ||
     web.secrets?.length ||
     Object.keys(web.environment ?? {}).length ||
     Object.keys(web.networks ?? {}).join() !== 'edge' ||
-    !web.healthcheck?.test?.length ||
-    web.healthcheck.disable ||
     !proxy?.depends_on?.web
   ) {
     throw new Error('Revisa el aislamiento y la comprobación de salud de Angular.');
@@ -73,10 +128,11 @@ function validateWeb(web, proxy) {
 
 // Only a previously archived 4.6 release may use the two-image layout.
 export function validateProduction(
-  { api, notifications, grafana, web, proxy },
+  services,
   env,
-  { legacy = false, directory = process.cwd() } = {},
+  { legacy = false, directory = process.cwd(), archived = legacy } = {},
 ) {
+  const { api, notifications, grafana, web, proxy } = services;
   const images = { api: api.image, notifications: notifications.image };
   if (!legacy) images.web = web?.image;
   if (
@@ -89,9 +145,24 @@ export function validateProduction(
   ) {
     throw new Error('La referencia debe incluir el paquete esperado y su digest SHA-256.');
   }
-  validateProxy(proxy, env.TASKFLOW_TRAFFIC_DIR, directory, legacy);
-  if (!legacy) validateWeb(web, proxy);
+  validateProxy(proxy, env.TASKFLOW_TRAFFIC_DIR, directory, legacy, archived);
+  validateExposure(services);
+  if (!legacy) {
+    validatePrivateNetworks(services);
+    for (const service of [api, notifications]) validateApplication(service, !archived);
+    validateApplication(web, false);
+    validateWeb(web, proxy);
+  }
+  if (
+    'TASKFLOW_JWT_SECRET' in notifications.environment ||
+    'TASKFLOW_PREVIOUS_SERVICE_KEY' in notifications.environment
+  ) {
+    throw new Error('Las claves de sesión y de transición pertenecen exclusivamente a la API.');
+  }
   for (const service of [api, notifications]) {
+    if (service.environment.SPRING_PROFILES_ACTIVE !== 'prod') {
+      throw new Error('Ambos servicios deben usar el perfil prod.');
+    }
     const { TASKFLOW_OTLP_ENDPOINT: endpoint, TASKFLOW_TRACE_SAMPLE_RATE: rate } =
       service.environment;
     if (!['', 'http://otel-collector:4318'].includes(endpoint))
