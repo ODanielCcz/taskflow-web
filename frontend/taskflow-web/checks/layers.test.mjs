@@ -76,6 +76,9 @@ function checkEdge(path, target) {
   const from = describe(path);
   const to = describe(target);
   const edge = path + ' → ' + target;
+  if (from.feature === 'tasks' && from.layer === 'presentation') {
+    assert.ok(!['core/live', 'core/offline'].includes(target), edge);
+  }
   const external = target.startsWith('@') || target === 'rxjs' || target.startsWith('rxjs/');
   if (from.root === 'core' || from.root === 'shared') {
     assert.ok(
@@ -175,6 +178,13 @@ for (const file of readdirSync(base, { recursive: true }).sort()) {
       for (const target of imports)
         assert.doesNotMatch(target, /@angular\/common\/http|\/infrastructure\/|core\/http\//);
     }
+    if (['state', 'application', 'domain'].includes(layer)) {
+      assert.doesNotMatch(
+        source,
+        /\.role\s*[!=]==?\s*['"](?:OWNER|EDITOR|VIEWER)['"]/,
+        'Consume las capacidades de la API',
+      );
+    }
     if (layer === 'state' || root === 'core') {
       assert.deepEqual(
         publicSignals(path, source),
@@ -219,6 +229,8 @@ test('incluye imports dinámicos, alias y reexportaciones', () => {
 
 test('detecta niveles invertidos, dependencias de transporte, ciclos y estado mutable', () => {
   for (const [from, to] of [
+    ['features/tasks/presentation/pages/desk', 'core/live'],
+    ['features/tasks/presentation/pages/desk', 'core/offline'],
     ['shared/ui/atoms/button', 'shared/ui/organisms/dialog'],
     ['core/session', 'features/account/state/account-store'],
     ['features/tasks/state/task-list', 'features/tasks/infrastructure/http-tasks'],

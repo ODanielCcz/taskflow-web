@@ -1,3 +1,4 @@
+import { editorAccess, viewerAccess } from '../../../../../../testing/capabilities';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -16,6 +17,7 @@ const project = {
   archived: false,
   ownerId: 'otra',
   role: 'EDITOR',
+  capabilities: editorAccess,
   total: 1,
   completed: 0,
 };
@@ -65,7 +67,9 @@ async function setup() {
       .flush({ total: 1 + rest.length });
   }
   function catalog(role = 'EDITOR') {
-    http.expectOne('/api/projects').flush([{ ...project, role }]);
+    http
+      .expectOne('/api/projects')
+      .flush([{ ...project, role, capabilities: role === 'EDITOR' ? editorAccess : viewerAccess }]);
     http.expectOne('/api/tags').flush([]);
   }
   function detail(row: Task) {
@@ -266,4 +270,13 @@ it('oculta el proyecto al confirmarse la baja sin esperar lecturas lentas ni rep
   reminders.flush([]);
   await settle();
   expect(desk.store.rows()).toEqual([]);
+});
+
+it('prioriza la pérdida de edición en detalle aunque la fila antigua siga siendo editable', async () => {
+  const { desk, detail, settle, host } = await setup();
+  desk.editTask(task);
+  detail({ ...task, capabilities: { edit: false, reassign: false } });
+  await settle();
+  expect(desk.editing()).toBeNull();
+  expect(host.querySelector('[aria-label="Nueva subtarea"]')).toBeNull();
 });

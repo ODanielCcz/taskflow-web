@@ -1,3 +1,4 @@
+import { ownerAccess } from '../../../../../../testing/capabilities';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input } from '@angular/core';
@@ -24,6 +25,7 @@ const project = {
   archived: false,
   ownerId: 'u',
   role: 'OWNER',
+  capabilities: ownerAccess,
   total: 1,
   completed: 0,
 };

@@ -1,3 +1,4 @@
+import { canEdit } from '../../domain/assignment';
 import { Component, computed, input, output } from '@angular/core';
 import { fullDate, shortDate } from '@shared/calendar';
 import { Label } from '@features/labels/domain/label';
@@ -78,7 +79,7 @@ export class TaskTrigger {
     const task = this.task();
     return [
       task.status === 'COMPLETED' ? 'Completada' : 'Pendiente',
-      task.editable === false && 'Solo lectura',
+      !canEdit(task) && 'Solo lectura',
       'Prioridad ' + priorities[task.priority],
       task.dueDate ? 'Vence el ' + fullDate(task.dueDate) : 'Sin fecha',
       task.category,

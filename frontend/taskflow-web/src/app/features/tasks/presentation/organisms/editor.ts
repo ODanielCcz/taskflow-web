@@ -33,6 +33,7 @@ import { levels, priorities } from '../priorities';
       </label>
       <app-project-select
         [projects]="projects()"
+        [allowReassignment]="task()?.capabilities?.reassign ?? true"
         [originalId]="task() ? (task()?.projectId ?? null) : undefined"
         [value]="form().controls.projectId.value"
         [disabled]="busy()"

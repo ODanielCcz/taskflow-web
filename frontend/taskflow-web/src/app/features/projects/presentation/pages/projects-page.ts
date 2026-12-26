@@ -113,7 +113,7 @@ export class ProjectsPage implements OnInit {
     await this.catalog.loadProjects(true);
     if (this.catalog.loading() || this.busy()) return;
     const draft = this.editing();
-    if (draft && this.catalog.project(draft.id)?.role !== 'OWNER') {
+    if (draft && !this.catalog.project(draft.id)?.capabilities?.manageProject) {
       this.editing.set(undefined);
       this.restoreFocus();
     }

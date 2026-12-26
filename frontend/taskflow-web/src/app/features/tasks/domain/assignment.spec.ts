@@ -1,9 +1,15 @@
+import {
+  ownerAccess,
+  viewerAccess,
+  editorAccess,
+  archivedAccess,
+} from '../../../../../testing/capabilities';
 import { canCreateIn, canReassign, isAssignmentOption } from './assignment';
 
-const owner = { id: 'p', archived: false, role: 'OWNER' } as const;
-const shared = { ...owner, id: 'q', role: 'EDITOR' } as const;
-const readOnly = { ...owner, id: 's', role: 'VIEWER' } as const;
-const archived = { ...owner, id: 'r', archived: true };
+const owner = { id: 'p', archived: false, role: 'OWNER', capabilities: ownerAccess } as const;
+const shared = { ...owner, id: 'q', role: 'EDITOR', capabilities: editorAccess } as const;
+const readOnly = { ...owner, id: 's', role: 'VIEWER', capabilities: viewerAccess } as const;
+const archived = { ...owner, id: 'r', archived: true, capabilities: archivedAccess };
 const projects = [owner, shared, readOnly, archived];
 
 it('el botón y el selector ofrecen los mismos proyectos al crear', () => {
@@ -23,4 +29,18 @@ it('al editar conserva el proyecto original y solo permite mover entre proyectos
   expect(canReassign(projects, 's')).toBe(false);
   expect(canReassign([], 'p')).toBe(false);
   expect(canReassign(projects, null)).toBe(true);
+});
+
+it('respeta las capacidades aunque la etiqueta del rol no cambie', () => {
+  const limited = { ...owner, capabilities: viewerAccess };
+  expect(canCreateIn(limited)).toBe(false);
+  expect(canReassign([limited], limited.id)).toBe(false);
+  expect(isAssignmentOption(limited, null)).toBe(false);
+});
+
+it('un proyecto sin capacidades no habilita altas ni traslados', () => {
+  const missing = { id: owner.id };
+  expect(canCreateIn(missing)).toBe(false);
+  expect(canReassign([missing], missing.id)).toBe(false);
+  expect(isAssignmentOption(missing, null)).toBe(false);
 });

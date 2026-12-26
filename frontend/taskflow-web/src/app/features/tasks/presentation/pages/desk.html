@@ -180,7 +180,7 @@
               [initialTag]="editor.tag ?? ''"
               [projects]="catalog.projects()"
               [labels]="catalog.labels()"
-              (cancelled)="editing.set(null)"
+              (cancelled)="desk.close()"
               (save)="save($event)"
             />
           } @else if (store.current(); as t) {
@@ -191,7 +191,7 @@
                 (action)="onAction(t, $event)"
               />
             </ng-template>
-            @if (t.editable !== false) {
+            @if (canEdit(t)) {
               <app-menu-button
                 class="panel-menu"
                 [panel]="actions"

@@ -136,3 +136,22 @@ it('revalida las sugerencias abiertas y no repite la búsqueda si ya se cerró l
   await vi.advanceTimersByTimeAsync(250);
   http.verify();
 });
+
+it('una búsqueda tardía no vuelve a mostrar tareas de un proyecto revocado', async () => {
+  const { store, http } = setup();
+  store.lookup('viaje');
+  await vi.advanceTimersByTimeAsync(250);
+  const pending = http.expectOne('/api/tasks/page?page=0&size=30&q=viaje');
+  store.enforceAccess([]);
+  pending.flush({ items: [{ id: 'personal' }, { id: 'privada', projectId: 'p', editable: true }] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.options().map((task) => task.id)).toEqual(['personal']);
+  store.lookup('nuevo');
+  await vi.advanceTimersByTimeAsync(250);
+  http.expectOne('/api/tasks/page?page=0&size=30&q=nuevo').flush({
+    items: [{ id: 'compartida', projectId: 'p', editable: false }],
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.options().map((task) => task.id)).toEqual(['compartida']);
+  http.verify();
+});

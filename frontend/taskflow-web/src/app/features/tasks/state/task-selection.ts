@@ -2,6 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { message, Ui } from '@core/ui';
 import { PermissionDenied } from '@core/permission-denied';
+import { readOnly } from '../domain/assignment';
 import { Item, Task } from '../domain/task';
 import { Subtasks } from '../application/tasks';
 
@@ -35,7 +36,7 @@ export class TaskSelection {
   }
 
   readOnly() {
-    this.suggestion.update((task) => (task ? { ...task, editable: false } : task));
+    this.suggestion.update((task) => (task ? readOnly(task) : task));
   }
 
   async open(id: string, preview?: Task, background = false) {

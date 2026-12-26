@@ -1,3 +1,9 @@
+import {
+  ownerAccess,
+  viewerAccess,
+  editorAccess,
+  archivedAccess,
+} from '../../../../../../testing/capabilities';
 import { TestBed } from '@angular/core/testing';
 import { Project } from '@features/projects/domain/project';
 import { ProjectSelect } from './project-select';
@@ -11,13 +17,27 @@ const personal: Project = {
   icon: 'book',
   color: '#abcdef',
   role: 'OWNER',
+  capabilities: ownerAccess,
   archived: false,
   total: 5,
   completed: 3,
 };
-const shared: Project = { ...personal, id: 'b', name: 'Grupo', ownerId: 'v', role: 'EDITOR' };
-const archive: Project = { ...personal, id: 'c', name: 'Archivo', archived: true };
-const viewer: Project = { ...shared, id: 'd', role: 'VIEWER' };
+const shared: Project = {
+  ...personal,
+  id: 'b',
+  name: 'Grupo',
+  ownerId: 'v',
+  role: 'EDITOR',
+  capabilities: editorAccess,
+};
+const archive: Project = {
+  ...personal,
+  id: 'c',
+  name: 'Archivo',
+  archived: true,
+  capabilities: archivedAccess,
+};
+const viewer: Project = { ...shared, id: 'd', role: 'VIEWER', capabilities: viewerAccess };
 const projects = [personal, shared, archive, viewer];
 const labels = [
   { name: 'Web', id: 'l', ownerId: 'u', mine: true, color: '#112233' },

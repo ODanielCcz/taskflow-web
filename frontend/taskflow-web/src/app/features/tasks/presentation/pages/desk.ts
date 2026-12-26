@@ -10,7 +10,6 @@ import {
   input,
   effect,
   ElementRef,
-  untracked,
   signal,
   linkedSignal,
   viewChild,
@@ -22,12 +21,8 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Preferences } from '@core/preferences';
 import { Ui } from '@core/ui';
-import { LiveEvent, LiveUpdates } from '@core/live';
 import { ReminderInbox } from '@features/reminders/presentation/organisms/reminder-inbox';
 import { ReminderForm } from '@features/reminders/presentation/organisms/reminder-form';
-import { ReminderStore } from '@features/reminders/state/reminder-store';
-import { OfflineDrafts } from '@core/offline';
-import { TaskCatalog } from '../../state/task-catalog';
 import { ScopeFilters } from '../molecules/scope-filters';
 import { Command } from '@shared/ui/organisms/command-palette';
 import { EmptyState } from '@shared/ui/molecules/empty-state';
@@ -44,15 +39,13 @@ import { TaskCalendar } from '../organisms/task-calendar';
 import { TaskBoard } from '../organisms/task-board';
 import { TaskStats } from '../organisms/task-stats';
 import { TaskListItem } from '../organisms/task-list-item';
-import { TaskStore } from '../../state/task-store';
+import { DeskFacade } from '../../state/desk-facade';
 import { taskProviders } from '../../providers';
-import { canCreateIn } from '../../domain/assignment';
+import { canCreateIn, canEdit } from '../../domain/assignment';
 import { Draft, Task } from '../../domain/task';
 import { sections, listingFor, newTaskDate } from './presentation';
 import { titles, View } from '@core/navigation';
 import { DeskFocus } from './desk-focus';
-
-const readOnlyNotice = 'La tarea pasó a solo lectura. Se cerró el editor.';
 
 @Component({
   selector: 'app-desk',
@@ -83,9 +76,11 @@ const readOnlyNotice = 'La tarea pasó a solo lectura. Se cerró el editor.';
 })
 export class Desk {
   view = input.required<View>();
-  readonly store = inject(TaskStore);
-  readonly catalog = inject(TaskCatalog);
-  readonly reminders = inject(ReminderStore);
+  protected readonly desk = inject(DeskFacade);
+  readonly store = this.desk.store;
+  readonly catalog = this.desk.catalog;
+  readonly reminders = this.desk.reminders;
+  protected readonly canEdit = canEdit;
   readonly preferences = inject(Preferences).value;
   private readonly editor = viewChild(Editor);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
@@ -94,8 +89,6 @@ export class Desk {
     requireSync: true,
   });
   private readonly ui = inject(Ui);
-  private readonly refreshing = signal<LiveEvent | null>(null);
-  private readonly offline = inject(OfflineDrafts);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   readonly projectId = computed(() => this.params().get('projectId') ?? '');
@@ -125,9 +118,7 @@ export class Desk {
   });
   query = signal('');
   priority = signal('');
-  editing = signal<{ original?: Task; date: string; projectId?: string; tag?: string } | null>(
-    null,
-  );
+  readonly editing = this.desk.editing;
   protected readonly saveError = linkedSignal({ source: this.editing, computation: () => '' });
   protected readonly modalOpen = computed(
     () => this.viewport().matches && !!(this.editing() || this.store.current()),
@@ -165,96 +156,11 @@ export class Desk {
       } else if (!entry && previous) this.focus.closed();
       previous = entry;
     });
-    inject(LiveUpdates).watch(
-      (event) => void this.refresh(event),
-      () =>
-        !!this.refreshing() ||
-        this.store.busy() ||
-        this.store.loading() ||
-        this.store.appending() ||
-        this.store.reading() ||
-        this.catalog.loading() ||
-        this.reminders.busy() ||
-        this.reminders.loading(),
-    );
-    // Apply confirmed permissions even if task, label or reminder requests are still pending.
-    effect(() => this.checkAccess());
+    this.desk.connect(this.request, () => this.editor()?.projectId());
     effect(() => {
-      const denied = this.store.unavailable();
-      if (denied && untracked(this.editing)?.original?.id === denied.id) {
-        this.endEditing('La tarea ya no está disponible. Se cerró el editor.');
-      }
+      const current = this.store.current();
+      if (current && !canEdit(current)) this.subtaskTitle.set('');
     });
-    effect(() => {
-      const task = this.store.current();
-      if (task?.editable !== false) return;
-      this.subtaskTitle.set('');
-      if (this.editing()?.original?.id === task.id) {
-        this.endEditing(readOnlyNotice);
-      }
-    });
-    effect(() => {
-      this.store.changed();
-      this.offline.revision();
-      untracked(() => {
-        void this.catalog.loadCatalog();
-        void this.reminders.refresh();
-      });
-    });
-    let last = '';
-    effect((cleanup) => {
-      this.offline.revision();
-      const request = this.request();
-      const search = request.filter.q ?? '';
-      if (search && last !== search) {
-        const timer = setTimeout(() => {
-          last = search;
-          void this.store.load(request);
-        }, 250);
-        cleanup(() => clearTimeout(timer));
-      } else {
-        last = search;
-        untracked(() => void this.store.load(request));
-      }
-    });
-  }
-  private endEditing(reason: string) {
-    this.editing.set(null);
-    this.ui.toast(reason);
-  }
-  private checkAccess() {
-    const event = this.refreshing();
-    if ((event === 'access' || event === 'sync') && this.catalog.projectsReady()) {
-      this.store.enforceAccess(this.catalog.projects());
-    }
-  }
-  private async refresh(event: LiveEvent) {
-    const draft = this.editing();
-    this.refreshing.set(event);
-    try {
-      await Promise.all([
-        this.catalog.loadCatalog(true),
-        event !== 'projects' && this.store.refresh(draft?.original),
-        event !== 'projects' && this.reminders.refresh(),
-      ]);
-      this.checkAccess();
-      if (!draft || this.editing() !== draft || this.store.busy()) return;
-      const projectId = this.editor()?.projectId() ?? draft.projectId;
-      const project = this.catalog.project(projectId);
-      const lostProject =
-        projectId &&
-        this.catalog.projectsReady() &&
-        (draft.original ? !project || project.role === 'VIEWER' : !canCreateIn(project));
-      if (lostProject) {
-        this.endEditing(
-          draft.original?.projectId === projectId && project?.role === 'VIEWER'
-            ? readOnlyNotice
-            : 'Ya no puedes guardar tareas en este proyecto. Se cerró el editor.',
-        );
-      }
-    } finally {
-      this.refreshing.set(null);
-    }
   }
   counts = computed<Record<string, number | undefined>>(() => {
     const stats = this.store.stats();
@@ -353,17 +259,17 @@ export class Desk {
     if (id) this.focus.remember(id);
     this.reminders.clearWriteError();
     if (id && this.store.selected() === id && !this.editing()) this.focusPanel();
-    this.editing.set(null);
+    this.desk.close();
     void this.store.select(id, preview);
   }
   protected escapePanel(event: Event) {
     if (event.defaultPrevented || (event.target as HTMLElement).closest('dialog')) return;
     event.preventDefault();
-    if (this.editing()) this.editing.set(null);
+    if (this.editing()) this.desk.close();
     else this.pick(null);
   }
   onAction(task: Task, action: TaskAction) {
-    if (this.store.busy() || (task.editable === false && action.kind !== 'open')) return;
+    if (this.store.busy() || (!canEdit(task) && action.kind !== 'open')) return;
     switch (action.kind) {
       case 'open':
         this.pick(task.id);
@@ -385,15 +291,16 @@ export class Desk {
     }
   }
   editTask(task: Task) {
+    if (!canEdit(task)) return;
     if (this.store.selected() !== task.id) this.pick(task.id);
-    this.editing.set({ original: task, date: task.dueDate ?? '' });
+    this.desk.open({ original: task, date: task.dueDate ?? '' });
   }
   create() {
     if (!this.canCreate()) return;
     this.focus.remember();
     this.store.newDraft();
     this.pick(null);
-    this.editing.set({
+    this.desk.open({
       date: newTaskDate(this.view(), this.today(), this.day()),
       projectId: this.projectId() === 'none' ? '' : this.projectId(),
       tag: this.tag(),
@@ -407,7 +314,7 @@ export class Desk {
       if (this.editing() === editor) this.saveError.set(reason);
       else this.ui.toast('No se pudo guardar la tarea anterior. ' + reason);
     });
-    if (saved && this.editing() === editor) this.editing.set(null);
+    if (saved && this.editing() === editor) this.desk.close();
   }
   async add(id: string, title: string) {
     const saved = await this.store.addSubtask(id, title);

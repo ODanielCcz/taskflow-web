@@ -2,6 +2,7 @@ export type MemberRole = 'EDITOR' | 'VIEWER';
 export type ProjectRole = 'OWNER' | MemberRole;
 
 export interface SharedProject {
+  capabilities?: { manageMembers: boolean; invite: boolean };
   id: string;
   name: string;
   archived: boolean;
@@ -9,6 +10,7 @@ export interface SharedProject {
 }
 
 export interface Member {
+  capabilities?: { manage: boolean; leave: boolean };
   id: string;
   name: string;
   role: ProjectRole;

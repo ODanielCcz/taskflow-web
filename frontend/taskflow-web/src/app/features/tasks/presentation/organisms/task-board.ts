@@ -1,3 +1,4 @@
+import { canEdit } from '../../domain/assignment';
 import { Component, computed, input, output } from '@angular/core';
 import { CdkDrag, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkContextMenuTrigger } from '@angular/cdk/menu';
@@ -46,10 +47,10 @@ import { levels, priorities } from '../priorities';
               [class.active]="selected() === t.id"
               cdkDrag
               [cdkDragData]="t"
-              [cdkDragDisabled]="busy() || t.editable === false"
+              [cdkDragDisabled]="busy() || !canEdit(t)"
               [cdkDragStartDelay]="{ touch: 220, mouse: 0 }"
               [cdkContextMenuTriggerFor]="actions"
-              [cdkContextMenuDisabled]="busy() || t.editable === false"
+              [cdkContextMenuDisabled]="busy() || !canEdit(t)"
             >
               <app-task-trigger
                 [task]="t"
@@ -59,7 +60,7 @@ import { levels, priorities } from '../priorities';
                 [board]="true"
                 (pick)="action.emit({ task: t, action: { kind: 'open' } })"
               />
-              @if (t.editable === false) {
+              @if (!canEdit(t)) {
                 <small>Solo lectura</small>
               } @else {
                 <app-menu-button
@@ -76,6 +77,7 @@ import { levels, priorities } from '../priorities';
   `,
 })
 export class TaskBoard {
+  protected readonly canEdit = canEdit;
   readonly projects = input<readonly Project[]>([]);
   readonly labels = input<readonly Label[]>([]);
   protected readonly byId = computed(

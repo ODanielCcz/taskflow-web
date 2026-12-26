@@ -39,7 +39,7 @@ export class SharingStore extends MutationState {
     return this.team.load(async () => {
       const [members, invited] = await Promise.all([
         this.api.members(project.id),
-        project.role === 'OWNER' ? this.api.invited(project.id) : [],
+        project.capabilities?.manageMembers ? this.api.invited(project.id) : [],
       ]);
       return { members, invited };
     }, background);

@@ -1,3 +1,4 @@
+import { canEdit } from '../../domain/assignment';
 import { Component, input, output } from '@angular/core';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDragPreview } from '@angular/cdk/drag-drop';
 import { LucideGripVertical } from '@lucide/angular';
@@ -25,7 +26,7 @@ import { TaskAction, TaskMenu } from '../molecules/task-menu';
     <ng-template #actions>
       <app-task-menu [task]="t" [selected]="selected()" (action)="action.emit($event)" />
     </ng-template>
-    @let movable = calendar() && t.editable !== false && !!t.version;
+    @let movable = calendar() && canEdit(t) && !!t.version;
     <div
       class="task-line"
       [class.movable]="movable"
@@ -62,6 +63,7 @@ import { TaskAction, TaskMenu } from '../molecules/task-menu';
   styleUrl: './task-list-item.css',
 })
 export class TaskListItem {
+  protected readonly canEdit = canEdit;
   readonly task = input.required<Task>();
   readonly project = input<Project>();
   readonly labels = input<readonly Label[]>([]);

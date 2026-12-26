@@ -1,3 +1,4 @@
+import { ownerAccess, archivedAccess } from '../testing/capabilities';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { loginDemo, mockWorkspace } from './workspace';
 
@@ -12,6 +13,7 @@ const project = {
   color: '#7DE2B2',
   archived: false,
   role: 'OWNER',
+  capabilities: ownerAccess,
   total: 7,
   completed: 2,
 };
@@ -135,7 +137,11 @@ test('archivar conserva una referencia de teclado y la tarjeta describe el permi
   await mockWorkspace(page, []);
   const name = 'X'.repeat(80);
   let archived = false;
-  await page.route('**/api/projects', (r) => r.fulfill({ json: [{ ...project, name, archived }] }));
+  await page.route('**/api/projects', (r) =>
+    r.fulfill({
+      json: [{ ...project, name, archived, capabilities: archived ? archivedAccess : ownerAccess }],
+    }),
+  );
   await page.route('**/api/projects/p', (r) => {
     archived = r.request().postDataJSON().archived;
     return r.fulfill({ status: 204 });
@@ -181,7 +187,9 @@ test('el diálogo anuncia permisos y conserva el punto de lectura al cambiar o r
     r.fulfill({
       json: [
         { id: '1', name: 'Ana', role: 'OWNER' },
-        ...(role ? [{ id: '2', name: 'Laura', role }] : []),
+        ...(role
+          ? [{ id: '2', name: 'Laura', role, capabilities: { manage: true, leave: false } }]
+          : []),
       ],
     }),
   );

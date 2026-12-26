@@ -1,4 +1,4 @@
-@let owner = project().role === 'OWNER';
+@let permissions = project().capabilities;
 <app-modal-dialog
   [title]="'Miembros de ' + project().name"
   [busy]="busy()"
@@ -21,7 +21,7 @@
     <app-loading-state kind="detail" label="Consultando miembros…" />
   } @else if (!error() || members().length) {
     <div class="stack">
-      @if (owner && !project().archived) {
+      @if (permissions?.invite) {
         <form class="stack" (submit)="$event.preventDefault(); submit(email.value, role.value)">
           <label
             >Correo electrónico
@@ -68,50 +68,48 @@
                 {{ member.name }}{{ member.id === userId() ? ' (tú)' : ''
                 }}<small>{{ roles[member.role] }}</small>
               </div>
-              @if (member.role !== 'OWNER') {
-                @if (owner) {
-                  @let allowEdit = member.role === 'VIEWER';
-                  <button
-                    #permission
-                    [attr.data-member]="member.id"
-                    class="btn btn-secondary"
-                    type="button"
-                    [disabled]="busy()"
-                    [attr.aria-label]="
-                      (allowEdit ? 'Permitir editar a ' : 'Dejar en solo lectura a ') + member.name
-                    "
-                    (click)="
-                      remember('role', member.id);
-                      changeRole.emit({ id: member.id, role: allowEdit ? 'EDITOR' : 'VIEWER' })
-                    "
-                  >
-                    {{ allowEdit ? 'Permitir editar' : 'Dejar en solo lectura' }}
-                  </button>
-                  <button
-                    class="text-danger"
-                    type="button"
-                    [disabled]="busy()"
-                    [attr.aria-label]="'Retirar acceso a ' + member.name"
-                    (click)="remember('remove', member.id); remove.emit(member)"
-                  >
-                    Retirar
-                  </button>
-                } @else if (member.id === userId()) {
-                  <button
-                    class="text-danger"
-                    type="button"
-                    [disabled]="busy()"
-                    (click)="remember('remove', member.id); remove.emit(member)"
-                  >
-                    Salir del proyecto
-                  </button>
-                }
+              @if (member.capabilities?.manage) {
+                @let allowEdit = member.role === 'VIEWER';
+                <button
+                  #permission
+                  [attr.data-member]="member.id"
+                  class="btn btn-secondary"
+                  type="button"
+                  [disabled]="busy()"
+                  [attr.aria-label]="
+                    (allowEdit ? 'Permitir editar a ' : 'Dejar en solo lectura a ') + member.name
+                  "
+                  (click)="
+                    remember('role', member.id);
+                    changeRole.emit({ id: member.id, role: allowEdit ? 'EDITOR' : 'VIEWER' })
+                  "
+                >
+                  {{ allowEdit ? 'Permitir editar' : 'Dejar en solo lectura' }}
+                </button>
+                <button
+                  class="text-danger"
+                  type="button"
+                  [disabled]="busy()"
+                  [attr.aria-label]="'Retirar acceso a ' + member.name"
+                  (click)="remember('remove', member.id); remove.emit(member)"
+                >
+                  Retirar
+                </button>
+              } @else if (member.capabilities?.leave) {
+                <button
+                  class="text-danger"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="remember('remove', member.id); remove.emit(member)"
+                >
+                  Salir del proyecto
+                </button>
               }
             </li>
           }
         </ul>
       </section>
-      @if (owner && invited().length) {
+      @if (permissions?.manageMembers && invited().length) {
         <section>
           <h3 #pendingInvites tabindex="-1">Invitaciones pendientes</h3>
           <ul>

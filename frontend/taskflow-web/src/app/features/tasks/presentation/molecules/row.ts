@@ -1,3 +1,4 @@
+import { canEdit } from '../../domain/assignment';
 import { priorities } from '../priorities';
 import { Component, input, output, TemplateRef } from '@angular/core';
 import { MenuButton } from '@shared/ui/atoms/menu-button';
@@ -19,7 +20,7 @@ import { shortDate } from '@shared/calendar';
       [class.active]="selected()"
     >
       @if (trash()) {
-        @if (t.editable !== false) {
+        @if (canEdit(t)) {
           <button
             class="text-mint min-h-11"
             [attr.data-task-id]="t.id"
@@ -37,7 +38,7 @@ import { shortDate } from '@shared/calendar';
           class="check shrink-0"
           [attr.aria-label]="'Completar ' + t.title"
           [checked]="t.status === 'COMPLETED'"
-          [disabled]="busy() || t.editable === false || t.status === 'COMPLETED'"
+          [disabled]="busy() || !canEdit(t) || t.status === 'COMPLETED'"
           (click)="$event.preventDefault(); complete.emit()"
         />
         <app-task-trigger
@@ -51,7 +52,7 @@ import { shortDate } from '@shared/calendar';
           <small [class.text-danger]="t.priority === 'HIGH'">{{ priorities[t.priority] }}</small>
         }
         <small>{{ label(t.dueDate) }}</small>
-        @if (t.editable !== false) {
+        @if (canEdit(t)) {
           <app-menu-button
             [panel]="menu()"
             [disabled]="busy()"
@@ -59,7 +60,7 @@ import { shortDate } from '@shared/calendar';
           />
         }
       }
-      @if (t.editable === false) {
+      @if (!canEdit(t)) {
         <small>Solo lectura</small>
       }
     </div>`,
@@ -70,6 +71,7 @@ import { shortDate } from '@shared/calendar';
   `,
 })
 export class Row {
+  protected readonly canEdit = canEdit;
   task = input.required<Task>();
   readonly project = input<Project>();
   readonly labels = input<readonly Label[]>([]);

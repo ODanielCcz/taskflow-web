@@ -1,3 +1,4 @@
+import { canEdit } from '../../domain/assignment';
 import { levels, priorities } from '../priorities';
 import { Component, input, output } from '@angular/core';
 import { CdkMenuModule } from '@angular/cdk/menu';
@@ -24,12 +25,12 @@ export type TaskAction =
   ],
   template: `
     <div cdkMenu class="action-menu" [attr.aria-label]="'Acciones de ' + task().title">
-      @if (!selected() || task().editable === false) {
+      @if (!selected() || !canEdit(task())) {
         <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'open' })">
           <svg lucidePanelRightOpen></svg>Ver detalles
         </button>
       }
-      @if (task().editable !== false) {
+      @if (canEdit(task())) {
         <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'edit' })">
           <svg lucidePencil></svg>Editar tarea
         </button>
@@ -61,6 +62,7 @@ export type TaskAction =
   `,
 })
 export class TaskMenu {
+  protected readonly canEdit = canEdit;
   task = input.required<Task>();
   selected = input(false);
   labels = priorities;

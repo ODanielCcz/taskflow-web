@@ -1,3 +1,4 @@
+import { ownerAccess } from '../testing/capabilities';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { deskDefaults, loginDemo, mockWorkspace } from './workspace';
@@ -54,6 +55,7 @@ for (const { theme, width, height } of [
         color: '#00694f',
         icon: 'book',
         role: 'OWNER',
+        capabilities: ownerAccess,
         archived: false,
         total: 3,
         completed: 0,

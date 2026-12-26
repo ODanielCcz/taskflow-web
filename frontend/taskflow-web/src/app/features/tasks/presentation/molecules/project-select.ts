@@ -53,10 +53,13 @@ export class ProjectSelect {
   readonly mode = input<'filter' | 'assign'>('assign');
   readonly disabled = input(false);
   readonly value = model('');
+  readonly allowReassignment = input(true);
   readonly originalId = input<string | null>();
   protected readonly filter = computed(() => this.mode() === 'filter');
   protected readonly locked = computed(
-    () => !this.filter() && !canReassign(this.projects(), this.originalId()),
+    () =>
+      !this.filter() &&
+      (!this.allowReassignment() || !canReassign(this.projects(), this.originalId())),
   );
   protected readonly choices = computed(() =>
     this.filter()

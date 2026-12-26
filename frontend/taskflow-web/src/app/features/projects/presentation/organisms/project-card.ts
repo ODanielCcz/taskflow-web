@@ -1,3 +1,4 @@
+import { ProgressBar } from '@shared/ui/atoms/progress-bar';
 import { Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
@@ -14,6 +15,7 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
 @Component({
   selector: 'app-project-card',
   imports: [
+    ProgressBar,
     RouterLink,
     CatalogMark,
     LucideArchive,
@@ -41,11 +43,11 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
           <span>{{ p.completed }} de {{ p.total }} completadas</span>
           <span class="font-mono">{{ p.total ? round((100 * p.completed) / p.total) : 0 }}%</span>
         </div>
-        <progress
-          [attr.aria-label]="'Progreso de ' + p.name"
+        <app-progress-bar
+          [label]="'Progreso de ' + p.name"
           [value]="p.completed"
-          [max]="p.total || 1"
-        ></progress>
+          [total]="p.total"
+        />
       </div>
       <div class="actions">
         <button
@@ -65,7 +67,7 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
         >
           <svg lucideHistory></svg>
         </a>
-        @if (p.role === 'OWNER') {
+        @if (p.capabilities?.manageProject) {
           <button
             class="icon"
             aria-haspopup="dialog"
@@ -126,7 +128,7 @@ import { roleLabels } from '@features/collaboration/presentation/role-labels';
     .actions :is(button, a):hover {
       color: var(--color-mint);
     }
-    progress {
+    app-progress-bar {
       display: block;
       width: 100%;
       margin-top: 0.6rem;

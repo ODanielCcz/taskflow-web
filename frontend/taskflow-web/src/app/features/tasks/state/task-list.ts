@@ -1,9 +1,9 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { injectSessionCheck } from '@core/session';
 import { PermissionDenied } from '@core/permission-denied';
-import type { Project } from '@features/projects/domain/project';
 import { message, Ui } from '@core/ui';
 import { Listing, Stats, TaskCursorRejected, TaskPage, TaskReader } from '../application/tasks';
+import { AccessSnapshot, restrictTasks } from '../domain/assignment';
 import { Task } from '../domain/task';
 
 export type ListChange = 'replaced' | 'revoked' | undefined;
@@ -158,24 +158,14 @@ export class TaskList {
     this.data.update((rows) => rows.filter((row) => row.id !== id));
   }
 
-  enforceAccess(roles: ReadonlyMap<string, Project['role']>) {
+  enforceAccess(access: AccessSnapshot) {
     const scope = this.listing?.filter.projectId;
-    if (scope && !roles.has(scope)) {
+    if (scope && !access.has(scope)) {
       if (!this.error()) this.failed(new PermissionDenied('El proyecto ya no está disponible.'));
       return;
     }
-    const rows = this.rows();
-    const visible = rows.filter((task) => !task.projectId || roles.has(task.projectId));
-    let changed = visible.length !== rows.length;
-    for (const [index, task] of visible.entries()) {
-      if (!task.projectId || task.editable === false) continue;
-      const role = roles.get(task.projectId);
-      if (role === 'VIEWER') {
-        visible[index] = { ...task, editable: false };
-        changed = true;
-      }
-    }
-    if (changed) this.data.set(visible);
+    // Reading the signal keeps the catalog check subscribed to pages still in flight.
+    this.data.set(restrictTasks(this.rows(), access));
   }
 
   // Roll back only the same object, never a row replaced by a later refresh.

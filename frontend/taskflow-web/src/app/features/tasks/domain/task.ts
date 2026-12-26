@@ -14,7 +14,9 @@ export interface Draft extends Plan {
 }
 export interface Task extends Draft {
   version?: number;
+  /** Compatibility with cached snapshots from the previous API. */
   editable?: boolean;
+  capabilities?: { edit: boolean; reassign: boolean };
   id: string;
   status: 'PENDING' | 'COMPLETED';
 }

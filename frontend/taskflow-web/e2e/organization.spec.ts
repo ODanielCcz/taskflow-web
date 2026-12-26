@@ -1,3 +1,4 @@
+import { ownerAccess, archivedAccess, viewerAccess, editorAccess } from '../testing/capabilities';
 import { test, expect } from '@playwright/test';
 import { loginDemo, mockWorkspace } from './workspace';
 
@@ -10,6 +11,7 @@ const project = {
   color: '#112233',
   archived: false,
   role: 'OWNER',
+  capabilities: ownerAccess,
   total: 4,
   completed: 1,
 };
@@ -26,7 +28,11 @@ test('crea, comparte y archiva proyectos sin perder sus tareas', async ({ page }
       exists = true;
       return route.fulfill({ status: 201, json: { id: project.id } });
     }
-    return route.fulfill({ json: exists ? [{ ...project, archived }] : [] });
+    return route.fulfill({
+      json: exists
+        ? [{ ...project, archived, capabilities: archived ? archivedAccess : ownerAccess }]
+        : [],
+    });
   });
   await page.route('**/api/projects/p', (route) => {
     expect(route.request().method()).toBe('PUT');
@@ -101,7 +107,17 @@ test('en móvil acepta una invitación de lectura y muestra historial sin edici�
   });
   await page.route('**/api/projects', (route) =>
     route.fulfill({
-      json: accepted ? [{ ...project, ownerName: 'Luis', ownerId: '2', role: 'VIEWER' }] : [],
+      json: accepted
+        ? [
+            {
+              ...project,
+              ownerName: 'Luis',
+              ownerId: '2',
+              role: 'VIEWER',
+              capabilities: viewerAccess,
+            },
+          ]
+        : [],
     }),
   );
   await page.route('**/api/activity?*', (route) => {
@@ -172,7 +188,9 @@ test('en móvil cambia permisos, retira accesos y cancela invitaciones', async (
     route.fulfill({
       json: [
         { id: '1', name: 'Ana', role: 'OWNER' },
-        ...(member ? [{ id: '2', name: 'Laura', role }] : []),
+        ...(member
+          ? [{ id: '2', name: 'Laura', role, capabilities: { manage: true, leave: false } }]
+          : []),
       ],
     }),
   );
@@ -248,7 +266,13 @@ test('retirar el acceso durante una edición oculta los datos compartidos y cons
   const mine = 'Mi tarea personal';
   let canRead = true;
   await mockWorkspace(page, []);
-  const shared = { ...project, role: 'EDITOR', ownerId: '2', ownerName: 'Laura' };
+  const shared = {
+    ...project,
+    role: 'EDITOR',
+    capabilities: editorAccess,
+    ownerId: '2',
+    ownerName: 'Laura',
+  };
   await page.route('**/api/projects', (route) => route.fulfill({ json: canRead ? [shared] : [] }));
   const plan = { category: null, tags: [], dueDate: null, priority: 'NORMAL', recurrence: null };
   const personal = {

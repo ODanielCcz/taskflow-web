@@ -1,6 +1,7 @@
 import { labelCatalogProviders } from '@features/labels/catalog-providers';
 import { projectCatalogProviders } from '@features/projects/catalog-providers';
 import { reminderProviders } from '@features/reminders/providers';
+import { DeskFacade } from './state/desk-facade';
 import { TaskCatalog } from './state/task-catalog';
 import { TaskReader, TaskWriter, Subtasks, TaskSuggestions } from './application/tasks';
 import { TaskSearch } from './state/task-search';
@@ -14,6 +15,7 @@ export const taskProviders = [
   ...labelCatalogProviders,
   ...reminderProviders,
   TaskCatalog,
+  DeskFacade,
   TaskStore,
   TaskList,
   TaskSelection,

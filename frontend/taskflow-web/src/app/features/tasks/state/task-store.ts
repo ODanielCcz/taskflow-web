@@ -3,6 +3,7 @@ import { injectSessionCheck } from '@core/session';
 import { message, Ui } from '@core/ui';
 import { PermissionDenied } from '@core/permission-denied';
 import type { Project } from '@features/projects/domain/project';
+import { canEdit } from '../domain/assignment';
 import { Draft, Item, Priority, Task } from '../domain/task';
 import { Listing, TaskConflict, TaskWriter, Subtasks } from '../application/tasks';
 import { ListChange, TaskList } from './task-list';
@@ -59,7 +60,7 @@ export class TaskStore {
   readonly current = computed(() => {
     const detail = this.selection.preview();
     const row = this.rows().find((task) => task.id === this.selected());
-    return detail?.editable === false ? detail : (row ?? detail);
+    return detail && !canEdit(detail) ? detail : (row ?? detail);
   });
 
   dismissDateUndo() {
@@ -95,17 +96,15 @@ export class TaskStore {
 
   enforceAccess(projects: readonly Project[]) {
     if (!this.active()) return;
-    const roles = new Map(projects.map((project) => [project.id, project.role]));
-    const canWrite = (id?: string | null) => !id || (roles.has(id) && roles.get(id) !== 'VIEWER');
+    const access = new Map(projects.map((project) => [project.id, project.capabilities]));
+    const canWrite = (id?: string | null) => !id || access.get(id)?.editTasks === true;
     const selected = this.current();
-    if (selected?.projectId && !roles.has(selected.projectId))
+    if (selected?.projectId && !access.has(selected.projectId))
       this.clearUnavailable(selected.id, true);
-    else if (selected && selected.editable !== false && !canWrite(selected.projectId))
+    else if (selected && canEdit(selected) && !canWrite(selected.projectId))
       this.selection.readOnly();
-    if (this.search.results().some((task) => task.projectId && !roles.has(task.projectId))) {
-      this.search.cancel();
-    }
-    this.list.enforceAccess(roles);
+    this.search.enforceAccess(access);
+    this.list.enforceAccess(access);
     if (!canWrite(this.dateUndo()?.projectId)) this.dismissDateUndo();
     for (const item of this.undo.pending()) {
       if (!canWrite(item.projectId)) this.undo.dismiss(item.id);
@@ -193,7 +192,7 @@ export class TaskStore {
   }
 
   save(draft: Draft, original?: Task, reportError?: (text: string) => void) {
-    if (original?.editable === false) return Promise.resolve(false);
+    if (original && !canEdit(original)) return Promise.resolve(false);
     return this.run(
       original?.id,
       () => (original ? this.api.edit(original, draft) : this.creation.execute(draft)),
@@ -204,8 +203,7 @@ export class TaskStore {
 
   async reschedule(task: Task, destination: string) {
     const version = task.version;
-    if (!version || task.editable === false || task.dueDate === destination || !destination)
-      return false;
+    if (!version || !canEdit(task) || task.dueDate === destination || !destination) return false;
     return this.run(task.id, () => this.api.reschedule(task.id, destination, version), '', {
       refresh: () => {
         this.lastMove.set({
@@ -232,8 +230,7 @@ export class TaskStore {
   }
 
   async move(task: Task, priority: Priority) {
-    if (task.editable === false || task.priority === priority || this.busy() || !this.active())
-      return;
+    if (!canEdit(task) || task.priority === priority || this.busy() || !this.active()) return;
     const rollback = this.list.previewPriority(task, priority);
     const saved = await this.run(
       task.id,
@@ -247,7 +244,7 @@ export class TaskStore {
     const task =
       this.rows().find((row) => row.id === id) ??
       (this.selected() === id ? this.current() : undefined);
-    if (task?.editable === false) return;
+    if (task && !canEdit(task)) return;
     const feedback = {
       complete: task?.recurrence ? 'Tarea completada. Serie actualizada.' : 'Tarea completada',
       trash: task ? '' : 'En la papelera',
@@ -271,6 +268,8 @@ export class TaskStore {
     return this.updateSubtasks(id, () => this.subtasks.remove(id, itemId));
   }
   private updateSubtasks(id: string, action: () => Promise<unknown>) {
+    const current = this.current();
+    if (current?.id === id && !canEdit(current)) return Promise.resolve(false);
     return this.run(id, action, 'Subtareas actualizadas', {
       refresh: async () => {
         if (this.selected() === id) await this.select(id);

@@ -1,3 +1,5 @@
+import { ProgressBar } from '@shared/ui/atoms/progress-bar';
+import { canEdit } from '../../domain/assignment';
 import { RouterLink } from '@angular/router';
 import { Label } from '@features/labels/domain/label';
 import { Project } from '@features/projects/domain/project';
@@ -10,7 +12,7 @@ import { Item, Task } from '../../domain/task';
 
 @Component({
   selector: 'app-detail',
-  imports: [LoadingState, LucideBriefcase, RouterLink, TaskLabels],
+  imports: [ProgressBar, LoadingState, LucideBriefcase, RouterLink, TaskLabels],
   template: ` @let t = task();
     <section class="stack">
       <h2 id="task-panel-title" tabindex="-1">{{ t.title }}</h2>
@@ -24,7 +26,7 @@ import { Item, Task } from '../../domain/task';
         @if (t.recurrence) {
           <span class="badge">{{ rules[t.recurrence] }}</span>
         }
-        @if (t.editable === false) {
+        @if (!canEdit(t)) {
           <span class="badge">Solo lectura</span>
         }
         <app-task-labels [tags]="t.tags" [project]="project()" [labels]="labels()" />
@@ -45,11 +47,11 @@ import { Item, Task } from '../../domain/task';
               class="check shrink-0"
               [attr.data-subtask-id]="i.id"
               [checked]="i.done"
-              [disabled]="busy() || t.editable === false"
+              [disabled]="busy() || !canEdit(t)"
               (click)="$event.preventDefault(); check.emit(i)"
             />{{ i.title }}</label
           >
-          @if (t.editable !== false) {
+          @if (canEdit(t)) {
             <button
               class="icon min-h-11"
               [attr.aria-label]="'Eliminar ' + i.title"
@@ -63,17 +65,16 @@ import { Item, Task } from '../../domain/task';
       }
       @if (items().length) {
         <div class="flex items-center gap-4">
-          <progress
-            aria-label="Avance"
-            [attr.aria-valuetext]="done() + ' de ' + items().length + ' subtareas completadas'"
-            class="flex-1 accent-mint"
+          <app-progress-bar
+            label="Avance"
+            [description]="done() + ' de ' + items().length + ' subtareas completadas'"
+            class="flex-1"
             [value]="done()"
-            [max]="items().length"
-          ></progress
-          >{{ done() }}/{{ items().length }}
+            [total]="items().length"
+          />{{ done() }}/{{ items().length }}
         </div>
       }
-      @if (t.editable !== false) {
+      @if (canEdit(t)) {
         <form class="flex gap-2" (submit)="$event.preventDefault(); add.emit(draftTitle())">
           <input
             class="field min-w-0"
@@ -90,6 +91,7 @@ import { Item, Task } from '../../domain/task';
     </section>`,
 })
 export class Detail {
+  protected readonly canEdit = canEdit;
   readonly project = input<Project>();
   readonly labels = input<readonly Label[]>([]);
   protected readonly rules = { DAILY: 'Cada día', WEEKLY: 'Cada semana', MONTHLY: 'Cada mes' };
