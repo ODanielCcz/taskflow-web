@@ -1,13 +1,7 @@
 server:
   address: 0.0.0.0
   forward-headers-strategy: framework
-management:
-  server.port: 9091
-  endpoint.health.probes.add-additional-paths: true
-  # The service cannot read or write its own state while PostgreSQL is unavailable.
-  endpoint.health.group.readiness.include: readinessState,db
+spring.config.import: classpath:taskflow-production.yaml
 springdoc:
   api-docs.enabled: false
   swagger-ui.enabled: false
-logging:
-  structured.format.console: ecs

@@ -292,24 +292,30 @@ class FeaturesTest {
     }
 
     @Test
-    fun `browser rotates HttpOnly cookie and rejects cross site or revoked sessions`() {
+    fun `browser rotates HttpOnly cookie only for the current origin and rejects revoked sessions`() {
         register()
-        fun web(action: String, cookie: String = "", site: String = "same-origin"): HttpResponse<String> {
+        fun web(action: String, cookie: String = "", site: String? = "same-origin"): HttpResponse<String> {
             val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/auth/$action"))
                 .header("X-TaskFlow-Web", "1").header("Content-Type", "application/json")
-                .header("Sec-Fetch-Site", site)
+            if (site != null) req.header("Sec-Fetch-Site", site)
             if (cookie.isNotEmpty()) req.header("Cookie", cookie)
             val body = if (action == "login") """{"email":"$email","password":"$password"}""" else "{}"
             return client.send(req.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString())
         }
-        val login = web("login")
+        // Older clients without Fetch Metadata must still send the explicit web header.
+        val login = web("login", site = null)
         assertEquals(200, login.statusCode())
         assertFalse(login.body().contains("refreshToken"))
         val header = login.headers().firstValue("Set-Cookie").orElseThrow()
         for (flag in listOf("HttpOnly", "Secure", "SameSite=Strict", "Path=/")) assertTrue(header.contains(flag))
         val old = header.substringBefore(";")
-        assertEquals(403, web("refresh", old, "cross-site").statusCode())
+        for (site in listOf("cross-site", "same-site", "none")) {
+            val rejected = web("refresh", old, site)
+            assertEquals(403, rejected.statusCode())
+            assertTrue(rejected.headers().firstValue("Cache-Control").orElse("").contains("no-store"))
+            assertFalse(rejected.headers().firstValue("Set-Cookie").isPresent)
+        }
         val rotated = web("refresh", old)
         assertEquals(200, rotated.statusCode())
         val next = rotated.headers().firstValue("Set-Cookie").orElseThrow().substringBefore(";")

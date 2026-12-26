@@ -1,0 +1,21 @@
+# Shared by the two production profiles. Both services accept JSON, not file uploads.
+spring:
+  servlet.multipart.enabled: false
+  web.error:
+    include-binding-errors: never
+    include-exception: false
+    include-message: never
+    include-path: never
+    include-stacktrace: never
+
+management:
+  server.port: 9091
+  endpoint.health:
+    show-components: never
+    show-details: never
+    probes.add-additional-paths: true
+    # Readiness needs PostgreSQL, but the public response only reports the status.
+    group.readiness.include: readinessState,db
+
+logging:
+  structured.format.console: ecs
