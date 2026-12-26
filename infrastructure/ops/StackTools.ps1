@@ -17,6 +17,8 @@ function Invoke-StackCommand {
     $start.WorkingDirectory = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = [bool]$InputFile
+    # SQL and k6 read UTF-8 from stdin, independently of the Windows console code page.
+    if ($InputFile) { $start.StandardInputEncoding = [Text.UTF8Encoding]::new($false) }
     $start.RedirectStandardOutput = $Capture.IsPresent
     foreach ($name in @($start.Environment.Keys)) {
         if ($name -match '^(TASKFLOW_|SPRING_|COMPOSE_|SMTP_|GRAFANA_|STACK_|BENCH_|MAIL_PORT$|TLS_DIR$|HTTPS_BIND$)') {

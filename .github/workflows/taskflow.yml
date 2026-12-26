@@ -46,8 +46,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Comprobar el entorno, los certificados y las rutas de Windows
-        run: node --test infrastructure/dev/environment.test.mjs infrastructure/ops/internal-tls.test.mjs infrastructure/ops/release-lab.test.mjs
+      - name: Comprobar entorno, certificados, rutas y entrada UTF-8 de Windows
+        run: >-
+          node --test infrastructure/dev/environment.test.mjs infrastructure/ops/internal-tls.test.mjs
+          infrastructure/ops/release-lab.test.mjs infrastructure/ops/stack-tools.test.mjs
       - name: Compilar los adaptadores y verificar la arquitectura sin Docker
         working-directory: backend
         shell: pwsh
