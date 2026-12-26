@@ -129,6 +129,14 @@ for (const { theme, width, height } of [
       await expect(page.getByRole('menuitem', { name: 'Mi cuenta' })).toBeVisible();
       await checkScreen(page, 'Perfil');
       await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Acciones de Ensayar el teclado' }).press('Enter');
+      if (width > 390) {
+        await page.getByRole('menuitem', { name: 'Prioridad' }).press('ArrowRight');
+      }
+      await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeChecked();
+      await checkScreen(page, 'Prioridades de la tarea');
+      if (width > 390) await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
       await page.keyboard.press('Control+k');
       const search = page.getByRole('combobox', { name: 'Buscar comandos' });
       await expect(search).toBeFocused();

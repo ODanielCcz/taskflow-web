@@ -365,6 +365,65 @@ test('las subtareas, la papelera y deshacer dejan el foco en una acción disponi
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
+test('el menú contextual cambia de submenú y permite deshacer una fecha rápida', async ({
+  page,
+}) => {
+  await page.setViewportSize(desktop);
+  await page.clock.install({ time: new Date(2028, 1, 28, 12) });
+  await workspace(page);
+  const item = (name: string) => page.getByRole('menuitem', { name });
+  const changes: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/1/due-date')) changes.push(request.postDataJSON());
+  });
+  await button(page, taskTitle).click({ button: 'right' });
+  for (let visit = 0; visit < 2; visit++) {
+    await item('Prioridad').hover();
+    await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeChecked();
+    await item('Cambiar fecha').hover();
+    await expect(item('Mañana')).toBeVisible();
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  }
+  await expect(item('Hoy')).toBeDisabled();
+  await item('Mañana').click();
+  const undo = button(page, 'Deshacer cambio de fecha');
+  await expect(undo).toBeFocused();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await undo.press('Enter');
+  await expect(button(page, taskTitle)).toBeFocused();
+  expect(changes).toEqual([
+    { dueDate: '2028-02-29', expectedVersion: 1 },
+    { dueDate: '2028-02-28', expectedVersion: 2 },
+  ]);
+});
+
+test.describe('menú táctil de tareas', () => {
+  test.use({ hasTouch: true, viewport: mobile });
+
+  test('muestra fechas y prioridades sin superponer paneles ni recortar acciones', async ({
+    page,
+  }) => {
+    await workspace(page);
+    await button(page, 'Acciones de ' + taskTitle).tap();
+    const panel = page.getByRole('menu');
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    const metrics = await panel.evaluate((el) => ({
+      overflow: el.scrollHeight - el.clientHeight,
+      minHeight: Math.min(
+        ...Array.from(el.querySelectorAll('button'), (item) => item.clientHeight),
+      ),
+    }));
+    expect(metrics.overflow).toBeLessThanOrEqual(1);
+    expect(metrics.minHeight).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeChecked();
+    await page.getByRole('menuitem', { name: 'En una semana' }).tap();
+    await expect(panel).toHaveCount(0);
+    await expect(button(page, 'Deshacer cambio de fecha')).toBeVisible();
+    await fits(page);
+  });
+});
+
 test('el tablero permite cambiar de columna sin arrastrar y reencontrar la tarea', async ({
   page,
 }) => {

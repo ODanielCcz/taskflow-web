@@ -84,6 +84,46 @@ test('calendario, deshacer, recordatorio y repetición semanal · API real', asy
   expect(errors).toEqual([]);
 });
 
+test('deshacer una fecha rápida conserva la prioridad elegida en el submenú · API real', async ({
+  page,
+  account,
+  request,
+}) => {
+  const title = 'Preparar la retrospectiva';
+  const { headers } = account;
+  const created = await request.post('/api/tasks', { headers, data: { title } });
+  expect(created.status()).toBe(201);
+  const read = async () => {
+    const response = await request.get('/api/tasks/page', { headers });
+    expect(response.status()).toBe(200);
+    return (await response.json()).items[0];
+  };
+  const initial = await read();
+  expect(initial).toMatchObject({ title, priority: 'NORMAL', dueDate: null });
+
+  await account.signIn(page);
+  const actions = page.getByRole('button', { name: 'Acciones de ' + title });
+  await actions.click();
+  await page.getByRole('menuitem', { name: /^Prioridad/ }).hover();
+  await page.getByRole('menuitemradio', { name: 'Alta' }).click();
+  await expect.poll(read).toMatchObject({ priority: 'HIGH', version: initial.version + 1 });
+
+  await actions.press('Enter');
+  await page.getByRole('menuitem', { name: /^Cambiar fecha/ }).press('ArrowRight');
+  await page.getByRole('menuitem', { name: /^Mañana/ }).press('Enter');
+  const undo = page.getByRole('button', { name: 'Deshacer cambio de fecha' });
+  await expect(undo).toBeFocused();
+  expect(await read()).toMatchObject({
+    priority: 'HIGH',
+    version: initial.version + 2,
+    dueDate: expect.any(String),
+  });
+  await undo.press('Enter');
+  await expect
+    .poll(read)
+    .toMatchObject({ priority: 'HIGH', version: initial.version + 3, dueDate: null });
+});
+
 test('las preferencias de cuenta se respetan en un segundo navegador · API real', async ({
   account,
   page,

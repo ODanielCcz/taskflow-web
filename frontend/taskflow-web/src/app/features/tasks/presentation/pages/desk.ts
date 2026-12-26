@@ -274,6 +274,9 @@ export class Desk {
       case 'priority':
         void this.focus.after(this.store.move(task, action.level), task.id);
         break;
+      case 'reschedule':
+        void this.focus.after(this.store.reschedule(task, action.date), task.id, 'date');
+        break;
       case 'complete':
       case 'trash':
         void this.focus.after(

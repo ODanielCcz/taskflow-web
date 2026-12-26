@@ -1,0 +1,102 @@
+<!-- Keep the options inside their own CDK menu for its keyboard focus manager. -->
+<ng-container [ngTemplateOutlet]="panel" />
+<ng-template #panel let-section="section">
+  @let current = task();
+  @let editable = canEdit(current);
+  @let inline = !section && compact().matches;
+  <section [attr.aria-label]="section ? 'Opciones de ' + section.label : 'Menú de la tarea'">
+    <div
+      cdkMenu
+      appSubmenuAim
+      class="action-menu"
+      [class.action-submenu]="!!section"
+      [class.inline-choices]="inline"
+      [attr.aria-label]="section?.label ?? 'Acciones de ' + current.title"
+    >
+      @if (!section) {
+        @if (!selected() || !editable) {
+          <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'open' })">
+            <svg lucidePanelRightOpen></svg>Ver detalles
+          </button>
+        }
+        @if (editable) {
+          <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'edit' })">
+            <svg lucidePencil></svg>Editar tarea
+          </button>
+          @if (current.status === 'PENDING') {
+            <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'complete' })">
+              <svg lucideCheck></svg>Completar tarea
+            </button>
+          }
+          @if (!inline) {
+            @if (current.version) {
+              <button
+                cdkMenuItem
+                [cdkMenuTriggerFor]="panel"
+                [cdkMenuTriggerData]="{ section: dateMenu }"
+                cdkMenuTriggerTransformOriginOn=".action-submenu"
+              >
+                <svg lucideCalendarDays></svg>{{ dateMenu.label }}
+                <small class="ml-auto">{{ shortDate(current.dueDate) }}</small>
+                <svg lucideChevronRight></svg>
+              </button>
+            }
+            <button
+              cdkMenuItem
+              [cdkMenuTriggerFor]="panel"
+              [cdkMenuTriggerData]="{ section: priorityMenu }"
+              cdkMenuTriggerTransformOriginOn=".action-submenu"
+            >
+              <svg lucideFlag [class.text-danger]="current.priority === 'HIGH'"></svg
+              >{{ priorityMenu.label }}
+              <small class="ml-auto">{{ labels[current.priority] }}</small>
+              <svg lucideChevronRight></svg>
+            </button>
+          }
+        }
+      }
+      @if (editable && current.version && (inline || section === dateMenu)) {
+        @if (inline) {
+          <hr />
+          <span class="px-3 py-1 text-xs font-medium text-muted">{{ dateMenu.label }}</span>
+        }
+        @for (option of dates(); track option.date) {
+          <button
+            cdkMenuItem
+            [cdkMenuItemDisabled]="option.date === current.dueDate"
+            (cdkMenuItemTriggered)="action.emit({ kind: 'reschedule', date: option.date })"
+          >
+            {{ option.label }} <small class="ml-auto">{{ shortDate(option.date) }}</small>
+            @if (option.date === current.dueDate) {
+              <svg lucideCheck></svg>
+            }
+          </button>
+        }
+      }
+      @if (editable && (inline || section === priorityMenu)) {
+        @if (inline) {
+          <hr />
+          <span class="px-3 py-1 text-xs font-medium text-muted">{{ priorityMenu.label }}</span>
+        }
+        @for (level of levels; track level) {
+          <button
+            cdkMenuItemRadio
+            [cdkMenuItemChecked]="current.priority === level"
+            (cdkMenuItemTriggered)="action.emit({ kind: 'priority', level })"
+          >
+            <svg lucideFlag [class.text-danger]="level === 'HIGH'"></svg>{{ labels[level] }}
+            @if (current.priority === level) {
+              <svg class="ml-auto" lucideCheck></svg>
+            }
+          </button>
+        }
+      }
+      @if (!section && editable) {
+        <hr />
+        <button cdkMenuItem class="danger" (cdkMenuItemTriggered)="action.emit({ kind: 'trash' })">
+          <svg lucideTrash2></svg>Mover a la papelera
+        </button>
+      }
+    </div>
+  </section>
+</ng-template>

@@ -1,71 +1,65 @@
-import { canEdit } from '../../domain/assignment';
-import { levels, priorities } from '../priorities';
-import { Component, input, output } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { CdkMenuModule } from '@angular/cdk/menu';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
+  LucideCalendarDays,
   LucideCheck,
+  LucideChevronRight,
   LucideFlag,
   LucidePanelRightOpen,
   LucidePencil,
   LucideTrash2,
 } from '@lucide/angular';
+import { daysFrom, shortDate } from '@shared/calendar';
+import { LocalCalendar } from '@shared/local-calendar';
+import { SubmenuAim } from '@shared/ui/atoms/submenu-aim';
+import { canEdit } from '../../domain/assignment';
 import { Priority, Task } from '../../domain/task';
+import { levels, priorities } from '../priorities';
 
 export type TaskAction =
-  { kind: 'open' | 'edit' | 'complete' | 'trash' } | { kind: 'priority'; level: Priority };
+  | { kind: 'open' | 'edit' | 'complete' | 'trash' }
+  | { kind: 'priority'; level: Priority }
+  | { kind: 'reschedule'; date: string };
+
 @Component({
   selector: 'app-task-menu',
   imports: [
     CdkMenuModule,
+    NgTemplateOutlet,
+    SubmenuAim,
+    LucideCalendarDays,
     LucideCheck,
+    LucideChevronRight,
     LucidePencil,
     LucideTrash2,
     LucideFlag,
     LucidePanelRightOpen,
   ],
-  template: `
-    <div cdkMenu class="action-menu" [attr.aria-label]="'Acciones de ' + task().title">
-      @if (!selected() || !canEdit(task())) {
-        <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'open' })">
-          <svg lucidePanelRightOpen></svg>Ver detalles
-        </button>
-      }
-      @if (canEdit(task())) {
-        <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'edit' })">
-          <svg lucidePencil></svg>Editar tarea
-        </button>
-        @if (task().status === 'PENDING') {
-          <button cdkMenuItem (cdkMenuItemTriggered)="action.emit({ kind: 'complete' })">
-            <svg lucideCheck></svg>Completar tarea
-          </button>
-        }
-        <hr />
-        <span class="px-3 py-1 text-xs font-medium text-muted">Prioridad</span>
-        @for (level of priorities; track level) {
-          <button
-            cdkMenuItemRadio
-            [cdkMenuItemChecked]="task().priority === level"
-            (cdkMenuItemTriggered)="action.emit({ kind: 'priority', level })"
-          >
-            <svg lucideFlag [class.text-danger]="level === 'HIGH'"></svg>{{ labels[level] }}
-            @if (task().priority === level) {
-              <svg class="ml-auto" lucideCheck></svg>
-            }
-          </button>
-        }
-        <hr />
-        <button cdkMenuItem class="danger" (cdkMenuItemTriggered)="action.emit({ kind: 'trash' })">
-          <svg lucideTrash2></svg>Mover a la papelera
-        </button>
-      }
-    </div>
-  `,
+  templateUrl: './task-menu.html',
 })
 export class TaskMenu {
+  readonly task = input.required<Task>();
+  readonly selected = input(false);
+  readonly action = output<TaskAction>();
+
   protected readonly canEdit = canEdit;
-  task = input.required<Task>();
-  selected = input(false);
-  labels = priorities;
-  priorities = levels;
-  action = output<TaskAction>();
+  protected readonly labels = priorities;
+  protected readonly levels = levels;
+  protected readonly dateMenu = { label: 'Cambiar fecha' };
+  protected readonly priorityMenu = { label: 'Prioridad' };
+  protected readonly shortDate = shortDate;
+  protected readonly compact = toSignal(
+    inject(BreakpointObserver).observe('(max-width: 639px), (hover: none), (pointer: coarse)'),
+    { requireSync: true },
+  );
+
+  private readonly today = inject(LocalCalendar).today;
+  protected readonly dates = computed(() => [
+    { label: 'Hoy', date: this.today() },
+    { label: 'Mañana', date: daysFrom(this.today(), 1) },
+    { label: 'En una semana', date: daysFrom(this.today(), 7) },
+  ]);
 }

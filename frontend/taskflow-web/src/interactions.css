@@ -20,6 +20,19 @@
   margin: 4px 6px;
 }
 
+.action-menu.action-submenu {
+  min-width: 168px;
+  margin: 0 10px;
+}
+
+.action-menu.inline-choices {
+  gap: 1px;
+}
+
+.action-menu.inline-choices hr {
+  margin-block: 2px;
+}
+
 .action-menu :is(button, a) {
   display: flex;
   align-items: center;
@@ -42,7 +55,14 @@
   color: var(--color-muted);
 }
 
-.action-menu :is(button, a):is(:hover, :focus, [aria-expanded='true']),
+.action-menu [aria-disabled='true'] {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.action-menu :is(button, a):is(:focus-visible, [aria-expanded='true']),
+.action-menu:where(:not(:has([aria-expanded='true'])))
+  :is(button, a):where(:not([aria-disabled='true'])):hover,
 .profile:hover,
 .profile[aria-expanded='true'],
 .frame .more[aria-expanded='true'] {
@@ -59,7 +79,8 @@
   color: var(--color-danger);
 }
 
-.action-menu .danger:is(:focus, :hover) {
+.action-menu .danger:focus-visible,
+.action-menu:where(:not(:has([aria-expanded='true']))) .danger:hover {
   color: var(--color-danger);
   background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
@@ -190,6 +211,10 @@
     animation: tf-fade 110ms ease-out;
   }
 
+  .action-menu.action-submenu {
+    animation: tf-submenu 145ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
   app-shell aside {
     animation: tf-fade 180ms ease-out;
   }
@@ -206,5 +231,12 @@
 @keyframes tf-fade {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes tf-submenu {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
   }
 }

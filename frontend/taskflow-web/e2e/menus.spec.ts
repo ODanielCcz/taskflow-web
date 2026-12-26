@@ -1,5 +1,74 @@
-import { deskDefaults, loginDemo } from './workspace';
+import { deskDefaults, loginDemo, mockWorkspace } from './workspace';
 import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.routeWebSocket('**/api/live', (ws) => ws.onMessage(() => ws.send('ready')));
+});
+
+test('el cruce diagonal hacia Prioridad conserva el submenú y detenerse en otra acción lo cierra', async ({
+  page,
+}) => {
+  const start = new Date(2028, 1, 27, 12);
+  await page.clock.install({ time: start });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockWorkspace(page, ['Revisar el plan']);
+  await loginDemo(page);
+  await page.getByRole('button', { name: 'Acciones de Revisar el plan' }).click();
+  const priority = page.getByRole('menuitem', { name: /^Prioridad Normal$/ });
+  const sibling = page.getByRole('menuitem', { name: 'Mover a la papelera' });
+  const low = page.getByRole('menuitemradio', { name: 'Baja' });
+  await expect(priority).toBeVisible();
+  await priority.hover();
+  await expect(low).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeChecked();
+  const row = await sibling.boundingBox();
+  const target = await low.boundingBox();
+  if (!row || !target) throw Error('Se esperaban las dos columnas del menú');
+  const left = target.x < row.x;
+  expect(left ? target.x + target.width : row.x + row.width).toBeLessThanOrEqual(
+    left ? row.x : target.x,
+  );
+
+  await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+  const crossCorner = (inset = 10) =>
+    page.mouse.move(left ? row.x + inset : row.x + row.width - inset, row.y + 4);
+  await crossCorner();
+  await page.clock.runFor(100);
+  await crossCorner(5);
+  await page.clock.runFor(100);
+  await expect(low).toBeVisible();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
+  await page.clock.runFor(250);
+  await expect(low).toBeVisible();
+  await crossCorner();
+  await page.clock.runFor(160);
+  await expect(low).toHaveCount(0);
+  await expect(sibling).toBeVisible();
+});
+
+test('las flechas navegan por las prioridades y Escape devuelve el foco por nivel', async ({
+  page,
+}) => {
+  await mockWorkspace(page, ['Revisar el plan']);
+  await loginDemo(page);
+  const trigger = page.getByRole('button', { name: 'Acciones de Revisar el plan' });
+  const priority = page.getByRole('menuitem', { name: /^Prioridad Normal$/ });
+  await trigger.press('Enter');
+  await expect(priority).toHaveAttribute('aria-haspopup', 'menu');
+  await priority.press('ArrowRight');
+  await expect(page.getByRole('menuitemradio', { name: 'Alta' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(priority).toBeFocused();
+  await priority.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(priority).toBeFocused();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
 test('acciones de tareas y cuenta con teclado, ratón y pantalla estrecha', async ({ page: p }) => {
   const date = (d: number) => new Date(Date.now() + d * 86400000).toLocaleDateString('sv-SE');
   const tasks = [
