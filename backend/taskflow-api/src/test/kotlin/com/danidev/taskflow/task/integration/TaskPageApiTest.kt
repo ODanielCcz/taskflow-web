@@ -144,6 +144,9 @@ class TaskPageApiTest {
         val first = guest.page("size=2")
         first.expect(top, own, more = true)
         assertEquals(listOf(false, true), first.path("items").toList().map { it.path("editable").asBoolean() })
+        val permissions = first.path("items").toList().map { it.path("capabilities") }
+        assertEquals(listOf(false, true), permissions.map { it.path("edit").asBoolean() })
+        assertEquals(listOf(false, true), permissions.map { it.path("reassign").asBoolean() })
         assertEquals(first.path("items")[0], guest.call("tasks/$top/plan").path("task"))
         val cursor = first.path("nextCursor").asString()
         guest.page("size=2", cursor).expect(bottom, last)

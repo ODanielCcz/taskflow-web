@@ -12,7 +12,7 @@ import java.util.UUID
 class JdbcProjects(private val db: JdbcTemplate) : ProjectRepository {
     override fun list(actor: UUID) = db.query(
         """SELECT p.id, p.owner_id, u.name AS owner_name, p.name, p.color, p.icon, p.archived,
-                  coalesce(m.role,'OWNER') AS role, count(t.id) AS total,
+                  CASE WHEN p.owner_id=? THEN 'OWNER' ELSE m.role END AS role, count(t.id) AS total,
                   count(t.id) FILTER (WHERE t.status='COMPLETED') AS completed
            FROM projects p
            JOIN users u ON u.id=p.owner_id
@@ -34,7 +34,7 @@ class JdbcProjects(private val db: JdbcTemplate) : ProjectRepository {
                 total = row.getLong("total"),
                 completed = row.getLong("completed"),
             )
-        }, actor, actor,
+        }, actor, actor, actor,
     )
 
     override fun create(owner: UUID, fields: ProjectFields): UUID {

@@ -225,6 +225,18 @@ class ArchitectureTest {
     }
 
     @Test
+    fun `generated mappers stay in adapters and the policy stays independent`() {
+        noClasses().that().resideOutsideOfPackage("..adapter..")
+            .should().dependOnClassesThat().resideInAPackage("org.mapstruct..").check(production)
+        classes().that().haveSimpleNameEndingWith("MapperImpl")
+            .should().resideInAPackage("..adapter..").check(production)
+        noClasses().that().resideInAPackage("..adapter.output.persistence..")
+            .should().dependOnClassesThat().haveSimpleName("TaskAccessDenied").check(production)
+        noClasses().that().resideInAPackage("..adapter.output.persistence..")
+            .should().dependOnClassesThat().haveSimpleName("ProjectClosed").check(production)
+    }
+
+    @Test
     fun `persistence uses JDBC without an ORM`() {
         noClasses().should().dependOnClassesThat().resideInAnyPackage(
             "jakarta.persistence..", "org.hibernate..", "org.springframework.data.jpa..", "org.springframework.orm.jpa.."

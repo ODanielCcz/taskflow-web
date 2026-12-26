@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.integration
 
+import com.danidev.taskflow.task.application.TaskCapabilities
 import com.danidev.taskflow.task.application.command.CreateTaskCommand
 import com.danidev.taskflow.task.application.exception.TaskNotFoundException
 import com.danidev.taskflow.task.application.port.input.CreateTaskUseCase
@@ -45,6 +46,7 @@ class FindTaskByIdIntegrationTest {
             description = command.description,
             status = TaskStatus.PENDING,
             createdAt = createdAt,
+            capabilities = TaskCapabilities(edit = true, reassign = true),
         )
         assertEquals(expected, result)
     }

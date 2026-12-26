@@ -68,7 +68,7 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
         position?.let(::resume)
         val order = order()
         val where = conditions()
-        val own = """SELECT id, created_at, due_date, true AS editable FROM tasks t
+        val own = """SELECT id, created_at, due_date, 'OWNER' AS access_role FROM tasks t
                      WHERE owner_id=:actor$where ORDER BY $order LIMIT :cap"""
         // Each project contributes at most the number of rows needed for the merged page.
         // Excluding the owner also protects against a redundant membership.
@@ -77,7 +77,7 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
             UNION ALL
             SELECT shared.* FROM project_members m
             CROSS JOIN LATERAL (
-                SELECT id, created_at, due_date, m.role='EDITOR' AS editable FROM tasks t
+                SELECT id, created_at, due_date, m.role AS access_role FROM tasks t
                 WHERE t.project_id=m.project_id AND t.owner_id<>:actor$where
                 ORDER BY $order LIMIT :cap
             ) shared
@@ -89,7 +89,7 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
                 SELECT * FROM ($candidates) candidates ORDER BY $order LIMIT :limit OFFSET :offset
             )
             SELECT t.id, t.title, t.description, t.status, t.priority, t.category, t.due_date,
-                   t.tags, t.project_id, t.recurrence, t.recurrence_anchor, t.owner_id, t.version, t.created_at, page.editable
+                   t.tags, t.project_id, t.recurrence, t.recurrence_anchor, t.owner_id, t.version, t.created_at, page.access_role
             FROM page JOIN tasks t ON t.id=page.id
             ORDER BY ${order("t.")}
         """

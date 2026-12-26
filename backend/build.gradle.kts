@@ -3,6 +3,7 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 plugins {
+    kotlin("kapt") version "2.4.21" apply false
     kotlin("jvm") version "2.4.21" apply false
     kotlin("plugin.spring") version "2.4.21" apply false
     id("org.springframework.boot") version "4.2.1" apply false

@@ -1,13 +1,15 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
+import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.application.TaskSummary
-import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.Priority
+import com.danidev.taskflow.task.domain.ProjectRole
 import com.danidev.taskflow.task.domain.Recurrence
-import java.util.UUID
+import com.danidev.taskflow.task.domain.TaskStatus
 import java.sql.ResultSet
 import java.time.LocalDate
+import java.util.UUID
 
 internal fun ResultSet.readPlan() = Plan(
     priority = Priority.valueOf(getString("priority")),
@@ -28,18 +30,15 @@ private fun ResultSet.readTags(): Set<String> {
 }
 
 internal fun ResultSet.summary(plan: Plan = readPlan()): TaskSummary {
-    return TaskSummary(
+    return TaskProjectionMapper.instance.summary(
         id = getObject("id", UUID::class.java),
         title = getString("title"),
         description = getString("description"),
         status = TaskStatus.valueOf(getString("status")),
-        priority = plan.priority,
-        category = plan.category,
-        dueDate = plan.dueDate,
-        tags = plan.tags,
-        projectId = plan.projectId,
-        recurrence = plan.recurrence,
+        plan = plan,
         version = getLong("version"),
-        editable = getBoolean("editable"),
+        capabilities = taskCapabilities(),
     )
 }
+
+internal fun ResultSet.taskCapabilities() = TaskPermissions.task(ProjectRole.valueOf(getString("access_role")))

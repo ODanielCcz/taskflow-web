@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.infrastructure.adapter.input.rest
 
+import com.danidev.taskflow.task.application.TaskCapabilities
 import com.danidev.taskflow.task.application.command.ChangeTaskDescriptionCommand
 import com.danidev.taskflow.task.application.command.CompleteTaskCommand
 import com.danidev.taskflow.task.application.command.CreateTaskCommand
@@ -14,7 +15,6 @@ import com.danidev.taskflow.task.application.port.input.ListTasksUseCase
 import com.danidev.taskflow.task.application.port.input.RenameTaskUseCase
 import com.danidev.taskflow.task.application.query.FindTaskByIdQuery
 import com.danidev.taskflow.task.application.query.ListTasksQuery
-import com.danidev.taskflow.task.application.result.TaskResult
 import com.danidev.taskflow.task.domain.Plan
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.fasterxml.jackson.annotation.JsonProperty
@@ -76,32 +76,14 @@ data class TaskResponse(
     val status: TaskStatus,
     val createdAt: Instant,
     val version: Long,
+    val capabilities: TaskCapabilities,
     val plan: Plan,
 )
-
-// --------------------------------------------------
-// MAPPER
-// --------------------------------------------------
-
-private fun TaskResult.response(): TaskResponse {
-    return TaskResponse(
-        id = id,
-        title = title,
-        description = description,
-        status = status,
-        createdAt = createdAt,
-        version = version,
-        plan = plan,
-    )
-}
-
-// --------------------------------------------------
-// CONTROLLER
-// --------------------------------------------------
 
 @RestController
 @RequestMapping("/api/tasks")
 class TaskController(
+    private val mapper: TaskResponseMapper,
     private val create: CreateTaskUseCase,
     private val find: FindTaskByIdUseCase,
     private val list: ListTasksUseCase,
@@ -168,7 +150,7 @@ class TaskController(
         )
 
         return list.execute(query)
-            .map { it.response() }
+            .map(mapper::response)
     }
 
     // Buscar una tarea por identificador
@@ -182,8 +164,7 @@ class TaskController(
             id = id,
         )
 
-        return find.execute(query)
-            .response()
+        return mapper.response(find.execute(query))
     }
 
     // Renombrar una tarea

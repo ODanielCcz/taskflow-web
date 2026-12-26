@@ -22,9 +22,7 @@ class JdbcPlanning(private val db: JdbcTemplate) : PlanningRepository {
         val (plan, task) = db.query(
             """SELECT id, title, description, status, version, priority, due_date, category,
                       tags, project_id, recurrence,
-                      (owner_id=? OR EXISTS (
-                          SELECT FROM project_members m WHERE m.project_id=t.project_id AND m.user_id=? AND m.role='EDITOR'
-                      )) AS editable
+                      $ACCESS_ROLE
                FROM tasks t WHERE id=? AND $VISIBLE AND deleted_at IS NULL""",
             { row, _ -> row.readPlan().let { it to row.summary(it) } }, owner, owner, id, owner, owner,
         ).singleOrNull() ?: throw TaskNotFoundException(id)

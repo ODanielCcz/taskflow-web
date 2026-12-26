@@ -91,7 +91,7 @@ class PostgresTaskTest {
                     error("rollback")
                 }
             }
-            assertEquals(task.title, repository.findById(task.id, ownerId)?.title)
+            assertEquals(task.title, repository.readById(task.id, ownerId)?.title)
         } finally { repository.deleteById(task.id, ownerId) }
     }
 
@@ -116,7 +116,7 @@ class PostgresTaskTest {
             release.countDown()
             first.get(10, TimeUnit.SECONDS)
             second.get(10, TimeUnit.SECONDS)
-            val result = requireNotNull(repository.findById(task.id, ownerId))
+            val result = requireNotNull(repository.readById(task.id, ownerId))
             assertEquals("Updated", result.title)
             assertEquals(TaskStatus.COMPLETED, result.status)
         } finally {
@@ -142,8 +142,8 @@ class PostgresTaskTest {
             assertThrows<org.springframework.dao.DataIntegrityViolationException> {
                 repository.save(createTask(id = task.id, ownerId = other))
             }
-            assertNull(repository.findById(task.id, other))
-            assertEquals("My change", repository.findById(task.id, ownerId)?.title)
+            assertNull(repository.readById(task.id, other))
+            assertEquals("My change", repository.readById(task.id, ownerId)?.title)
         } finally {
             repository.deleteById(task.id, ownerId)
         }
@@ -156,7 +156,7 @@ class PostgresTaskTest {
         val plan = Plan(Priority.HIGH, LocalDate.of(2028, 2, 29), "Diseño", setOf("a\\b", "a\"b", "{x}", "NULL", "🎨"))
         task.changePlan(plan)
         repository.save(task)
-        val persisted = requireNotNull(repository.findById(task.id, ownerId))
+        val persisted = requireNotNull(repository.readById(task.id, ownerId))
         assertEquals(created, persisted.createdAt)
         assertNull(persisted.description)
         assertEquals(plan, persisted.plan)
@@ -171,13 +171,13 @@ class PostgresTaskTest {
         repository.save(task)
         assertTrue(repository.deleteById(task.id, ownerId))
         assertFalse(repository.deleteById(task.id, ownerId))
-        assertNull(repository.findById(task.id, ownerId))
+        assertNull(repository.readById(task.id, ownerId))
         assertTrue(repository.search(ownerId, null, 0, 10).isEmpty())
         assertTrue(repository.search(ownerId, TaskStatus.PENDING, 0, 10).isEmpty())
         assertThrows<TaskNotFoundException> {
             repository.update(task.id, ownerId) { it.rename("Too late") }
         }
         assertThrows<org.springframework.dao.DataIntegrityViolationException> { repository.save(task) }
-        assertNull(repository.findById(task.id, ownerId))
+        assertNull(repository.readById(task.id, ownerId))
     }
 }

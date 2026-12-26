@@ -2,7 +2,6 @@ package com.danidev.taskflow.task.integration
 
 import com.danidev.taskflow.task.application.command.CreateTaskCommand
 import com.danidev.taskflow.task.application.port.input.CreateTaskUseCase
-import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.application.service.CreateTaskService
 import com.danidev.taskflow.task.domain.TaskStatus
 import com.danidev.taskflow.task.fixture.fixtureOwner
@@ -19,7 +18,7 @@ import org.junit.jupiter.api.Test
 
 class CreateTaskIntegrationTest {
 
-    private lateinit var repository: TaskRepository
+    private lateinit var repository: InMemoryTaskRepository
 
     private lateinit var createTaskUseCase: CreateTaskUseCase
 

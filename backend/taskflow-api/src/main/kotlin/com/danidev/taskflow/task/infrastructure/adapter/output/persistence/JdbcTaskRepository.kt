@@ -1,15 +1,18 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
-import com.danidev.taskflow.task.application.exception.TaskNotFoundException
-import com.danidev.taskflow.task.application.exception.TaskAccessDenied
+import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.application.exception.RequestKeyConflict
-import java.security.MessageDigest
-import tools.jackson.databind.json.JsonMapper
+import com.danidev.taskflow.task.application.exception.TaskNotFoundException
 import com.danidev.taskflow.task.application.port.output.Completion
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.application.query.Filter
+import com.danidev.taskflow.task.application.result.TaskResult
+import com.danidev.taskflow.task.domain.ProjectRole
 import com.danidev.taskflow.task.domain.Task
 import com.danidev.taskflow.task.domain.TaskStatus
+import java.security.MessageDigest
+import java.sql.Timestamp
+import java.util.UUID
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.RowMapper
@@ -17,8 +20,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.support.SqlArrayValue
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import java.sql.Timestamp
-import java.util.UUID
+import tools.jackson.databind.json.JsonMapper
 
 @Repository
 class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
@@ -26,10 +28,9 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
 
     private companion object {
         val json = JsonMapper()
-        const val ACTIVE = """
-            SELECT id, owner_id, title, description, status, priority, due_date, category, tags, created_at,
-                   project_id, recurrence, recurrence_anchor, version
-            FROM tasks WHERE $VISIBLE AND deleted_at IS NULL"""
+        const val COLUMNS = """id, owner_id, title, description, status, priority, due_date, category, tags, created_at,
+                   project_id, recurrence, recurrence_anchor, version"""
+        const val ACTIVE = "SELECT $COLUMNS FROM tasks WHERE $VISIBLE AND deleted_at IS NULL"
         val mapper = RowMapper<Task> { row, _ ->
             Task.restore(
                 id = row.getObject("id", UUID::class.java),
@@ -43,14 +44,20 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
                 anchor = row.getInt("recurrence_anchor").takeUnless { row.wasNull() },
             )
         }
+        val results = RowMapper<TaskResult> { row, index ->
+            TaskProjectionMapper.instance.result(requireNotNull(mapper.mapRow(row, index)), row.taskCapabilities())
+        }
     }
 
-    override fun findById(id: UUID, ownerId: UUID): Task? =
-        db.query("$ACTIVE AND id=?", mapper, ownerId, ownerId, id).singleOrNull()
+    override fun readById(id: UUID, ownerId: UUID): TaskResult? =
+        db.query(
+            """SELECT $COLUMNS, $ACCESS_ROLE FROM tasks t WHERE id=? AND $VISIBLE AND deleted_at IS NULL""",
+            results, ownerId, ownerId, id, ownerId, ownerId,
+        ).singleOrNull()
 
-    override fun search(ownerId: UUID, status: TaskStatus?, page: Int, size: Int): List<Task> {
+    override fun search(ownerId: UUID, status: TaskStatus?, page: Int, size: Int): List<TaskResult> {
         val sql = DashboardSql(ownerId, Filter(status = status, page = page, size = size), trash = false)
-        return lists.query(sql.page(size), sql.params, mapper)
+        return lists.query(sql.page(size), sql.params, results)
     }
 
     @Transactional
@@ -111,20 +118,20 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
 
     @Transactional
     override fun update(id: UUID, ownerId: UUID, change: (Task) -> Unit) {
-        val task = lock(id, ownerId)
+        val (task, role) = lock(id, ownerId)
         val original = task.plan.projectId
         change(task)
         val target = task.plan.projectId
         if (target != original) {
-            if (task.ownerId != ownerId) throw TaskAccessDenied()
-            if (target != null && db.projectOwner(target, ownerId) != ownerId) throw TaskAccessDenied()
+            TaskPermissions.requireReassignment(role)
+            if (target != null) db.projectOwner(target, ownerId, moving = true)
         }
         persist(task)
     }
 
     @Transactional
     override fun complete(id: UUID, actor: UUID, transition: (Task) -> Completion) {
-        val task = lock(id, actor)
+        val (task) = lock(id, actor)
         val (event, next) = transition(task)
         check(event.taskId == task.id && task.status == TaskStatus.COMPLETED)
         persist(task)
@@ -132,12 +139,13 @@ class JdbcTaskRepository(private val db: JdbcTemplate) : TaskRepository {
         db.update("INSERT INTO task_event_outbox(kind,task_id) VALUES ('TASK_COMPLETED',?)", event.taskId)
     }
 
-    private fun lock(id: UUID, actor: UUID): Task {
+    private fun lock(id: UUID, actor: UUID): Pair<Task, ProjectRole> {
         val task = db.query("$ACTIVE AND id=? FOR UPDATE", mapper, actor, actor, id).singleOrNull()
             ?: throw TaskNotFoundException(id)
-        db.checkMembership(actor, task.ownerId, task.plan.projectId, id)
+        val role = db.lockedRole(actor, task.ownerId, task.plan.projectId, id)
+        TaskPermissions.requireEdit(role)
         db.recordActor(actor)
-        return task
+        return task to role
     }
 
     @Transactional

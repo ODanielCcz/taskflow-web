@@ -1,5 +1,6 @@
 package com.danidev.taskflow.task.application.organization.projects
 
+import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.domain.ProjectFields
 import com.danidev.taskflow.task.domain.ProjectRole
 import java.util.UUID
@@ -15,7 +16,9 @@ data class ProjectSummary(
     val role: ProjectRole,
     val total: Long,
     val completed: Long,
-)
+) {
+    val capabilities = TaskPermissions.project(role, archived)
+}
 
 interface ProjectRepository {
     fun list(actor: UUID): List<ProjectSummary>

@@ -6,7 +6,6 @@ import com.danidev.taskflow.task.application.port.input.FindTaskByIdUseCase
 import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.application.query.FindTaskByIdQuery
 import com.danidev.taskflow.task.application.result.TaskResult
-import com.danidev.taskflow.task.application.result.toResult
 
 class FindTaskByIdService(
     private val taskRepository: TaskReader,
@@ -14,9 +13,7 @@ class FindTaskByIdService(
 ) : FindTaskByIdUseCase {
 
     override fun execute(query: FindTaskByIdQuery): TaskResult {
-        val task = taskRepository.findById(query.id, currentUser.id())
+        return taskRepository.readById(query.id, currentUser.id())
             ?: throw TaskNotFoundException(query.id)
-
-        return task.toResult()
     }
 }

@@ -1,12 +1,13 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence.organization
 
 import com.danidev.taskflow.shared.application.port.output.ExpiredRecords
+import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.application.organization.OrganizationConflict
 import com.danidev.taskflow.task.application.organization.collaboration.*
 import com.danidev.taskflow.task.domain.ProjectRole
+import java.util.UUID
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
-import java.util.UUID
 
 @Repository
 class JdbcCollaboration(private val db: JdbcTemplate) : CollaborationRepository, ExpiredRecords {
@@ -24,10 +25,13 @@ class JdbcCollaboration(private val db: JdbcTemplate) : CollaborationRepository,
                UNION ALL
                SELECT user_id, role FROM project_members m JOIN visible p ON p.id=m.project_id
            )
-           SELECT u.id, u.name, role FROM people JOIN users u ON u.id=user_id
+           SELECT u.id, u.name, role, visible.owner_id FROM people JOIN users u ON u.id=user_id CROSS JOIN visible
            ORDER BY (role='OWNER') DESC, lower(u.name), u.id""",
         { row, _ ->
-            Member(row.getObject("id", UUID::class.java), row.getString("name"), ProjectRole.valueOf(row.getString("role")))
+            val id = row.getObject("id", UUID::class.java)
+            val owner = row.getObject("owner_id", UUID::class.java)
+            val role = ProjectRole.valueOf(row.getString("role"))
+            Member(id, row.getString("name"), role, TaskPermissions.member(actor == owner, role, id == actor))
         }, project, actor, actor,
     )
 

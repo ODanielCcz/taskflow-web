@@ -5,7 +5,6 @@ import com.danidev.taskflow.task.application.port.input.ListTasksUseCase
 import com.danidev.taskflow.task.application.port.output.TaskReader
 import com.danidev.taskflow.task.application.query.ListTasksQuery
 import com.danidev.taskflow.task.application.result.TaskResult
-import com.danidev.taskflow.task.application.result.toResult
 
 class ListTasksService(
     private val taskRepository: TaskReader,
@@ -21,6 +20,6 @@ class ListTasksService(
             status = query.status,
             page = query.page,
             size = query.size,
-        ).map { it.toResult() }
+        )
     }
 }

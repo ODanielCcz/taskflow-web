@@ -268,6 +268,13 @@ class LiveApiTest {
             assertEquals(version, current.path("version").asInt())
             assertTrue(current.path("editable").isBoolean)
             assertEquals(editable, current.path("editable").asBoolean())
+            for (item in listOf(current, guest.call("GET", "tasks/$task", 200), guest.call("GET", "tasks", 200).single())) {
+                val permissions = item.path("capabilities")
+                assertTrue(permissions.path("edit").isBoolean)
+                assertEquals(editable, permissions.path("edit").asBoolean())
+                assertTrue(permissions.path("reassign").isBoolean)
+                assertEquals(false, permissions.path("reassign").asBoolean())
+            }
         }
 
         guest.onAnotherDevice { live ->

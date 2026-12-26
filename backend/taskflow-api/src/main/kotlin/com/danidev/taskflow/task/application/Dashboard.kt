@@ -38,8 +38,10 @@ data class TaskSummary(
     val projectId: UUID?,
     val recurrence: Recurrence?,
     val version: Long,
-    val editable: Boolean,
-)
+    val capabilities: TaskCapabilities,
+) {
+    val editable get() = capabilities.edit
+}
 
 data class TaskPage(val items: List<TaskSummary>, val hasMore: Boolean, val nextCursor: String?)
 

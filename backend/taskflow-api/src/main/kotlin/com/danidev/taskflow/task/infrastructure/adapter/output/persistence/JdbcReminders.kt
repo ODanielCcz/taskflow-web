@@ -1,7 +1,7 @@
 package com.danidev.taskflow.task.infrastructure.adapter.output.persistence
 
 import com.danidev.taskflow.task.application.Reminder
-import com.danidev.taskflow.task.application.exception.TaskChangedException
+import com.danidev.taskflow.task.application.TaskPermissions
 import com.danidev.taskflow.task.application.port.output.ReminderRepository
 import com.danidev.taskflow.task.domain.exception.InvalidPlan
 import org.springframework.jdbc.core.JdbcTemplate
@@ -28,7 +28,7 @@ class JdbcReminders(private val db: JdbcTemplate) : ReminderRepository {
     @Transactional
     override fun schedule(actor: UUID, task: UUID, at: Instant, zone: String) {
         // Even a viewer may set a private alert. Nobody can set it for another account.
-        if (db.lockVisibleTask(actor, task, write = false) != "PENDING") throw TaskChangedException()
+        TaskPermissions.requireReminder(db.lockVisibleTask(actor, task, write = false))
         val saved = db.update(
             """INSERT INTO task_reminders (id, task_id, user_id, remind_at, time_zone)
                SELECT ?, ?, ?, ?, ? WHERE ? > clock_timestamp()
