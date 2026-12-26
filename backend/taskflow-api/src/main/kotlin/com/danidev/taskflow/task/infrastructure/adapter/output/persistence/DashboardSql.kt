@@ -70,6 +70,7 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
         val where = conditions()
         val own = """SELECT id, created_at, due_date, 'OWNER' AS access_role FROM tasks t
                      WHERE owner_id=:actor$where ORDER BY $order LIMIT :cap"""
+        val scope = if (filter.projectId == null) "" else " AND m.project_id=:project"
         // Each project contributes at most the number of rows needed for the merged page.
         // Excluding the owner also protects against a redundant membership.
         val candidates = if (filter.unassigned) own else """
@@ -81,7 +82,7 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
                 WHERE t.project_id=m.project_id AND t.owner_id<>:actor$where
                 ORDER BY $order LIMIT :cap
             ) shared
-            WHERE m.user_id=:actor
+            WHERE m.user_id=:actor$scope
         """
         // Fetch text and arrays only for the final page, within the same statement snapshot.
         return """
@@ -92,6 +93,39 @@ internal class DashboardSql(actor: UUID, private val filter: Filter, trash: Bool
                    t.tags, t.project_id, t.recurrence, t.recurrence_anchor, t.owner_id, t.version, t.created_at, page.access_role
             FROM page JOIN tasks t ON t.id=page.id
             ORDER BY ${order("t.")}
+        """
+    }
+
+    fun counters(): String {
+        val counts = """
+            count(*) FILTER (WHERE deleted_at IS NULL) AS total,
+            count(*) FILTER (WHERE deleted_at IS NULL AND status='COMPLETED') AS completed,
+            count(*) FILTER (WHERE deleted_at IS NULL AND due_date<:today AND status='PENDING') AS overdue,
+            count(*) FILTER (WHERE deleted_at IS NULL AND due_date=:today AND status='COMPLETED') AS completed_today,
+            count(*) FILTER (WHERE deleted_at IS NULL AND due_date>:today AND status='PENDING') AS upcoming,
+            count(*) FILTER (WHERE deleted_at IS NOT NULL) AS trash,
+            count(*) FILTER (WHERE deleted_at IS NULL AND priority='HIGH') AS high,
+            count(*) FILTER (WHERE deleted_at IS NULL AND priority='LOW') AS low
+        """
+        if (filter.unassigned) return visible(counts)
+        // For fields outside the covering indexes PostgreSQL can combine both bitmaps and visit
+        // each heap page once. The single tasks relation also counts redundant memberships once.
+        if (filter.q.isNotBlank() || filter.tag != null || filter.category != null) {
+            return """
+                SELECT $counts FROM tasks t
+                WHERE (t.owner_id=:actor OR (
+                    t.project_id IS NOT NULL AND t.project_id=ANY(ARRAY(
+                        SELECT m.project_id FROM project_members m WHERE m.user_id=:actor
+                    ))
+                ))${conditions()}
+            """
+        }
+        // The two visibility paths are disjoint. Each emits one row from its covering index.
+        return """
+            SELECT sum(total) AS total, sum(completed) AS completed, sum(overdue) AS overdue,
+                   sum(completed_today) AS completed_today, sum(upcoming) AS upcoming,
+                   sum(trash) AS trash, sum(high) AS high, sum(low) AS low
+            FROM (${visible(counts)}) parts
         """
     }
 

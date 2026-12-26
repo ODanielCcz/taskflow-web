@@ -288,14 +288,18 @@ async function exercise(temp) {
       api("SELECT title FROM tasks WHERE search_document LIKE '%corte%'"),
       'Antes del corte',
     );
-    assert.equal(
-      api(
-        "SELECT indisvalid FROM pg_index WHERE indexrelid='public.tasks_search_document'::regclass",
-      ),
-      't',
-    );
+    stage = 'comprobación de los índices de búsqueda y etiquetas tras la restauración';
+    for (const index of ['tasks_search_document', 'tasks_project_with_tags']) {
+      assert.equal(
+        api(
+          `SELECT indisvalid AND indisready FROM pg_index WHERE indexrelid='public.${index}'::regclass`,
+        ),
+        't',
+        index,
+      );
+    }
     // Verify the restored trigger without changing the version of a recovered task.
-    stage = 'comprobación del canal de cambios tras restaurar V18';
+    stage = 'comprobación del canal de cambios tras la restauración';
     const received = api(`LISTEN taskflow_live;
       BEGIN;
       INSERT INTO tasks(id,owner_id,title,status,created_at)

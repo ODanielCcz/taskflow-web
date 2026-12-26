@@ -22,7 +22,32 @@ data class Counters(
     val upcoming: Long,
     val trash: Long,
     val priorities: Map<Priority, Long>,
-)
+) {
+    companion object {
+        fun fromTotals(
+            total: Long,
+            completed: Long,
+            overdue: Long,
+            completedToday: Long,
+            upcoming: Long,
+            trash: Long,
+            high: Long,
+            low: Long,
+        ): Counters {
+            val pending = total - completed
+            // Today's agenda includes overdue and unscheduled pending work, plus completed tasks due today.
+            val today = pending - upcoming + completedToday
+            val priorities = Priority.entries.associateWith {
+                when (it) {
+                    Priority.HIGH -> high
+                    Priority.NORMAL -> total - high - low
+                    Priority.LOW -> low
+                }
+            }
+            return Counters(total, completed, pending, overdue, today, upcoming, trash, priorities)
+        }
+    }
+}
 
 data class Stats(val total: Long, val completed: Long, val pending: Long, val overdue: Long)
 

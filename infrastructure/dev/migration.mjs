@@ -73,7 +73,8 @@ export async function upgradeV12({ stack, start, stop }) {
     TASKFLOW_RECEIPTS_ENABLED: 'false',
   });
   await stack.transfer();
-  assert.equal(stack.sql('SELECT count(*) FROM flyway_schema_history WHERE success;'), '18');
+  assert.equal(stack.sql('SELECT count(*) FROM flyway_schema_history WHERE success;'), '19');
+  assert.equal(stack.sql("SELECT to_regclass('public.tasks_project_with_tags') IS NOT NULL;"), 't');
   assert.equal(
     stack.notificationSql('SELECT count(*) FROM flyway_schema_history WHERE success;'),
     '4',

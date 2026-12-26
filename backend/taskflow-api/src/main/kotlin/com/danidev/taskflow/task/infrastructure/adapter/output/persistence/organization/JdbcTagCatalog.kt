@@ -10,13 +10,17 @@ import java.util.UUID
 @Repository
 class JdbcTagCatalog(private val db: JdbcTemplate) : TagRepository {
     override fun list(actor: UUID) = db.query(
-        """WITH visible AS (
+        """WITH shared AS (
                SELECT DISTINCT t.owner_id, unnest(t.tags) AS name
                FROM project_members m JOIN tasks t ON t.project_id=m.project_id
-               WHERE m.user_id=? AND t.deleted_at IS NULL
+               WHERE m.user_id=? AND t.owner_id<>? AND t.deleted_at IS NULL AND cardinality(t.tags)>0
            )
-           SELECT id, owner_id, name, color FROM task_tags
-           WHERE owner_id=? OR (owner_id,name) IN (SELECT owner_id,name FROM visible)
+           SELECT id, owner_id, name, color FROM (
+               SELECT id, owner_id, name, color FROM task_tags WHERE owner_id=?
+               UNION ALL
+               SELECT tag.id, tag.owner_id, tag.name, tag.color FROM shared
+               JOIN task_tags tag USING (owner_id, name)
+           ) visible
            ORDER BY lower(name), id""",
         { row, _ ->
             TagView(
@@ -25,7 +29,7 @@ class JdbcTagCatalog(private val db: JdbcTemplate) : TagRepository {
                 row.getString("name"),
                 row.getString("color"),
             )
-        }, actor, actor,
+        }, actor, actor, actor,
     )
 
     override fun create(owner: UUID, fields: TagFields): UUID {

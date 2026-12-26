@@ -18,6 +18,39 @@ const deep = Math.floor(rows / 5 / size);
 const day = '2030-05-01';
 const fixture = readFileSync(new URL('dashboard-fixture.sql', import.meta.url), 'utf8');
 
+function emptyCounts() {
+  return {
+    total: 0,
+    completed: 0,
+    pending: 0,
+    overdue: 0,
+    today: 0,
+    upcoming: 0,
+    trash: 0,
+    priorities: { HIGH: 0, NORMAL: 0, LOW: 0 },
+  };
+}
+
+// Count each visible task directly, independently of the aggregate formulas in Kotlin.
+function countTask(counts, k, date) {
+  if (k % 29 === 0) {
+    counts.trash++;
+    return;
+  }
+  counts.total++;
+  const priority = k % 7 === 0 ? 'HIGH' : k % 11 === 0 ? 'LOW' : 'NORMAL';
+  counts.priorities[priority]++;
+  if (k % 5 === 0) {
+    counts.completed++;
+    if (date === 0) counts.today++;
+    return;
+  }
+  counts.pending++;
+  if (date !== null && date < 0) counts.overdue++;
+  if (date !== null && date > 0) counts.upcoming++;
+  else counts.today++;
+}
+
 // Independent of the SQL plan. Count only the actor's own tasks and the two granted folders.
 // Keep a bounded number of IDs, even at one million rows.
 function reference(actor) {
@@ -27,37 +60,108 @@ function reference(actor) {
     upcoming = [],
     distant = [];
   const month = {};
-  let total = 0,
-    trash = 0,
-    hits = 0;
+  const projects = new Map();
+  const counts = emptyCounts();
+  const rareCounts = emptyCounts();
+  const tagCounts = emptyCounts();
+  const unassigned = emptyCounts();
   for (let n = 0; n < rows; n++) {
     const k = Math.floor(n / 4);
     const own = n % 4 === actor;
     const folder = k % 6;
     if (!own && (folder > 1 || (n + 1 + folder) % 4 !== actor)) continue;
-    if (k % 29 === 0) {
-      trash++;
-      continue;
+    const date = k % 13 === 0 ? null : (k % 61) - 30;
+    countTask(counts, k, date);
+    if (k % 997 === 0) countTask(rareCounts, k, date);
+    if (k % 7 === 0) countTask(tagCounts, k, date);
+    if (folder >= 3) countTask(unassigned, k, date);
+    if (k % 29 === 0) continue;
+    if (folder < 3) {
+      const key = (n % 4) + '/' + folder;
+      const project = projects.get(key) ?? { total: 0, completed: 0 };
+      project.total++;
+      if (k % 5 === 0) project.completed++;
+      projects.set(key, project);
     }
 
-    const date = k % 13 === 0 ? null : (k % 61) - 30;
     if (date !== null && date >= 0) month[date + 1] = (month[date + 1] ?? 0) + 1;
 
     function take(list) {
       if (list.length <= size) list.push([n, own || folder === 0]);
     }
     take(first);
-    if (total >= deep * size) take(distant);
+    if (counts.total > deep * size) take(distant);
     if (k % 7 === 0) take(priority);
-    if (k % 997 === 0) {
-      take(rare);
-      hits++;
-    }
+    if (k % 997 === 0) take(rare);
     // There are more than 30 pending tasks on the very next day in both fixtures.
     if (date === 1 && k % 5 !== 0) take(upcoming);
-    total++;
   }
-  return { first, priority, rare, upcoming, distant, month, total, trash, hits };
+  return {
+    first,
+    priority,
+    rare,
+    upcoming,
+    distant,
+    month,
+    counts,
+    rareCounts,
+    tagCounts,
+    unassigned,
+    projects,
+  };
+}
+
+function activityReference(actor) {
+  // The fixture inserts in ascending order. The activity stream includes the trash.
+  const ids = [];
+  for (let n = rows - 1; n >= 0 && ids.length < size * 2; n--) {
+    const folder = Math.floor(n / 4) % 6;
+    if (n % 4 === actor || (folder < 2 && (n + 1 + folder) % 4 === actor)) ids.push(n);
+  }
+  return ids;
+}
+
+async function organization(call, actor, projects) {
+  const ids = activityReference(actor);
+  function checkHistory(page, expected) {
+    assert.equal(page.hasMore, true);
+    assert.equal(page.nextBeforeId, String(page.items.at(-1).id));
+    const actual = page.items.map(({ taskId }) => Number.parseInt(taskId.replaceAll('-', ''), 16));
+    assert.deepEqual(actual, expected);
+  }
+  const path = 'activity?size=' + size;
+  const initial = await call(path);
+  checkHistory(initial, ids.slice(0, size));
+  return {
+    projects: [
+      'projects',
+      (data) => {
+        const actual = new Map(
+          data.map(({ ownerName, name, total, completed }) => [
+            ownerName.slice('Carga '.length) + '/' + name.slice('Carpeta '.length),
+            { total, completed },
+          ]),
+        );
+        assert.equal(data.length, projects.size);
+        assert.deepEqual(actual, projects);
+      },
+    ],
+    tags: [
+      'tags',
+      (data) => {
+        assert.deepEqual(
+          data.map(({ name }) => name),
+          ['plan', 'plan', 'plan', 'web', 'web', 'web'],
+        );
+        assert.equal(new Set(data.map(({ ownerId, name }) => ownerId + '/' + name)).size, 6);
+      },
+    ],
+    activity: [path, (page) => checkHistory(page, ids.slice(0, size))],
+    activityNext: [
+      path + '&beforeId=' + initial.nextBeforeId,
+      (page) => checkHistory(page, ids.slice(size)),
+    ],
+  };
 }
 
 function page(result, expected) {
@@ -71,8 +175,25 @@ function page(result, expected) {
 }
 
 async function scenarios({ call }, actor) {
-  const { first, priority, rare, upcoming, distant, month, total, trash, hits } = reference(actor);
+  const {
+    first,
+    priority,
+    rare,
+    upcoming,
+    distant,
+    month,
+    counts,
+    rareCounts,
+    tagCounts,
+    unassigned,
+    projects,
+  } = reference(actor);
   const path = 'tasks/page?size=' + size;
+  const totalsPath = 'tasks/counters?day=' + day;
+  if (!baseline) {
+    assert.deepEqual(await call(totalsPath + '&tag=web'), tagCounts);
+    assert.deepEqual(await call(totalsPath + '&unassigned=true'), unassigned);
+  }
   const previous = await call(path + '&page=' + (deep - 1));
   const offset = path + '&page=' + deep;
   page(await call(offset), distant);
@@ -82,18 +203,13 @@ async function scenarios({ call }, actor) {
     ? offset
     : path + '&cursor=' + encodeURIComponent(previous.nextCursor);
   return {
+    ...(baseline ? {} : await organization(call, actor, projects)),
     first: [path, (data) => page(data, first)],
     priority: [path + '&priority=HIGH', (data) => page(data, priority)],
     upcoming: [path + '&status=PENDING&after=' + day, (data) => page(data, upcoming)],
     common: [path + '&q=informe', (data) => page(data, first)],
     rare: [path + '&q=Zafiro', (data) => page(data, rare)],
-    counters: [
-      'tasks/counters?day=' + day,
-      (data) => {
-        assert.equal(data.total, total);
-        assert.equal(data.trash, trash);
-      },
-    ],
+    counters: [totalsPath, (data) => assert.deepEqual(data, counts)],
     month: [
       'tasks/month?day=' + day,
       (data) => {
@@ -109,14 +225,8 @@ async function scenarios({ call }, actor) {
     deep: [continuation, (data) => page(data, distant)],
     offset: [offset, (data) => page(data, distant)],
     short: [path + '&q=x', (data) => page(data, [])],
-    commonCount: [
-      'tasks/counters?day=' + day + '&q=informe',
-      (data) => assert.equal(data.total, total),
-    ],
-    rareCount: [
-      'tasks/counters?day=' + day + '&q=Zafiro',
-      (data) => assert.equal(data.total, hits),
-    ],
+    commonCount: [totalsPath + '&q=informe', (data) => assert.deepEqual(data, counts)],
+    rareCount: [totalsPath + '&q=Zafiro', (data) => assert.deepEqual(data, rareCounts)],
     legacy: [
       'tasks?size=' + size,
       (items) =>

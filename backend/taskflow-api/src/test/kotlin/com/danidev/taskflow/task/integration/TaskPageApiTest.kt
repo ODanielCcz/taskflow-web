@@ -2,6 +2,7 @@ package com.danidev.taskflow.task.integration
 
 import com.danidev.taskflow.task.application.port.output.TaskRepository
 import com.danidev.taskflow.task.domain.Plan
+import com.danidev.taskflow.task.domain.Priority
 import com.danidev.taskflow.task.fixture.createTask
 import com.danidev.taskflow.task.fixture.insertFixture
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -77,6 +78,36 @@ class TaskPageApiTest {
     }
 
     @Test
+    fun `counters match the agenda for past today future and unscheduled work`() {
+        val dates = listOf(day.minusDays(1), day, day.plusDays(1), null)
+        for ((i, date) in dates.withIndex()) {
+            owner.task(i.toLong(), plan = Plan(priority = Priority.HIGH, dueDate = date))
+            val completed = owner.task(i + 4L, plan = Plan(priority = Priority.LOW, dueDate = date))
+            owner.call("tasks/$completed/complete", 204, "PATCH")
+        }
+        owner.task(8, plan = Plan(dueDate = day))
+        val deleted = owner.task(9, plan = Plan(dueDate = day))
+        owner.call("tasks/$deleted", 204, "DELETE")
+        val counts = owner.call("tasks/counters?day=$day")
+        val agenda = owner.page("agenda=$day").path("items").size()
+        assertEquals(5, agenda)
+        assertEquals(agenda, counts.path("today").asInt())
+        assertEquals(9, counts.path("total").asInt())
+        assertEquals(5, counts.path("pending").asInt())
+        assertEquals(4, counts.path("completed").asInt())
+        assertEquals(1, counts.path("upcoming").asInt())
+        assertEquals(1, counts.path("overdue").asInt())
+        assertEquals(1, counts.path("trash").asInt())
+        assertEquals(1, counts.path("priorities").path("NORMAL").asInt())
+        assertEquals(4, counts.path("priorities").path("LOW").asInt())
+        assertEquals(4, counts.path("priorities").path("HIGH").asInt())
+        val empty = owner.call("tasks/counters?day=$day&unassigned=true&q=NoExiste")
+        assertEquals(0, empty.path("total").asInt())
+        assertEquals(0, empty.path("today").asInt())
+        assertEquals(0, empty.path("priorities").path("NORMAL").asInt())
+    }
+
+    @Test
     fun `a newer insert cannot shift a cursor between equal creation times in PostgreSQL UUID order`() {
         val high = owner.task(0, UUID(Long.MIN_VALUE, owner.id.leastSignificantBits))
         val older = owner.task(-1)
@@ -129,7 +160,7 @@ class TaskPageApiTest {
             "INSERT INTO project_members(project_id,user_id,role) VALUES (?,?,'VIEWER'),(?,?,'VIEWER')",
             project, guest.id, project, owner.id,
         )
-        val shared = Plan(projectId = project)
+        val shared = Plan(projectId = project, tags = setOf("viaje"), category = "Ruta")
         val hidden = owner.task(4)
         val top = owner.task(3, plan = shared)
         val own = guest.task(2)
@@ -138,6 +169,8 @@ class TaskPageApiTest {
 
         owner.page("size=3").expect(hidden, top, bottom)
         assertEquals(3, owner.call("tasks/counters?day=$day").path("total").asInt())
+        assertEquals(3, owner.call("tasks/counters?day=$day&q=Nota").path("total").asInt())
+        assertEquals(2, owner.call("tasks/counters?day=$day&tag=viaje").path("total").asInt())
         assertEquals(listOf(hidden, top, bottom), owner.call("tasks?size=3").toList().map {
             UUID.fromString(it.path("id").asString())
         })
@@ -151,6 +184,9 @@ class TaskPageApiTest {
         val cursor = first.path("nextCursor").asString()
         guest.page("size=2", cursor).expect(bottom, last)
         assertEquals(4, guest.call("tasks/counters?day=$day").path("total").asInt())
+        assertEquals(4, guest.call("tasks/counters?day=$day&q=Nota").path("total").asInt())
+        assertEquals(2, guest.call("tasks/counters?day=$day&category=Ruta").path("total").asInt())
+        assertEquals(2, guest.call("tasks/counters?day=$day&unassigned=true&q=Nota").path("total").asInt())
 
         owner.call("projects/$project/members/${guest.id}", 204, "DELETE")
         guest.page("size=2", cursor).expect(last)
@@ -158,6 +194,8 @@ class TaskPageApiTest {
             UUID.fromString(it.path("id").asString())
         })
         assertEquals(2, guest.call("tasks/counters?day=$day").path("total").asInt())
+        assertEquals(0, guest.call("tasks/counters?day=$day&tag=viaje").path("total").asInt())
+        assertEquals(0, guest.call("tasks/counters?day=$day&projectId=$project&q=Nota").path("total").asInt())
     }
 
     @Test

@@ -31,6 +31,10 @@ export async function upgradeDashboard({ stack, start, stop }) {
   const liveMs = stack.sql(`
     SELECT execution_time FROM flyway_schema_history WHERE version='18' AND success;`);
   assert.match(liveMs, /^\d+$/);
+  const tagsMs = stack.sql(`
+    SELECT execution_time FROM flyway_schema_history WHERE version='19' AND success;`);
+  assert.match(tagsMs, /^\d+$/);
+  assert.equal(stack.sql("SELECT to_regclass('public.tasks_project_with_tags') IS NOT NULL;"), 't');
   assert.equal(
     stack.sql(`
     SELECT count(*) FROM tasks WHERE search_document IS DISTINCT FROM
@@ -40,10 +44,11 @@ export async function upgradeDashboard({ stack, start, stop }) {
   // Match the visibility map of the clean-install benchmark, outside Flyway's transaction.
   stack.sql('VACUUM (ANALYZE) tasks;');
   console.log(
-    'V17, V18 y arranque completo en milisegundos',
+    'V17, V18, V19 y arranque completo en milisegundos',
     migrationMs,
     Number(liveMs),
+    Number(tagsMs),
     startupMs,
   );
-  return { before, after, migrationMs, liveMs: Number(liveMs), startupMs };
+  return { before, after, migrationMs, liveMs: Number(liveMs), tagsMs: Number(tagsMs), startupMs };
 }

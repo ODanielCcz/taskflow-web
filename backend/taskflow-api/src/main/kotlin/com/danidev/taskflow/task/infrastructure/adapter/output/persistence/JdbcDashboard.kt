@@ -7,7 +7,6 @@ import com.danidev.taskflow.task.application.port.output.TaskRow
 import com.danidev.taskflow.task.application.query.Filter
 import com.danidev.taskflow.task.application.query.PagePosition
 import com.danidev.taskflow.task.application.query.TaskPageQuery
-import com.danidev.taskflow.task.domain.Priority
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -34,23 +33,17 @@ class JdbcDashboard(private val db: NamedParameterJdbcTemplate) : DashboardReade
     override fun counters(owner: UUID, day: LocalDate, filter: Filter): Counters {
         val sql = DashboardSql(owner, filter, null)
         sql.params.addValue("today", day)
-        return requireNotNull(db.queryForObject("""
-            SELECT count(*) FILTER (WHERE deleted_at IS NULL) AS total,
-                count(*) FILTER (WHERE deleted_at IS NULL AND status='COMPLETED') AS completed,
-                count(*) FILTER (WHERE deleted_at IS NULL AND status='PENDING' AND due_date < :today) AS overdue,
-                count(*) FILTER (WHERE deleted_at IS NULL AND (due_date = :today OR
-                    (status='PENDING' AND (due_date IS NULL OR due_date < :today)))) AS today,
-                count(*) FILTER (WHERE deleted_at IS NULL AND status='PENDING' AND due_date > :today) AS upcoming,
-                count(*) FILTER (WHERE deleted_at IS NOT NULL) AS trash,
-                count(*) FILTER (WHERE deleted_at IS NULL AND priority='HIGH') AS high,
-                count(*) FILTER (WHERE deleted_at IS NULL AND priority='NORMAL') AS normal,
-                count(*) FILTER (WHERE deleted_at IS NULL AND priority='LOW') AS low
-            FROM (${sql.visible("deleted_at, status, due_date, priority")}) visible
-        """, sql.params) { r, _ ->
-            val total = r.getLong("total")
-            val completed = r.getLong("completed")
-            Counters(total, completed, total - completed, r.getLong("overdue"), r.getLong("today"),
-                r.getLong("upcoming"), r.getLong("trash"), Priority.entries.associateWith { r.getLong(it.name) })
+        return requireNotNull(db.queryForObject(sql.counters(), sql.params) { r, _ ->
+            Counters.fromTotals(
+                total = r.getLong("total"),
+                completed = r.getLong("completed"),
+                overdue = r.getLong("overdue"),
+                completedToday = r.getLong("completed_today"),
+                upcoming = r.getLong("upcoming"),
+                trash = r.getLong("trash"),
+                high = r.getLong("high"),
+                low = r.getLong("low"),
+            )
         })
     }
 

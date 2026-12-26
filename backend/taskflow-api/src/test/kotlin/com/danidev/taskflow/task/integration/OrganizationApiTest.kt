@@ -121,6 +121,8 @@ class OrganizationApiTest {
         assertEquals("OWNER", first.path("role").asString())
         assertEquals(owner.id, first.path("ownerId").asString())
         assertFalse(first.path("archived").asBoolean())
+        assertEquals(0, first.path("total").asInt())
+        assertEquals(0, first.path("completed").asInt())
         owner.call("POST", "projects", 409, """{"name":"DISEÑO"}""")
         for (invalid in listOf(
             """{"name":" "}""", """{"name":"a\u0000b"}""", """{"name":"${"a".repeat(81)}"}""",
@@ -290,6 +292,47 @@ class OrganizationApiTest {
     }
 
     @Test
+    fun `shared tags are unique and visible only through active accessible tasks`() {
+        val owner = Person()
+        val guest = Person()
+        val project = owner.project()
+        guest.accept(owner.invite(project, guest))
+        owner.post("tags", """{"name":"Privada","color":"#112233"}""")
+        val create = """{"title":"Manual","plan":{"projectId":"$project","tags":["api","docs"]}}"""
+        val first = owner.post("tasks", create)
+        val second = owner.post("tasks", create)
+        owner.post("tasks", """{"title":"Sin etiquetas","plan":{"projectId":"$project"}}""")
+        fun labels() = guest.get("tags").toList().map { it.path("name").asString() }
+        assertEquals(listOf("api", "docs"), labels())
+        owner.call("DELETE", "tasks/$first", 204)
+        assertEquals(listOf("api", "docs"), labels())
+        owner.call("DELETE", "tasks/$second", 204)
+        assertTrue(labels().isEmpty())
+        assertEquals(3, owner.get("tags").size())
+    }
+
+    @Test
+    fun `shared counts include active tasks only and disappear after revocation`() {
+        val owner = Person()
+        val guest = Person()
+        val project = owner.project()
+        guest.accept(owner.invite(project, guest))
+        task(owner, project)
+        val finished = task(owner, project)
+        val discarded = task(owner, project)
+        owner.call("PATCH", "tasks/$finished/complete", 204)
+        owner.call("PATCH", "tasks/$discarded/complete", 204)
+        owner.call("DELETE", "tasks/$discarded", 204)
+        for (viewer in listOf(owner, guest)) {
+            val visible = viewer.get("projects").single()
+            assertEquals(2, visible.path("total").asInt())
+            assertEquals(1, visible.path("completed").asInt())
+        }
+        owner.call("DELETE", "projects/$project/members/${guest.id}", 204)
+        assertTrue(guest.get("projects").isEmpty)
+    }
+
+    @Test
     fun `activity includes actor and subtasks with filtered pagination and follows current permissions`() {
         val owner = Person()
         val guest = Person()
@@ -308,10 +351,19 @@ class OrganizationApiTest {
         assertNotNull(Instant.parse(latest.path("occurredAt").asString()))
         val previous = guest.activity("?page=1&size=1&taskId=$id").single()
         assertEquals("SUBTASK_ADDED", previous.path("event").asString())
-        for (query in listOf("size=0","size=101","page=-1","page=2147483647&size=2")) {
+        val cursor = page.path("nextBeforeId").asString()
+        assertEquals(latest.path("id").asLong().toString(), cursor)
+        guest.post("tasks/$id/subtasks", """{"title":"Posterior"}""")
+        val following = "?taskId=$id&projectId=$project&size=1&beforeId=$cursor"
+        assertEquals(previous, guest.activity(following).single())
+        for (query in listOf(
+            "size=0", "size=101", "page=-1", "page=2147483647&size=2",
+            "beforeId=0", "beforeId=-1", "beforeId=$cursor&page=1", "beforeId=text",
+        )) {
             guest.call("GET", "activity?$query", 400)
         }
         owner.call("DELETE", "projects/$project/members/${guest.id}", 204)
+        assertTrue(guest.activity(following).isEmpty)
         assertTrue(guest.activity("?taskId=$id").isEmpty)
         assertTrue(guest.activity("?projectId=$project").isEmpty)
     }

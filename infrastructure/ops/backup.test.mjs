@@ -17,7 +17,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { run as cli } from './backup.mjs';
-import { requireIdleBroker } from './backup/checks.mjs';
+import { requireIdleBroker, validCounts } from './backup/checks.mjs';
 
 const posix = { skip: process.platform === 'win32' };
 const fixedPair = '25537534-fb44-44a0-bd5b-69a1412865a3';
@@ -181,6 +181,13 @@ test('exige proyecto explícito, nombres válidos y ruta, sin adivinar un destin
     await assert.rejects(cli(args, {}), /Uso/);
 });
 
+test('el índice V19 conserva las tablas de la copia y no habilita versiones futuras', () => {
+  const { counts } = state('taskflow', 19);
+  assert.ok(validCounts('taskflow', counts, 19));
+  assert.equal(validCounts('taskflow', state('taskflow', 20).counts, 20), false);
+  assert.equal(validCounts('taskflow', state('taskflow', 18).counts, 19), false);
+});
+
 for (const [apiVersion, version] of [
   [16, 3],
   [16, 4],
@@ -188,6 +195,8 @@ for (const [apiVersion, version] of [
   [17, 4],
   [18, 3],
   [18, 4],
+  [19, 3],
+  [19, 4],
 ]) {
   test(
     'copia y restaura V' + apiVersion + '/V' + version + ' sin publicar datos de las filas',

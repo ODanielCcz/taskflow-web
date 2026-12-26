@@ -2,9 +2,9 @@ package com.danidev.taskflow.task.application.query
 
 import com.danidev.taskflow.task.domain.TaskStatus
 
-class InvalidPageException : IllegalArgumentException(
-    "page >= 0, size entre 1 y 100 y desplazamiento válido"
-)
+class InvalidPageException(
+    message: String = "page >= 0, size entre 1 y 100 y desplazamiento válido",
+) : IllegalArgumentException(message)
 
 data class ListTasksQuery(
     val status: TaskStatus? = null,
